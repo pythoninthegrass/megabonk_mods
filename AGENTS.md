@@ -41,6 +41,15 @@ For the Windows build under Proton, see [Gamepadui and remote Steam hosts](docs/
 - `compat_log.txt` can log `Mapping AppID 3405340 to tool "native" with priority 85` even with correct `CompatToolMapping` and `Apps/3405340/compat` keys. `appmanifest_3405340.acf` depot ids are the ground truth for which build is installed: 3405341 is Linux, 3405342 Windows. Selecting Proton in the GUI triggers the depot update; hand-writing the mapping alone did not. Select the recommended DX11 launch option, pin `-force-d3d11`, and confirm Direct3D 11 in the active prefix's `Player.log`.
 - Where `uv` comes from mise it is absent from the non-interactive SSH PATH: invoke with `mise exec -- uv run ...` and give `menu --remote-python` an **absolute** venv interpreter path (`~/…` is passed unexpanded).
 
+## Killing Floor 1 oracle
+
+The original game runs from its Steam install on the Windows GPU guest and, untested for rendering, in the FX Steam Launcher SteamOS VM on the authoring Mac. See [Killing Floor 1 oracle](docs/development.md#killing-floor-1-oracle) for the steps that cost time:
+
+- The guest session must be on the console (`query user` reads `console`, not `Disc`) or the game stops on `No Direct3D adapters found`. Fix it with `tscon <id> /dest:console` run as SYSTEM through a scheduled task.
+- GDI screenshots cannot see the game window; do not retry them. Use the launcher's `--control-fifo` `dump` command on the SteamOS VM, or Looking Glass on the Windows guest.
+- The SteamOS VM's SSH port takes a password only. Read it from the gitignored `.env` (`FX_USER`, `FX_PASSWORD`) through `SSH_ASKPASS`, never on a command line or in output.
+- Set KF1 launch options through Steam's CEF debug port (8080, `SteamClient.Apps.SetAppLaunchOptions`) instead of editing `localconfig.vdf` under a running client.
+
 ## Verifying changes in the running game
 
 The mod has a development harness that loads a level, captures the game's rendered frame, drives the editor with injected key, mouse and text input, teleports the player, and quits, without OS-level input. Prefer it through the MCP server named `megabonk` (the `megabonk-mcp` command, registered through `uvx`; see "MCP server" in `docs/development.md`): an agent calls typed tools (`relaunch`, `load`, `screenshot`, `state`, `key`, `mouse`, `type_text`, `teleport`, `dismiss_levelup`, and the rest) and gets screenshots back inline. See the "MCP server" section and its "End-to-end check" walkthrough in `docs/development.md`.

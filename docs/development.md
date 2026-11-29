@@ -301,6 +301,32 @@ The default was chosen by a rule fixed before measuring: switch to TOON only if 
 
 TOON wins on the uniform array of widgets and loses on the small nested `state` object, so the total passes the 15% bar and the per-payload bar fails. The default is therefore `json-min`, which was 37% below indented JSON in total on the same payloads (2148 tokens against 3399) and does worse than TOON only on `ui_tree`. Set `MEGABONK_MCP_ENCODING=toon` for sessions that read many `ui_tree` results, or `json` to get indented text with `structuredContent` back. `json-min` was checked live through Claude Code: `state`, `list_levels` and `ui_tree` return parseable compact JSON, errors stay plain text and `screenshot` still returns an image. The uniform-rows case from the live-object query was not measured because that query does not exist yet; re-measure once it lands, since its rows are the shape TOON suits best.
 
+## Killing Floor 1 oracle
+
+Reference frames of how the original game renders come from running Killing Floor 1 itself, not from the port. The Steam install (app 1250, build 1074376) already holds `Maps/KF-MountainPass.rom` (the same sha256 as the map the port is built from) and the `Architecture_T`, `Architecture_T2` and `Architecture_T3` texture packages, so nothing is copied between boxes to run it. The command line that loads the map is `KillingFloor.exe KF-MountainPass.rom?Game=KFMod.KFGameType -windowed`, run from the install's `System` folder. Steam can be offline (the client showed `NO CONNECTION`) and the game still loads the level.
+
+### Windows GPU guest
+
+The guest session has to be attached to the console. When `query user` shows the session as `Disc`, the game's renderer finds no display and stops on a fatal-error dialog, `No Direct3D adapters found` (`UD3D9RenderDevice::Init` in the log), which then waits for a click that nobody can give over SSH. Move the session onto the console with a scheduled task that runs as SYSTEM, `schtasks /create /tn tsconcon /sc once /st 00:00 /ru SYSTEM /rl highest /tr "tscon <session id> /dest:console"`, then `schtasks /run`; `query user` should then read `console` and `Active`.
+
+A GUI process started from SSH runs outside the desktop, so start the game with a scheduled task bound to the interactive session (`/ru <user> /it`). Quoting a path with spaces through SSH into PowerShell into `schtasks /tr` breaks, so put the `cd` and the `KillingFloor.exe` line in a `.bat` file on the guest and point the task at that. A launch that works logs `Bringing Level KF-MountainPass.myLevel up for play` to `System/KillingFloor.log`; the log stays at 0 bytes until the engine flushes it, so read it through a shared-read handle.
+
+GDI capture does not see the game. A `Graphics.CopyFromScreen` task returns a blank white image in a disconnected session and captures the rest of the desktop but not the Direct3D window in an active one. The console key is `Tilde` (`User.ini`); `SendKeys` after `AppActivate` sent `` ` ``, `shot` and Enter without producing an image file, so keyboard injection into the running game is unconfirmed. Looking Glass shows the real picture.
+
+### SteamOS VM on Apple silicon (FX Steam Launcher)
+
+FX Steam Launcher runs Valve's ARM64 SteamOS in a VM on the authoring Mac; Windows games go through Proton 11 for ARM64 and FEX. Its guest takes SSH on a forwarded port: `ssh -J <mac> -p 2222 steamos@127.0.0.1` from another box, or the same without `-J` on the Mac. It accepts a password and no key; feed the password through `SSH_ASKPASS` with `SSH_ASKPASS_REQUIRE=force` and an askpass script that prints an environment variable, so it never reaches a process list or the output. The guest has no `xdotool`, `ydotool`, `grim` or `scrot`, and `gamescopectl` has no subcommands; `/dev/uinput` exists for input injection.
+
+The launcher's control FIFO gives frame dumps and input from outside the guest, but only when the app starts with it. Quit the app (the quit prompt can report `User canceled` while the guest still powers off, so check that `steamac-vm` is gone), then `open -n -a "FX Steam Launcher" --args --control-fifo /tmp/steamac.fifo`. `echo "dump /tmp/frame.png" > /tmp/steamac.fifo` writes the guest picture to `/tmp/frame.png`, with `-overlay`, `-screen` and `-window` variants beside it. The same FIFO takes `move UX UY` (0 to 1 picture coordinates), `click left|right|middle`, `key KEYCODE` (a macOS virtual key code) and `chord KEYCODE ctrl+shift`; its command list is the header of `host/launcher/Sources/steamac-vm/DebugControl.swift` in the `fxgl/steamac` repository.
+
+Steam in the guest runs with `-cef-enable-debugging`, so its UI is scriptable on port 8080. The `SharedJSContext` page exposes `SteamClient`, and `SteamClient.Apps.SetAppLaunchOptions(1250, "KF-MountainPass.rom?Game=KFMod.KFGameType -windowed")` stores the launch options without editing `localconfig.vdf` under a live client; the value shows up as `LaunchOptions` in `userdata/<id>/config/localconfig.vdf`. The guest Python has no WebSocket library, so the call goes through a small standard-library client that does the handshake, sends one `Runtime.evaluate` frame and reads the reply. With the options stored, `steam -ifrunning steam://rungameid/1250` launches the game. A `steam://run/1250//<args>` URL puts the arguments in the URL instead and makes Steam ask for confirmation on screen first.
+
+The first launch builds the Proton prefix (`reaper`, `fex-compat-tool`, `pressure-vessel` and `FEXServer` appear) and the picture is black until it finishes. Whether KF1 renders correctly through FEX is not yet confirmed; the translation layer is also why the Windows guest remains the reference for gamma, fog and alpha-test behavior.
+
+### Exporting textures on the asset box
+
+`umodel-kf1.sh` runs `umodel` in a container, so everything it writes under `.tools/kf1/out` is owned by root. Run `docker run --rm -v "$PWD/out:/out" ubuntu:24.04 chmod -R a+rX /out/<package>` on that box before copying the folder off it.
+
 ## Remote Steam hosts and gamepadui
 
 Standing up a gamescope + Steam gamepadui session, forcing the Proton baseline
