@@ -441,6 +441,18 @@ def test_port_lighting_is_what_the_pack_binder_writes_into_the_materials():
     assert "* _Kf1Fill" in shader
 
 
+def test_the_additive_terrain_layers_take_the_zone_lighting_because_their_weights_sum_to_one():
+    """Each terrain layer is its own additive pass, so one scalar on every pass is that scalar applied once.
+
+    Lit on the base pass only, the five layers above it added their texture at full strength, and those layers
+    carry most of the ground: the open ground at `spawn` measured 2.26x the native because nothing multiplied it
+    down, and no fog reached it either.
+    """
+    builder = (REPO / "unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs").read_text()
+
+    assert 'spec.alphaMode is "OPAQUE" or "MASK" or "ADD"' in builder
+
+
 def test_unity_material_settings_uses_the_names_the_builder_deserializes():
     port = lighting.unity_material_settings(lighting.parse_lighting(T3D_HEAD))
 

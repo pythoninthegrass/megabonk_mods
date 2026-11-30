@@ -85,7 +85,9 @@ public static class Kf1MountainPassPack
             if (spec.depthWrite is "On" or "Off")
                 material.SetFloat("_DepthWrite", spec.depthWrite == "On" ? 1 : 0);
             // Overlays, water and the fog sheets draw what their texture says; only world surfaces take the zone's light.
-            if (lighting != null && (string.IsNullOrEmpty(spec.alphaMode) || spec.alphaMode is "OPAQUE" or "MASK"))
+            // The terrain's additive layers are the exception: their weights sum to one, so one scalar on every pass is
+            // that scalar applied once, and skipping them left the ground unlit and unfogged wherever a layer paints.
+            if (lighting != null && (string.IsNullOrEmpty(spec.alphaMode) || spec.alphaMode is "OPAQUE" or "MASK" or "ADD"))
                 BindLighting(material, lighting);
             AssetDatabase.CreateAsset(material, $"{PackDirectory}/Material{materials.Count}.mat");
             materials.Add(material);

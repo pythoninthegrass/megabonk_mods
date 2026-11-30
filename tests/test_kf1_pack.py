@@ -275,3 +275,21 @@ def test_the_pack_inputs_on_disk_are_complete():
     assert textures
     for relative in textures:
         assert (kf1.WORK / relative).is_file()
+
+
+def test_the_only_additive_passes_in_the_level_are_the_terrain_layers():
+    """The pack lights its additive materials because their weights sum to one; that holds only for the splat layers.
+
+    An additive glow sheet added to the level would fail here, and is the case where lighting the pass would be
+    the wrong call.
+    """
+    if not (kf1.WORK / kf1.MESH_NAME).is_file():
+        pytest.skip("prepare has not run on this box")
+    mesh = json.loads((kf1.WORK / kf1.MESH_NAME).read_text())
+    additive = {
+        group.get("name")
+        for group in mesh["meshes"]
+        for primitive in group["primitives"]
+        if mesh["materials"][primitive["material"]].get("alphaMode") == "ADD"
+    }
+    assert additive == {"Terrain"}
