@@ -30,7 +30,7 @@ Context for a fresh session: the game is run from its Steam install on the Windo
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The mutator package compiles on the Windows guest with the Killing Floor SDK's UCC.exe (app 1260, which installs into the game folder), confirmed from UCC's own output, and the package it produces matches the Wine-built one apart from the package GUID
+- [x] #1 The mutator package compiles on the Windows guest with the Killing Floor SDK's UCC.exe (app 1260, which installs into the game folder), confirmed from UCC's own output, and the package it produces matches the Wine-built one apart from the package GUID
 - [ ] #2 The package loads in the running game on the Windows guest, confirmed from the game's own log (the Wine-route load is already proven)
 - [x] #3 A single console or startup action places the player at a given location, yaw and view pitch, and the pose reported by `showdebug` matches the requested one within one Unreal unit and one rotation unit
 - [x] #4 A list of poses is replayed with no keystroke injection: each pose produces one clean screenshot (no HUD, no console) and one log line holding the pose and the screenshot name
