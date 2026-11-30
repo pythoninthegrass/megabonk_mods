@@ -4,6 +4,7 @@ title: Reproduce UE2 surface material behavior in the Unity pack
 status: To Do
 assignee: []
 created_date: '2026-11-27 21:46'
+updated_date: '2026-11-30T06:25:00Z'
 labels:
   - kf1
   - level
@@ -41,3 +42,9 @@ The preview follows Diffuse and guesses cutout from texture alpha. Inspect expor
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Pose comparison from the accepted capture (2026-11-30), bearing on AC#1 and AC#3. Two-sidedness: pink or magenta backface slivers appear along the lower edge of the helicopter wreck at `spawn`, at the crown of the rock face at `road`, and floating in the sky at the left of `exterior`. The original shows no such faces from these poses, so the port is rendering geometry the source's culling or `bTwoSided` behavior hides. Masked surfaces: the original's grass tufts, ferns and deck-edge grasses read as alpha-tested billboards, and the port substitutes opaque shrub blobs, so no pose shows a cutout edge at all. Evidence: docs/kf1-mountain-pass.md#comparing-the-port-at-the-captured-poses records the six poses with coordinates; the frames are `.tools/kf1/oracle/replay-final/shots/Shot000NN.png` (original) and `port/<id>.png` (port), with composites in `pairs/` and enlarged center and upper crops in `crops/`.
+<!-- SECTION:NOTES:END -->

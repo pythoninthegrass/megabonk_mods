@@ -4,7 +4,7 @@ title: Rebuild the BSP faithfully with ordered additive and subtractive operatio
 status: In Progress
 assignee: []
 created_date: '2026-11-27 18:27'
-updated_date: '2026-11-28T06:28:00Z'
+updated_date: '2026-11-30T06:25:00Z'
 labels:
   - level
   - kf1
@@ -72,7 +72,7 @@ Handed off mid-task: implementation done, unit-tested, run against the real expo
 - `scripts/kf1_mountain_pass.py`: `parse_brushes` now returns `{name, op, offset, faces}` with a per-face `Normal` and keeps subtractives in level order; `unpack_map(..., brushes=(), csg=False, compiled=None)`, `prepare(..., csg=False) -> (level, skipped, compiled)`, `main` gained `--csg` and prints the census. `append_compiled` emits one mesh per brush, named after the cutter when the skin came from a subtraction.
 - `tests/test_kf1_bsp.py` (new, 17 tests, written first): level-order dependence, sealed-then-carved room, doorway, touching brushes share one skin (no stacked coplanar faces), enclosed carve keeps both wall sets, per-brush fallback, cut-surface texture attribution, and both `unpack_map` passes reaching render and collision. Green, along with the 51 existing `tests/test_kf1_mountain_pass.py`.
 - Real export: `uv run python scripts/kf1_mountain_pass.py prepare --csg` folds 461 brushes into 7,736 skin triangles (1,236 of them from subtractive polygons), 32 estimated attributions, 38 uncarved brushes falling back individually, 0 dropped cutters, about 8 s against 5 s.
-- AC5 answered from measurement in `docs/kf1-mountain-pass.md`: `Brush173`, `Brush186`, `Brush245` never enclose a volume (`Error.NotManifold`) so they are sheets, not solids; `Brush23` and `Brush39` close, survive the fold whole, are not overlapped by any later subtractive, and add their full volume (1,786,511,360 and 486,064,128 cubic units) to the world built without them, so no face of theirs is hidden by a neighbour. Their omission stays justified in the docs; whether KF1 itself blocks the player at those two boxes is unverified and needs a KF1 install to walk up to them.
+- AC5 answered from measurement in `docs/kf1-mountain-pass.md`: `Brush173`, `Brush186`, `Brush245` never enclose a volume (`Error.NotManifold`) so they are sheets, not solids; `Brush23` and `Brush39` close, survive the fold whole, are not overlapped by any later subtractive, and add their full volume (1,786,511,360 and 486,064,128 cubic units) to the world built without them, so no face of theirs is hidden by a neighbor. Their omission stays justified in the docs; whether KF1 itself blocks the player at those two boxes is unverified and needs a KF1 install to walk up to them.
 
 **State on disk — read before building anything**
 - `.tools/kf1/mesh.json` currently holds the **compiled** map (2,235 meshes, 346,723 brush triangles, against 345 / 4,784 approximate), because `prepare --csg` was the last run. Backups: `.tools/kf1/mesh-approximate.json` and `.tools/kf1/mesh-csg.json`. `prepare` without `--csg` regenerates the approximate bytes exactly (`cmp` clean), so switching back is one command, and `task kf1:pack` builds whatever `mesh.json` holds.
@@ -104,4 +104,6 @@ Update 2026-11-28
 - AC4 is partial: the player lands on the compiled floor at the first shop volume; in-game load time, walking the other carved rooms, the Brush10 no-op and the 38 fallback brushes are not checked.
 - The first shop volume is a sealed room with no exit (door movers are not in the BSP export). The fidelity gaps and reachable-spot work moved to a follow-up task.
 - `prepare` still defaults to the approximate map; flipping it to --csg is not done.
+
+Pose comparison from the accepted capture (2026-11-30): the `interior` pose shows the bunker corridor **open to the sky** in the port. The corridor axis, the caged window panels and the wall ribs agree with the original, but there is no roof and no far end wall, so flat sky and a hillside show through the space the original encloses. That is faces that should survive ordered subtraction being dropped rather than hidden faces being kept, so the AC#2 removal needs checking against the source brush set for that room in both directions. AC#3's before-and-after interior screenshot now has a matched original frame to compare against: `.tools/kf1/oracle/replay-final/shots/Shot00008.png` against `port/interior.png`.
 <!-- SECTION:NOTES:END -->

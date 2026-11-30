@@ -4,7 +4,7 @@ title: 'Keep Mountain Pass shrine, power-up and spawn spots reachable'
 status: To Do
 assignee: []
 created_date: '2026-11-28T06:28:00Z'
-updated_date: '2026-11-28T06:28:00Z'
+updated_date: '2026-11-30T06:25:00Z'
 labels:
   - level
   - kf1
@@ -36,3 +36,9 @@ The first shop volume of the compiled Mountain Pass is a sealed room with no exi
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Pose comparison from the accepted capture (2026-11-30), two things that bear on walking these spots. At `trader` the terrain plane cuts the cabin's base at a hard horizontal line, so the ground a player walks on beside the shop cabin is not the dirt path the original has there; the `ShopVolume` sits at (4816, -3464) against that cabin. At `interior` the corridor has no roof and no far end wall, so a walking check will leave that interior through the missing end rather than through a doorway, and the chest prop stands in the middle of a corridor the original has empty. Evidence: docs/kf1-mountain-pass.md#comparing-the-port-at-the-captured-poses records the six poses with coordinates; the frames are `.tools/kf1/oracle/replay-final/shots/Shot000NN.png` (original) and `port/<id>.png` (port), with composites in `pairs/` and enlarged center and upper crops in `crops/`.
+<!-- SECTION:NOTES:END -->
