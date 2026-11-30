@@ -52,18 +52,23 @@ tasks:
         vars: {PACK: kf1}
 
   oracle-build:
-    desc: "Compile the KFOracleCapture mutator with the SDK's UCC.exe under Wine"
+    desc: "Compile the KFOracleCapture mutator with the Killing Floor SDK's UCC.exe under Wine"
     summary: |
       Usage: task kf1:oracle-build
 
-      Builds scripts/kf1_oracle/Classes/KFOracleCapture.uc into System/KFOracle.u with the staged
-      SDK's UCC.exe under Wine (package version 128/29), then copies the package to
+      Builds scripts/kf1_oracle/Classes/KFOracleCapture.uc into System/KFOracle.u with the Killing
+      Floor SDK's UCC.exe (app 1260, which installs into the game folder and adds KFEd.exe and
+      UCC.exe to System/), under Wine (package version 128/29), then copies the package to
       .tools/kf1/oracle/KFOracle.u. It registers EditPackages=KFOracle in
       the game's KillingFloor.ini (backing it up first) and deletes any existing KFOracle.u before
       "UCC.exe make", because make silently reuses an existing .u and would otherwise ship stale
       bytecode. The game tree, Wine binary and prefix are host settings; override them with KF1_GAME,
-      MEGABONK_WINE and KF1_PREFIX in .env. Needs the staged Killing Floor install on this box. See
-      docs/kf1-mountain-pass.md.
+      MEGABONK_WINE and KF1_PREFIX in .env. Needs the staged Killing Floor install on this box. The
+      same source compiled natively on the Windows GPU guest with its own copy of that UCC.exe
+      produces a package identical except for the package GUID, so the Wine build is the artifact to
+      compare against. See docs/kf1-mountain-pass.md.
+    cmds:
+      - bash scripts/kf1_oracle/build.sh
 
   oracle-capture:
     desc: "Replay a pose list in the game and write per-pose screenshots via the KFOracle mutator"

@@ -15,8 +15,11 @@ import plistlib
 import pytest
 import subprocess
 import sys
+import yaml
 from pathlib import Path
 from PIL import Image
+
+TASKFILE = Path(__file__).resolve().parents[1] / "taskfiles/kf1.yml"
 
 
 def test_capture_cleanup_only_stops_the_configured_wine_prefix(tmp_path, monkeypatch):
@@ -380,3 +383,16 @@ def test_render_config_ini_formats_pose_array():
 
 def test_render_config_ini_empty_is_header_only():
     assert oracle.render_config_ini([]) == "[KFOracle.KFOracleCapture]\n"
+
+
+def test_every_kf1_task_has_commands():
+    """A task with a desc but no cmds exits 0 having done nothing, which docs name as the build step."""
+    tasks = yaml.safe_load(TASKFILE.read_text())["tasks"]
+    assert tasks, "the kf1 taskfile declares no tasks"
+    for name, task in tasks.items():
+        assert task.get("cmds"), f"kf1:{name} has no cmds"
+
+
+def test_oracle_build_compiles_the_mutator_with_the_build_script():
+    cmds = " ".join(yaml.safe_load(TASKFILE.read_text())["tasks"]["oracle-build"]["cmds"])
+    assert "scripts/kf1_oracle/build.sh" in cmds
