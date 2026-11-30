@@ -161,6 +161,48 @@ def test_the_builder_builds_the_pack_and_asset_the_level_places():
     assert "BuildTarget.StandaloneLinux64" in text
 
 
+def test_the_builder_imports_a_keyed_texture_with_its_alpha():
+    """The converter bakes the keyed background transparent; the builder has to keep that alpha on import."""
+    text = BUILDER_PATH.read_text()
+    assert "public int[] colorKey;" in text
+    assert "spec.colorKey" in text
+    assert "importer.alphaSource = TextureImporterAlphaSource.FromInput;" in text
+    assert "importer.alphaIsTransparency = true;" in text
+
+
+def test_the_builder_imports_alpha_for_every_surface_that_cuts_with_it():
+    """The keyed background of a masked texture lives in that texture's own alpha channel.
+
+    Every cutout in the level, from the pine branch cards to the wire mesh fence, painted that background over the
+    world as a black card while the alpha that should have discarded it sat unused in the file: the import only
+    carried alpha for the textures the converter had rewritten, and Unity drops the channel of everything else.
+    """
+    text = BUILDER_PATH.read_text()
+
+    body = text.split("static bool UsesAlpha(MaterialData spec) =>", 1)[1].split(";", 1)[0]
+    for mode in ('"MASK"', '"BLEND"', '"TRANSLUCENT"', '"MODULATE"'):
+        assert mode in body
+    assert "spec.alphaCoverage" in body
+    assert "spec.alphaCutoff > 0" in body
+    assert 'material.SetFloat("_UseAlpha", UsesAlpha(spec) ? 1 : 0);' in text
+
+    imported = text.split("if (alpha)", 1)[1].split("}", 1)[0]
+    assert "importer.alphaSource = TextureImporterAlphaSource.FromInput;" in imported
+    assert "importer.alphaIsTransparency = true;" in imported
+
+
+def test_the_builder_clips_a_sheet_that_blends_by_its_own_alpha():
+    """A modulating sheet multiplies the framebuffer, so its keyed texels have to be cut out before they darken it.
+
+    The converter only reports the coverage in the material; the shader can nothing use an alpha channel the
+    import threw away or a clip that never runs.
+    """
+    text = BUILDER_PATH.read_text()
+    assert "public bool alphaCoverage;" in text
+    assert "spec.alphaCoverage" in text
+    assert 'material.SetFloat("_Cutoff", 0.5f);' in text
+
+
 @pytest.fixture(autouse=True)
 def _require_task():
     if shutil.which("task") is None:

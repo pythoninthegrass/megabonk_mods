@@ -18,7 +18,7 @@ from build_thps_level import (
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageChops
 from warehouse_surface import UPRIGHT_PITCH
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +28,7 @@ MESH_NAME = "mesh.json"
 LEVEL_NAME = "kf1-mountain-pass.mblevel.json"
 PACK_ID = "kf1"
 PACK_ASSET = "MountainPass"
+KEYED_DIRECTORY = "keyed"
 PACK_VERSION = "1.0.0"
 UE2_MATERIAL_CLASS_FOLDERS = frozenset(
     ("texture", "shader", "combiner", "finalblend", "texenvmap", "texoscillator", "texpanner", "texrotator", "texscaler")
@@ -905,6 +906,78 @@ def source_properties(paths, meshes, reference):
     return dict(re.findall(r"^(\w+)\s*=\s*(.+)$", sidecar.read_text(errors="replace"), re.M))
 
 
+def _key_mask(rgb, key, tolerance):
+    """Per texel, the largest channel distance from the key color; 0 is an exact match."""
+    difference = ImageChops.difference(rgb, Image.new("RGB", rgb.size, tuple(key)))
+    channels = (difference.getchannel("R"), difference.getchannel("G"), difference.getchannel("B"))
+    return ImageChops.lighter(ImageChops.lighter(channels[0], channels[1]), channels[2])
+
+
+def keyed_texture(meshes, texture, key, tolerance=12):
+    """The diffuse with its keyed background made transparent, written where the pack builder reads it.
+
+    Unity's own image loader refuses umodel's RLE-compressed TGAs, so the keyed texels are dropped here and the
+    builder gets a PNG it can import with its alpha intact.
+    """
+    destination = meshes.parent / KEYED_DIRECTORY / f"{texture.stem}-{key[0]:02x}{key[1]:02x}{key[2]:02x}.png"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(texture) as image:
+        rgba = image.convert("RGBA")
+    flat = _key_mask(rgba.convert("RGB"), key, tolerance)
+    rgba.putalpha(ImageChops.darker(rgba.getchannel("A"), flat.point(lambda value: 0 if value <= tolerance else 255)))
+    rgba.save(destination)
+    return destination.relative_to(meshes.parent)
+
+
+ALPHA_COVERAGE_MODES = ("MODULATE", "BRIGHTEN", "DARKEN", "TRANSLUCENT")
+
+
+def alpha_coverage(path, minimum=0.02):
+    """Whether the export gave this texture an alpha channel that actually cuts, rather than one all white.
+
+    umodel writes a color-keyed texture with its keyed texels already transparent. A blend that multiplies the
+    framebuffer has to discard those texels: their color is the key, usually black, and multiplying by it paints
+    the world black behind the sheet.
+    """
+    if not Path(path).is_file():
+        return False
+    with Image.open(path) as image:
+        rgba = image.convert("RGBA")
+    width, height = rgba.size
+    transparent = sum(rgba.getchannel("A").histogram()[:128])
+    return minimum * width * height <= transparent <= (1 - minimum) * width * height
+
+
+def color_key(path, masked=0.25, share=0.08, border=0.9, tolerance=12):
+    """The background color a masked texture keys out, when its export leaves that background opaque.
+
+    UE2 drops a masked texel whose alpha falls under the cutoff, and umodel writes some DXT1 diffs with a
+    partial or absent alpha channel, so the keyed background survives in the color alone. Only a texture whose
+    alpha channel does no real work (fewer than `masked` of its texels under the cutoff) is read for a key, and
+    the key has to run all the way round the border and cover a real share of the map; a skin that merely has
+    dark texels in the middle is content and keeps them.
+    """
+    with Image.open(path) as image:
+        rgba = image.convert("RGBA")
+    rgb = rgba.convert("RGB")
+    width, height = rgb.size
+    if sum(rgba.getchannel("A").histogram()[: 128]) >= masked * width * height:
+        return None
+    key = rgb.getpixel((0, 0))
+    flat = _key_mask(rgb, key, tolerance)
+    if sum(flat.histogram()[: tolerance + 1]) < share * width * height:
+        return None
+    ring = [
+        *flat.crop((0, 0, width, 1)).tobytes(),
+        *flat.crop((0, height - 1, width, height)).tobytes(),
+        *flat.crop((0, 0, 1, height)).tobytes(),
+        *flat.crop((width - 1, 0, width, height)).tobytes(),
+    ]
+    if sum(1 for value in ring if value > tolerance) > (1 - border) * len(ring):
+        return None
+    return list(key)
+
+
 def surface_flags(material, properties):
     output = properties.get("FrameBufferBlending") or properties.get("OutputBlending", "")
     blend = {
@@ -998,6 +1071,14 @@ def resolve_surface(index, meshes, reference, qualified, ancestors):
     if properties:
         material["sourceProperties"] = True
         surface_flags(material, properties)
+    if material.get("alphaMode") == "MASK" and material.get("texture"):
+        diffuse = meshes.parent / material["texture"]
+        if key := color_key(diffuse):
+            material["colorKey"] = key
+            material["texture"] = str(keyed_texture(meshes, diffuse, key))
+    if material.get("alphaMode") in ALPHA_COVERAGE_MODES and material.get("texture"):
+        if alpha_coverage(meshes.parent / material["texture"]):
+            material["alphaCoverage"] = True
     return material
 
 

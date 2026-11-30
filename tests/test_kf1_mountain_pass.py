@@ -239,6 +239,183 @@ def test_exported_shader_finds_diffuse_in_named_package_with_cutout_alpha(tmp_pa
     assert material["alphaMode"] == "MASK"
 
 
+def masked_texture(meshes, reference, pixels):
+    """A masked texture written the way the export writes one, with the props sidecar that asks for a cutout."""
+    texture = meshes / "Props/Texture" / f"{reference}.tga"
+    texture.parent.mkdir(parents=True, exist_ok=True)
+    pixels.save(texture)
+    texture.with_suffix(".props.txt").write_text("bMasked = true\nbAlphaTexture = false\nbTwoSided = true\n")
+    return texture
+
+
+def blended_texture(meshes, reference, pixels, blending="FB_Modulate"):
+    """A sheet written the way the export writes one, with the props sidecar that asks for that blending."""
+    texture = meshes / "Props/Texture" / f"{reference}.tga"
+    texture.parent.mkdir(parents=True, exist_ok=True)
+    pixels.save(texture)
+    texture.with_suffix(".props.txt").write_text(f"FrameBufferBlending = {blending}\nbTwoSided = true\n")
+    return texture
+
+
+def keyed_sheet():
+    """umodel writes a color-keyed texture with the keyed background transparent and the art in front of it opaque."""
+    pixels = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    for x in range(4, 12):
+        for y in range(4, 12):
+            pixels.putpixel((x, y), (90, 84, 78, 255))
+    return pixels
+
+
+def test_a_modulated_sheet_with_a_working_alpha_channel_is_clipped_to_its_content(tmp_path):
+    """A modulating sheet multiplies the framebuffer, so its keyed texels, black in the color, paint the world black.
+
+    Mountain Pass draws 29 grunge sheets with Foundry_T.Grunge.Grunge_2_SHDR over its walls and trees; while their
+    alpha went unused each one was a black card where the original shows the surface behind it.
+    """
+    meshes = tmp_path / "out"
+    blended_texture(meshes, "Grunge", keyed_sheet())
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Grunge", {}, qualified=True)
+
+    assert material["alphaMode"] == "MODULATE"
+    assert material["alphaCoverage"] is True
+
+
+def test_a_translucent_sheet_with_a_working_alpha_channel_is_clipped_to_its_content(tmp_path):
+    """Broken glass is its shape in glass, not a black pane drawn over what it lies on."""
+    meshes = tmp_path / "out"
+    blended_texture(meshes, "Glass", keyed_sheet(), blending="FB_Translucent")
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Glass", {}, qualified=True)
+
+    assert material["alphaMode"] == "TRANSLUCENT"
+    assert material["alphaCoverage"] is True
+
+
+def test_an_opaque_texture_with_a_working_alpha_channel_is_left_alone(tmp_path):
+    """Nothing cuts against an opaque surface, so an alpha channel it never used stays unused."""
+    meshes = tmp_path / "out"
+    blended_texture(meshes, "Solid", keyed_sheet(), blending="OB_Normal")
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Solid", {}, qualified=True)
+
+    assert material["alphaMode"] == "OPAQUE"
+    assert "alphaCoverage" not in material
+
+
+def test_a_blended_sheet_without_a_working_alpha_channel_is_left_alone(tmp_path):
+    """An all-opaque alpha channel says nothing about the sheet, so nothing is clipped away by it."""
+    meshes = tmp_path / "out"
+    pixels = Image.new("RGBA", (16, 16), (90, 84, 78, 255))
+    blended_texture(meshes, "Stain", pixels)
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Stain", {}, qualified=True)
+
+    assert material["alphaMode"] == "MODULATE"
+    assert "alphaCoverage" not in material
+
+
+def test_a_masked_texture_whose_alpha_is_all_opaque_keys_its_flat_border(tmp_path):
+    """umodel writes some DXT1 diffs opaque, leaving the keyed background in the color alone. (logs, decals)"""
+    meshes = tmp_path / "out"
+    pixels = Image.new("RGBA", (16, 16), (127, 127, 127, 255))
+    for x in range(4, 12):
+        for y in range(4, 12):
+            pixels.putpixel((x, y), (20, 18, 16, 255))
+    masked_texture(meshes, "Logs", pixels)
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Logs", {}, qualified=True)
+
+    assert material["alphaMode"] == "MASK"
+    assert material["colorKey"] == [127, 127, 127]
+
+
+def test_a_masked_texture_with_a_real_alpha_channel_keeps_its_colors(tmp_path):
+    """A texture that carries its own mask needs no key, whatever its border looks like."""
+    meshes = tmp_path / "out"
+    pixels = Image.new("RGBA", (16, 16), (127, 127, 127, 0))
+    for x in range(4, 12):
+        for y in range(4, 12):
+            pixels.putpixel((x, y), (20, 18, 16, 255))
+    masked_texture(meshes, "Logs", pixels)
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Logs", {}, qualified=True)
+
+    assert material["alphaMode"] == "MASK"
+    assert "colorKey" not in material
+
+
+def test_a_keyed_masked_texture_is_rewritten_with_a_transparent_background(tmp_path):
+    """Unity's own image loader cannot decode umodel's RLE TGAs, so the keyed texels are baked in Python."""
+    meshes = tmp_path / "out"
+    pixels = Image.new("RGBA", (16, 16), (127, 127, 127, 255))
+    for x in range(4, 12):
+        for y in range(4, 12):
+            pixels.putpixel((x, y), (20, 18, 16, 255))
+    masked_texture(meshes, "Logs", pixels)
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Logs", {}, qualified=True)
+
+    baked = meshes.parent / material["texture"]
+    assert material["texture"].startswith("keyed/")
+    assert (tmp_path / "keyed").is_dir()
+    with Image.open(baked) as image:
+        rgba = image.convert("RGBA")
+    assert rgba.getpixel((0, 0))[3] == 0, "the keyed background became transparent"
+    assert rgba.getpixel((8, 8))[:3] == (20, 18, 16)
+    assert rgba.getpixel((8, 8))[3] == 255, "content keeps its texels"
+    assert material["colorKey"] == [127, 127, 127]
+
+
+def test_the_keyed_bake_does_not_touch_a_texture_that_carries_its_own_mask(tmp_path):
+    meshes = tmp_path / "out"
+    pixels = Image.new("RGBA", (16, 16), (127, 127, 127, 0))
+    for x in range(4, 12):
+        for y in range(4, 12):
+            pixels.putpixel((x, y), (20, 18, 16, 255))
+    masked_texture(meshes, "Logs", pixels)
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Logs", {}, qualified=True)
+
+    assert material["texture"] == "out/Props/Texture/Logs.tga"
+    assert not (tmp_path / "keyed").exists()
+
+
+def test_a_masked_skin_with_a_noisy_border_is_not_keyed(tmp_path):
+    """A fully opaque skin with dark texels is content, not a keyed card. (bus, concrete)"""
+    meshes = tmp_path / "out"
+    pixels = Image.new("RGBA", (16, 16), (255, 255, 255, 255))
+    for x in range(16):
+        for y in range(16):
+            pixels.putpixel((x, y), ((x * 37 + y * 11) % 256, (x * 91) % 256, (y * 53) % 256, 255))
+    for x in range(4, 12):
+        for y in range(4, 12):
+            pixels.putpixel((x, y), (0, 0, 0, 255))
+    masked_texture(meshes, "Bus", pixels)
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Bus", {}, qualified=True)
+
+    assert material["alphaMode"] == "MASK"
+    assert "colorKey" not in material
+
+
+def test_a_masked_skin_with_a_hairline_frame_is_not_keyed(tmp_path):
+    """One row of border texels in that color is a seam, not a background worth punching out."""
+    meshes = tmp_path / "out"
+    pixels = Image.new("RGBA", (64, 64), (200, 190, 180, 255))
+    for x in range(64):
+        pixels.putpixel((x, 0), (0, 0, 0, 255))
+        pixels.putpixel((x, 63), (0, 0, 0, 255))
+    for y in range(64):
+        pixels.putpixel((0, y), (0, 0, 0, 255))
+        pixels.putpixel((63, y), (0, 0, 0, 255))
+    masked_texture(meshes, "Sign", pixels)
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Sign", {}, qualified=True)
+
+    assert "colorKey" not in material
+
+
 def test_source_flags_keep_specular_alpha_opaque(tmp_path):
     meshes = tmp_path / "out"
     texture = meshes / "Props/Metal/Paint.tga"

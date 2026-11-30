@@ -30,7 +30,7 @@ public static class Kf1MountainPassPack
         if (shader == null)
             throw new InvalidOperationException("KF1 surface shader is missing");
         var materials = new List<Material>();
-        var textures = new Dictionary<(string, int, int, int, bool), Texture2D>();
+        var textures = new Dictionary<(string, int, int, int, bool, bool), Texture2D>();
         var added = 0;
         foreach (var spec in data.materials)
         {
@@ -49,7 +49,9 @@ public static class Kf1MountainPassPack
             }
             material.SetFloat("_Cull", (float)(spec.doubleSided ? CullMode.Off : CullMode.Back));
             material.SetFloat("_Cutoff", spec.alphaCutoff);
-            material.SetFloat("_UseAlpha", spec.alphaCutoff > 0 || spec.alphaMode is "MASK" or "BLEND" ? 1 : 0);
+            material.SetFloat("_UseAlpha", UsesAlpha(spec) ? 1 : 0);
+            if (spec.alphaCoverage && spec.alphaMode is not ("MASK" or "BLEND"))
+                material.SetFloat("_Cutoff", 0.5f);
             if (spec.alphaMode == "MASK")
                 material.renderQueue = (int)RenderQueue.AlphaTest;
             var blend = spec.alphaMode switch
@@ -163,9 +165,17 @@ public static class Kf1MountainPassPack
         material.SetFloat("_Kf1Lighting", 1);
     }
 
-    static Texture2D LoadTexture(string source, MaterialData spec, string texturePath, Dictionary<(string, int, int, int, bool), Texture2D> textures)
+    static bool UsesAlpha(MaterialData spec) =>
+        spec.alphaCutoff > 0
+        || spec.alphaCoverage
+        || spec.alphaMode is "MASK" or "BLEND" or "TRANSLUCENT" or "MODULATE" or "BRIGHTEN" or "DARKEN";
+
+    static Texture2D LoadTexture(string source, MaterialData spec, string texturePath, Dictionary<(string, int, int, int, bool, bool), Texture2D> textures)
     {
-        var key = (texturePath, spec.wrapS, spec.wrapT, spec.magFilter, spec.tiled);
+        // A cutout keeps its keyed background in the texture's own alpha, whether umodel wrote it (masked props) or
+        // the converter did (keyed PNGs, coverage sheets). Unity drops the channel of an import that does not ask.
+        var alpha = spec.colorKey?.Length == 3 || UsesAlpha(spec);
+        var key = (texturePath, spec.wrapS, spec.wrapT, spec.magFilter, spec.tiled, alpha);
         if (textures.TryGetValue(key, out var texture))
             return texture;
         var file = Path.Combine(source, texturePath);
@@ -181,6 +191,11 @@ public static class Kf1MountainPassPack
         importer.filterMode = spec.magFilter == 9728 ? FilterMode.Point : FilterMode.Bilinear;
         importer.wrapModeU = Wrap(spec.wrapS);
         importer.wrapModeV = Wrap(spec.wrapT);
+        if (alpha)
+        {
+            importer.alphaSource = TextureImporterAlphaSource.FromInput;
+            importer.alphaIsTransparency = true;
+        }
         importer.SaveAndReimport();
         texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         textures.Add(key, texture);
@@ -280,6 +295,8 @@ public static class Kf1MountainPassPack
         public string alphaMode;
         public string depthWrite;
         public float alphaCutoff;
+        public int[] colorKey;
+        public bool alphaCoverage;
         public float[] uvPan;
         public bool doubleSided;
         public bool tiled;
