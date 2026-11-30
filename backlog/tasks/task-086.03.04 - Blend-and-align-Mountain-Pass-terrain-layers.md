@@ -4,7 +4,7 @@ title: Blend and align Mountain Pass terrain layers
 status: Done
 assignee: []
 created_date: '2026-11-27 21:46'
-updated_date: '2026-11-30T07:53:00Z'
+updated_date: '2026-11-30T07:59:00Z'
 labels:
   - kf1
   - level
@@ -79,6 +79,8 @@ AC#3 matched views: `.tools/kf1/oracle/replay-terrain/` holds `port/<id>.png` fo
 Two things the captures leave open, both recorded in `docs/kf1-mountain-pass.md`: the port's ground reads darker and cooler than the original at matched poses, which cannot be called a defect until one native-guest frame at `trader` replaces the Wine frame (Wine reads 2.05 to 2.30x the guest's mean luma); and whether slot 7's flat 127 gray really tints the 19% of the grid `Main_DecoFoliage` covers needs one native frame at such a spot.
 
 `task kf1:pack` could not find Unity 2023.2.22f1 in `/Applications/Unity/Hub/Editor/2023.2.22f1` because the resolver's `probe()` never tried the Mac app-bundle layout; it looked for `<root>/Contents/MacOS/Unity`, `<root>/Unity` and `<root>/Unity.exe`, not `<root>/Unity.app/Contents/MacOS/Unity`. Fixed in the root Taskfile with a `<root>/*.app/Contents/MacOS/Unity` candidate, which keeps `tests/test_kf1_pack.py::test_no_taskfile_bakes_a_host_or_versioned_unity_path` honest because no literal host path appears.
+
+Open terrain parity question from the textured pass: slot 7 uses KF-MountainPass.Main_DecoGrass as diffuse, with Main_DecoFoliage as its weight. The port omits this mask-as-diffuse layer (~19% grid coverage, flat 127 gray where weighted). A native guest close-up in a weighted region is needed to determine whether KF1 actually applies that tint.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

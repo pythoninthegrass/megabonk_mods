@@ -4,7 +4,7 @@ title: Stand up a Killing Floor 1 oracle on the Windows GPU guest
 status: Done
 assignee: []
 created_date: '2026-11-28T06:34:00Z'
-updated_date: '2026-11-30T09:05:00Z'
+updated_date: '2026-11-30T08:17:00Z'
 labels:
   - level
   - kf1
@@ -32,6 +32,14 @@ Fidelity work on the Mountain Pass port has no ground truth for how KF1 renders;
 - [x] #6 The reference poses are compared with the port at the same poses and the differences are logged on the open fidelity tasks
 - [x] #7 Architecture_T.utx and Architecture_T2.utx are copied from the guest into .tools/kf1/game/Textures and the two missing textures are exported with umodel
 <!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
+<!-- DOD:END -->
 
 ## Implementation Plan
 
@@ -72,12 +80,6 @@ AC5: all six poses, first attempt, `KFOracleCapture loaded; poses=6` through `KF
 AC6: the same-pose comparison against the port is docs/kf1-mountain-pass.md#comparing-the-port-at-the-captured-poses, and the per-pose defects are routed as scoped findings onto 086.03.02 (geometry), 086.03.04 (terrain layers), 086.03.05 (brush textures), 086.03.06 (static mesh slots), 086.03.07 (surface behavior), 086.03.08 (lighting and fog) and 086.03.09 (reachability). The port-vs-KF1 read was taken from the Wine frames; the native frames now fix the one thing Wine cannot answer, exposure. At identical poses and `DesiredFOV=85` on both boxes, Wine reads 2.05 to 2.30 times the native mean luma and the port reads 2.2 to 4.9 times it, so the lighting target is materially darker than the Wine frames suggested. Table and caveats in docs/kf1-mountain-pass.md#which-reference-frame-to-compare-brightness-against.
 
 DoD #2 is checked because this task added no new testable logic; the pose schema, log parsing and UE-to-port conversion its artifacts depend on are test-covered in tests/test_kf1_oracle.py from TASK-086.03.12. Guest scratch state after this run: `kforacle_attach.ps1` and `kforacle_run.ps1` in the guest user profile, a `kforacle` scratch folder holding the staged INIs and `run.bat`, `Shot09001` to `Shot09006.bmp` in the game's `ScreenShots`, and the earlier `kf1oracle` task plus `shot.ps1`/`kf1-launch.bat`. The scheduled tasks created for this run were deleted, the game process was stopped, Steam was left running, and the guest's own `KillingFloor.ini` and `User.ini` were never modified because the run passes its own.
-<!-- SECTION:NOTES:END -->
 
-## Definition of Done
-<!-- DOD:BEGIN -->
-- [x] #1 task check passes
-- [x] #2 Tests written first for testable logic
-- [x] #3 Docs updated
-- [x] #4 Conventional commit with no attribution
-<!-- DOD:END -->
+Reusing these native frames for material comparisons exposed padding in the old PNGs: the game viewport is 2084x775 at the upper left of the nominal 2560x1440 BMP. Preserve the verified camera poses and full captures; use the active viewport for future image statistics. The lighting task owns rerunning the exposure comparison.
+<!-- SECTION:NOTES:END -->

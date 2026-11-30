@@ -4,7 +4,7 @@ title: Rebuild the BSP faithfully with ordered additive and subtractive operatio
 status: In Progress
 assignee: []
 created_date: '2026-11-27 18:27'
-updated_date: '2026-11-30T06:25:00Z'
+updated_date: '2026-11-30T08:04:00Z'
 labels:
   - level
   - kf1
@@ -106,4 +106,6 @@ Update 2026-11-28
 - `prepare` still defaults to the approximate map; flipping it to --csg is not done.
 
 Pose comparison from the accepted capture (2026-11-30): the `interior` pose shows the bunker corridor **open to the sky** in the port. The corridor axis, the caged window panels and the wall ribs agree with the original, but there is no roof and no far end wall, so flat sky and a hillside show through the space the original encloses. That is faces that should survive ordered subtraction being dropped rather than hidden faces being kept, so the AC#2 removal needs checking against the source brush set for that room in both directions. AC#3's before-and-after interior screenshot now has a matched original frame to compare against: `.tools/kf1/oracle/replay-final/shots/Shot00008.png` against `port/interior.png`.
+
+Matched road captures in replay-final and replay-slots-before show identical fin/prism silhouettes over the tarmac. They were flat terrain green in replay-final and painted rock/brown in the current build; track this as a terrain/BSP boundary artifact, independent of static-slot and brush-texture recovery.
 <!-- SECTION:NOTES:END -->
