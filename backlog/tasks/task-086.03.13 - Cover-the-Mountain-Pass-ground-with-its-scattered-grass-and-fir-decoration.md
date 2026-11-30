@@ -1,10 +1,10 @@
 ---
 id: TASK-086.03.13
 title: Cover the Mountain Pass ground with its scattered grass and fir decoration
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-30T20:13:00Z'
-updated_date: '2026-11-30T22:26:00Z'
+updated_date: '2026-11-30T22:36:00Z'
 labels:
   - kf1
   - level
@@ -55,7 +55,7 @@ Sequencing: this lands after TASK-086.03.08. That task sets the port's exposure,
 - [x] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -77,3 +77,9 @@ Sequencing: this lands after TASK-086.03.08. That task sets the port's exposure,
 <!-- SECTION:NOTES:BEGIN -->
 UE2's scatter code is not public. The actor sets MaxPerQuad=1 on both layers (the parser ignored it), so the per-quad rule is: chance = density-map weight x drawn DensityMultiplier, capped at MaxPerQuad. The first unmeasured per-cell constant (4) was removed; it produced ~85k grass cards. Now ~21.5k grass and ~770 fir cards. Load time (harness load to KillFloor armed, 3 trials each): 1.9/2.3/2.1 s with, 2.0/2.0/2.3 s without. Matched-pose pairs in .tools/kf1/oracle/replay-decoration/. Unreproduced: engine RNG layout, FadeoutRadius, per-quad lighting. Note: prepare must run without --csg to match the existing baseline; non-decoration mesh content was verified identical to the pre-change mesh.json.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Scatters both TerrainInfo1 decoration layers into the Mountain Pass pack. Per quad, a card is placed with chance density-map weight x drawn DensityMultiplier, capped at MaxPerQuad (1), on the terrain triangle at DecoLayerOffset, tilted to the normal, scale per axis inside the layer range; anchors are kept clear. About 21.5k grass and 770 fir cards, masked and two-sided. Load time is unchanged within noise (about 2 s). Matched-pose comparison and unreproduced engine behavior (RNG layout, FadeoutRadius, per-quad lighting) are in docs/kf1-mountain-pass.md.
+<!-- SECTION:FINAL_SUMMARY:END -->
