@@ -239,6 +239,112 @@ def test_exported_shader_finds_diffuse_in_named_package_with_cutout_alpha(tmp_pa
     assert material["alphaMode"] == "MASK"
 
 
+def test_source_flags_keep_specular_alpha_opaque(tmp_path):
+    meshes = tmp_path / "out"
+    texture = meshes / "Props/Metal/Paint.tga"
+    texture.parent.mkdir(parents=True)
+    image = Image.new("RGBA", (2, 1), (100, 100, 100, 255))
+    image.putpixel((0, 0), (100, 100, 100, 0))
+    image.save(texture)
+    texture.with_suffix(".props.txt").write_text("bMasked = false\nbAlphaTexture = false\nbTwoSided = false\n")
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Metal.Paint", {}, qualified=True)
+    assert material["alphaMode"] == "OPAQUE"
+    assert material["doubleSided"] is False
+
+
+def test_native_texture_flags_distinguish_alpha_blend_from_cutout(tmp_path):
+    meshes = tmp_path / "out"
+    texture = meshes / "Props/Metal/Paint.tga"
+    texture.parent.mkdir(parents=True)
+    Image.new("RGBA", (2, 1)).save(texture)
+    audit = tmp_path / "native-materials.log"
+    audit.write_text("TEXTURE Props.Metal.Paint False True True\n")
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "props.metal.paint", {}, qualified=True)
+    assert material["alphaMode"] == "BLEND"
+    assert material["doubleSided"] is True
+    assert material["depthWrite"] == "Off"
+    assert "alphaCutoff" not in material
+
+
+@pytest.mark.parametrize(
+    ("blend", "alpha_test", "mode", "cutoff"),
+    [
+        ("FB_Overwrite", "true", "MASK", 128),
+        ("FB_AlphaBlend", "true", "BLEND", 128),
+        ("FB_Modulate", "false", "MODULATE", 0),
+    ],
+)
+def test_nested_properties_supply_blend_cutoff_opacity_and_emission(tmp_path, blend, alpha_test, mode, cutoff):
+    meshes = tmp_path / "out"
+    group = meshes / "Props/Metal"
+    group.mkdir(parents=True)
+    for name in ("Paint", "Coverage", "Glow"):
+        Image.new("RGBA", (2, 1)).save(group / f"{name}.tga")
+    (group / "Glass.props.txt").write_text(
+        f"FrameBufferBlending = {blend} (0)\nAlphaTest = {alpha_test}\n"
+        "AlphaRef = 128\nZWrite = false\nTwoSided = true\nMaterial = Shader'Metal.Base'\n"
+    )
+    (group / "Base.props.txt").write_text(
+        "Diffuse = Texture'Metal.Paint'\nOpacity = Texture'Metal.Coverage'\n"
+        "SelfIllumination = Texture'Metal.Glow'\nOutputBlending = OB_Normal (0)\nTwoSided = false\n"
+    )
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Metal.Glass", {}, qualified=True)
+    assert material["texture"] == "out/Props/Metal/Paint.tga"
+    assert material["opacityTexture"] == "out/Props/Metal/Coverage.tga"
+    assert material["emissionTexture"] == "out/Props/Metal/Glow.tga"
+    assert material["alphaMode"] == mode
+    assert material.get("alphaCutoff", 0) == pytest.approx(cutoff / 255)
+    assert material["doubleSided"] is True
+    assert material["depthWrite"] == "Off"
+
+
+def test_material_graph_uses_fallback_after_cycle_or_missing_input(tmp_path):
+    meshes = tmp_path / "out"
+    group = meshes / "Props/Metal"
+    group.mkdir(parents=True)
+    (group / "A.props.txt").write_text("Diffuse = Shader'Metal.B'\nFallbackMaterial = Texture'Metal.Paint'\n")
+    (group / "B.props.txt").write_text("Material = Shader'Metal.A'\nFallbackMaterial = Texture'Metal.Missing'\n")
+    Image.new("RGB", (1, 1)).save(group / "Paint.tga")
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Metal.A", {}, qualified=True)
+    assert material["texture"] == "out/Props/Metal/Paint.tga"
+    (group / "Paint.tga").unlink()
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Metal.A", {}, qualified=True)
+    assert "texture" not in material
+    assert material["baseColor"] == [0.3, 0.3, 0.3, 1]
+
+
+def test_missing_separate_opacity_does_not_use_diffuse_alpha(tmp_path):
+    meshes = tmp_path / "out"
+    group = meshes / "Props/Metal"
+    group.mkdir(parents=True)
+    (group / "Paint.props.txt").write_text(
+        "Diffuse = Texture'Metal.Base'\nOpacity = Texture'Metal.Missing'\nOutputBlending = OB_Normal (0)\n"
+    )
+    image = Image.new("RGBA", (2, 1), (20, 40, 60, 255))
+    image.putpixel((0, 0), (20, 40, 60, 0))
+    image.save(group / "Base.tga")
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Metal.Paint", {}, qualified=True)
+    assert material["texture"] == "out/Props/Metal/Base.tga"
+    assert material["alphaMode"] == "OPAQUE"
+    assert "opacityTexture" not in material
+
+
+def test_pan_keeps_frequency_phase_and_amplitude_separate(tmp_path):
+    meshes = tmp_path / "out"
+    group = meshes / "Props/Water"
+    group.mkdir(parents=True)
+    (group / "Moving.props.txt").write_text(
+        "Material = Texture'Water.Base'\n"
+        "UOscillationType = OT_Pan (0)\nUOscillationRate = 0.10\n"
+        "UOscillationPhase = 0.25\nUOscillationAmplitude = 0.01\n"
+        "VOscillationType = OT_Pan (0)\nVOscillationRate = 0.20\n"
+        "VOscillationPhase = 0.50\nVOscillationAmplitude = 0.02\n"
+    )
+    Image.new("RGB", (1, 1)).save(group / "Base.tga")
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Water.Moving", {}, qualified=True)
+    assert material["uvPan"] == [0.1, 0.2, 0.25, 0.5, 0.01, -0.02]
+
+
 def test_explicit_skin_does_not_borrow_a_same_named_texture_from_another_package(tmp_path):
     texture = tmp_path / "out/Other/Texture/Floor.tga"
     texture.parent.mkdir(parents=True)

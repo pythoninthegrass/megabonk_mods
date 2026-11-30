@@ -16,7 +16,7 @@ OUT="${KF1_ORACLE_OUT:-$REPO/.tools/kf1/oracle}"
 [ -x "$GAME/System/UCC.exe" ] || { echo "kf1:oracle:build: no UCC.exe in $GAME/System" >&2; exit 1; }
 
 mkdir -p "$GAME/KFOracle/Classes"
-cp "$HERE/Classes/KFOracleCapture.uc" "$GAME/KFOracle/Classes/KFOracleCapture.uc"
+cp "$HERE"/Classes/*.uc "$GAME/KFOracle/Classes/"
 [ -f "$GAME/System/KillingFloor.ini.bak-kforacle" ] || cp "$GAME/System/KillingFloor.ini" "$GAME/System/KillingFloor.ini.bak-kforacle"
 
 python3 - "$GAME/System/KillingFloor.ini" <<'PY'

@@ -16,6 +16,7 @@ from build_thps_level import (
     SHRINE_KINDS,
 )
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from PIL import Image
 from warehouse_surface import UPRIGHT_PITCH
@@ -296,7 +297,8 @@ def terrain_layer_material(index, meshes, layer, additive):
     material = static_material(index, meshes, layer["diffuse"], {})
     if "texture" not in material:
         raise ValueError(f"{layer['diffuse']} is not exported under {meshes}")
-    material.pop("alphaCutoff", None)
+    material = {key: material[key] for key in ("name", "texture", "wrapS", "wrapT")}
+    material["doubleSided"] = True
     material["alphaMode"] = "ADD" if additive else "OPAQUE"
     material["tiled"] = True
     return material
@@ -734,7 +736,15 @@ def parse_brushes(text):
     return brushes
 
 
-def brush_material(meshes, reference):
+def brush_material(meshes, reference, index=None):
+    if reference:
+        resolved = resolve_surface(index if index is not None else material_index(meshes), meshes, reference, True, set())
+        if resolved and resolved.get("sourceProperties"):
+            texture = meshes.parent / resolved["texture"]
+            with Image.open(texture) as image:
+                size = image.size
+            resolved.pop("sourceProperties")
+            return {"name": reference, "doubleSided": False, **resolved}, size
     package, *groups, name = reference.split(".") if reference else ("", "")
     folder = meshes / package
     shader = folder / "Shader" / f"{name}.mat"
@@ -758,8 +768,10 @@ def brush_material(meshes, reference):
     return material, size
 
 
-def append_brushes(meshes, brushes, materials, rendered, positions, indices):
+def append_brushes(meshes, brushes, materials, rendered, positions, indices, surface_index=None):
     """The approximate pass: every additive brush as its own shell of polygons."""
+    if surface_index is None:
+        surface_index = material_index(meshes)
     lookup = {}
     for brush in brushes:
         name, offset, faces = brush["name"], brush["offset"], brush["faces"]
@@ -771,7 +783,7 @@ def append_brushes(meshes, brushes, materials, rendered, positions, indices):
         for face in faces:
             reference = face["texture"]
             if reference not in lookup:
-                material, size = brush_material(meshes, reference)
+                material, size = brush_material(meshes, reference, surface_index)
                 lookup[reference] = len(materials), size
                 materials.append(material)
             index, (width, height) = lookup[reference]
@@ -795,7 +807,7 @@ def append_brushes(meshes, brushes, materials, rendered, positions, indices):
         rendered.append({"name": name, "primitives": list(primitives.values())})
 
 
-def append_compiled(meshes, compiled, sources, materials, rendered, positions, indices):
+def append_compiled(meshes, compiled, sources, materials, rendered, positions, indices, surface_index):
     """The boolean skin: each triangle keeps the texture and UV basis of the brush face it came from."""
     lookup, hidden, groups = {}, {}, {}
     for name, face_index, triangle in compiled.triangles:
@@ -806,7 +818,7 @@ def append_compiled(meshes, compiled, sources, materials, rendered, positions, i
         face = sources[name]["faces"][face_index] if face_index is not None else None
         reference = face["texture"] if face else ""
         if reference not in lookup:
-            material, size = brush_material(meshes, reference)
+            material, size = brush_material(meshes, reference, surface_index)
             lookup[reference] = len(materials), size
             materials.append(material)
         index, (width, height) = lookup[reference]
@@ -830,47 +842,172 @@ def append_compiled(meshes, compiled, sources, materials, rendered, positions, i
         rendered.append({"name": name, "primitives": list(primitives.values())})
 
 
+@dataclass
+class SurfaceIndex:
+    paths: dict[str, list[Path]]
+    texture_flags: dict[str, dict[str, str]]
+
+
 def material_index(meshes):
     index = {}
-    for pattern in ("*/**/*.tga", "*/**/*.mat"):
+    for pattern in ("*/**/*.tga", "*/**/*.mat", "*/**/*.props.txt"):
         for path in meshes.glob(pattern):
-            index.setdefault(path.stem.casefold(), []).append(path)
-    return index
+            name = path.name.removesuffix(".props.txt") if path.suffix == ".txt" else path.stem
+            index.setdefault(name.casefold(), []).append(path)
+    texture_flags = {}
+    audit = meshes.parent / "native-materials.log"
+    if audit.is_file():
+        for name, masked, alpha, sides in re.findall(
+            r"^TEXTURE (\S+) (True|False) (True|False) (True|False)$", audit.read_text(errors="replace"), re.M
+        ):
+            texture_flags[name.casefold()] = {
+                "bMasked": masked.lower(),
+                "bAlphaTexture": alpha.lower(),
+                "bTwoSided": sides.lower(),
+            }
+    return SurfaceIndex(index, texture_flags)
+
+
+def surface_paths(index, meshes, reference, qualified):
+    package, *groups, name = reference.casefold().split(".")
+    folders = {}
+    for path in index.paths.get(name, ()):
+        key = tuple(part.casefold() for part in path.relative_to(meshes).parts[:-1])
+        folders.setdefault(key, {})[path.suffix] = path
+    local = {key: paths for key, paths in folders.items() if key[0] == package}
+    flattened = [paths for key, paths in local.items() if len(key) == 2 and key[1] in UE2_MATERIAL_CLASS_FOLDERS]
+    exact = local.get((package, *groups))
+    if exact:
+        if ".txt" not in exact and len(local) == 2 and len(flattened) == 1 and ".txt" in flattened[0]:
+            return {**exact, ".txt": flattened[0][".txt"]}
+        return exact
+    choices = flattened if len(flattened) == len(local) else []
+    if not choices and not qualified:
+        choices = list((local or folders).values())
+    return choices[0] if len(choices) == 1 else {}
+
+
+def source_properties(paths, meshes, reference):
+    sidecar = paths.get(".txt")
+    if sidecar is None:
+        grouped = meshes.parent / "source-audit/grouped"
+        path = next(iter(paths.values()))
+        package, *groups, name = reference.split(".")
+        for candidate in (
+            grouped.joinpath(package, *groups, name + ".props.txt"),
+            grouped / path.relative_to(meshes).with_suffix(".props.txt"),
+        ):
+            if candidate.is_file():
+                sidecar = candidate
+                break
+    if sidecar is None:
+        return {}
+    return dict(re.findall(r"^(\w+)\s*=\s*(.+)$", sidecar.read_text(errors="replace"), re.M))
+
+
+def surface_flags(material, properties):
+    output = properties.get("FrameBufferBlending") or properties.get("OutputBlending", "")
+    blend = {
+        "OB_Masked": "MASK",
+        "OB_Modulate": "MODULATE",
+        "OB_Translucent": "TRANSLUCENT",
+        "OB_Brighten": "BRIGHTEN",
+        "OB_Darken": "DARKEN",
+        "OB_Invisible": "INVISIBLE",
+        "FB_Modulate": "MODULATE",
+        "FB_AlphaBlend": "BLEND",
+        "FB_AlphaModulate_MightNotFogCorrectly": "MODULATE",
+        "FB_Translucent": "TRANSLUCENT",
+        "FB_Darken": "DARKEN",
+        "FB_Brighten": "BRIGHTEN",
+        "FB_Invisible": "INVISIBLE",
+    }
+    alpha_test = properties.get("AlphaTest") == "true" or properties.get("bMasked") == "true"
+    if output or "AlphaTest" in properties or "bMasked" in properties or "bAlphaTexture" in properties:
+        mode = blend.get(output.partition(" ")[0], "OPAQUE")
+        if (not output and properties.get("bAlphaTexture") == "true" and not alpha_test) or (
+            output.startswith("OB_Normal") and "opacityTexture" in material
+        ):
+            mode = "BLEND"
+        if alpha_test and mode == "OPAQUE":
+            mode = "MASK"
+        material.pop("alphaCutoff", None)
+        if alpha_test or mode == "MASK":
+            default_ref = 128 if mode == "MASK" else 0
+            cutoff = int(properties.get("AlphaRef", default_ref))
+            material["alphaCutoff"] = (cutoff if alpha_test else cutoff or default_ref) / 255
+        material["alphaMode"] = mode
+        writes_depth = mode in ("OPAQUE", "MASK")
+        depth_write = (
+            properties.get("ZWrite", "false") == "true" if "FrameBufferBlending" in properties or not writes_depth else True
+        )
+        material["depthWrite"] = "On" if depth_write else "Off"
+    sides = properties.get("TwoSided", properties.get("bTwoSided"))
+    if sides is not None:
+        material["doubleSided"] = sides == "true" or properties.get("TreatAsTwoSided") == "true"
+
+
+def resolve_surface(index, meshes, reference, qualified, ancestors):
+    paths = surface_paths(index, meshes, reference, qualified)
+    if not paths:
+        return None
+    path = paths.get(".tga") or paths.get(".mat") or paths[".txt"]
+    if path in ancestors:
+        return None
+    properties = source_properties(paths, meshes, reference)
+    package = path.relative_to(meshes).parts[0]
+
+    def input_surface(value, scope=package, explicit=True):
+        if match := re.fullmatch(r"\w+'([^']+)'", value.strip()):
+            value = match[1]
+        if value and value != "None":
+            child = f"{scope}.{value}" if scope else value
+            return resolve_surface(index, meshes, child, explicit, ancestors | {path})
+        return None
+
+    if path.suffix == ".tga":
+        properties.update(index.texture_flags.get(reference.casefold(), {}))
+        material = {"texture": str(path.relative_to(meshes.parent)), "wrapS": 10497, "wrapT": 10497}
+        if not ("bMasked" in properties or "bAlphaTexture" in properties):
+            with Image.open(path) as image:
+                if "A" in image.getbands() and image.getextrema()[-1][0] < 128 <= image.getextrema()[-1][1]:
+                    material.update(alphaMode="MASK", alphaCutoff=0.5)
+    else:
+        exported = dict(re.findall(r"^(\w+)=(.+)$", path.read_text(errors="replace"), re.M)) if path.suffix == ".mat" else {}
+        candidates = [(properties.get(key, ""), package, True) for key in ("Material", "Diffuse", "Material1", "FallbackMaterial")]
+        candidates.extend(((exported.get("DiffuseSource", ""), "", True), (exported.get("Diffuse", ""), package, False)))
+        material = next((result for args in candidates if (result := input_surface(*args))), None)
+        if material is None:
+            return None
+        for key, field in (
+            ("Opacity", "opacityTexture"),
+            ("SelfIllumination", "emissionTexture"),
+            ("SelfIlluminationMask", "emissionMaskTexture"),
+        ):
+            if key in properties:
+                material.pop(field, None)
+                if layer := input_surface(properties[key]):
+                    material[field] = layer["texture"]
+        pan_axes = [axis for axis in ("U", "V") if properties.get(f"{axis}OscillationType", "").split()[:1] == ["OT_Pan"]]
+        if pan_axes:
+            material["uvPan"] = [
+                float(properties.get(f"{axis}Oscillation{parameter}", 0)) * sign if axis in pan_axes else 0
+                for parameter in ("Rate", "Phase", "Amplitude")
+                for axis, sign in (("U", 1), ("V", -1 if parameter == "Amplitude" else 1))
+            ]
+    if properties:
+        material["sourceProperties"] = True
+        surface_flags(material, properties)
+    return material
 
 
 def static_material(index, meshes, reference, source, qualified=False):
     material = {"name": reference or source.get("name", ""), "doubleSided": True, "alphaMode": "OPAQUE"}
-    visited = set()
-    while reference and reference.casefold() not in visited:
-        visited.add(reference.casefold())
-        package, *groups, name = reference.casefold().split(".")
-        candidates = index.get(name, [])
-        paths = [(p, [part.casefold() for part in p.relative_to(meshes).parts]) for p in candidates]
-        local = [(p, folders[1:-1]) for p, folders in paths if folders[0] == package]
-        grouped = [p for p, folders in local if folders == groups]
-        flattened = [p for p, folders in local if len(folders) == 1 and folders[0] in UE2_MATERIAL_CLASS_FOLDERS]
-        choices = grouped or (flattened if len(flattened) == len(local) else [])
-        if not choices and not qualified:
-            choices = [p for p, _ in local] or candidates
-        if len(choices) != 1:
-            break
-        path = choices[0]
-        if path.suffix == ".tga":
-            material.update(texture=str(path.relative_to(meshes.parent)), wrapS=10497, wrapT=10497)
-            with Image.open(path) as image:
-                if "A" in image.getbands() and image.getextrema()[-1][0] < 128 <= image.getextrema()[-1][1]:
-                    material.update(alphaMode="MASK", alphaCutoff=0.5)
-            return material
-        properties = path.read_text(errors="replace")
-        if diffuse := re.search(r"^DiffuseSource=(.+)$", properties, re.M):
-            reference = diffuse[1].strip()
-            qualified = True
-            continue
-        diffuse = re.search(r"^Diffuse=(.+)$", properties, re.M)
-        if not diffuse:
-            break
-        reference = f"{path.relative_to(meshes).parts[0]}.{diffuse[1].strip()}"
-    material["baseColor"] = source.get("pbrMetallicRoughness", {}).get("baseColorFactor", [0.3, 0.3, 0.3, 1])
+    if reference and (resolved := resolve_surface(index, meshes, reference, qualified, set())):
+        resolved.pop("sourceProperties", None)
+        material.update(resolved)
+    else:
+        material["baseColor"] = source.get("pbrMetallicRoughness", {}).get("baseColorFactor", [0.3, 0.3, 0.3, 1])
     return material
 
 
@@ -924,8 +1061,8 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
         rendered.append({"name": actor["name"], "primitives": primitives})
     positions, indices = terrain_mesh(heights, ORIGIN, SCALE)
     if compiled is not None:
-        append_compiled(meshes, compiled, {brush["name"]: brush for brush in brushes}, materials, rendered, positions, indices)
-    append_brushes(meshes, compiled.uncarved if compiled is not None else brushes, materials, rendered, positions, indices)
+        append_compiled(meshes, compiled, {brush["name"]: brush for brush in brushes}, materials, rendered, positions, indices, index)
+    append_brushes(meshes, compiled.uncarved if compiled is not None else brushes, materials, rendered, positions, indices, index)
     return {
         "meshes": rendered,
         "materials": materials,
@@ -947,14 +1084,15 @@ def pack_textures(work):
         raise ValueError(f"{path} is missing: run uv run scripts/kf1_mountain_pass.py prepare first")
     found = []
     for material in json.loads(path.read_text()).get("materials", ()):
-        texture = material.get("texture")
-        if not texture:
-            continue
-        if not (work / texture).is_file():
-            name = material.get("name") or "<unnamed material>"
-            raise ValueError(f"material {name} needs texture {texture}, which is not under {work}")
-        if texture not in found:
-            found.append(texture)
+        for field in ("texture", "opacityTexture", "emissionTexture", "emissionMaskTexture"):
+            texture = material.get(field)
+            if not texture:
+                continue
+            if not (work / texture).is_file():
+                name = material.get("name") or "<unnamed material>"
+                raise ValueError(f"material {name} needs texture {texture}, which is not under {work}")
+            if texture not in found:
+                found.append(texture)
     return [Path(texture) for texture in found]
 
 

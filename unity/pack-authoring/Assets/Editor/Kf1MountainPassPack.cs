@@ -21,30 +21,50 @@ public static class Kf1MountainPassPack
         Directory.CreateDirectory(PackDirectory);
         AssetDatabase.Refresh();
 
-        var shader = Shader.Find("MegabonkLevels/Colors Vertex Tint");
+        var shader = Shader.Find("MegabonkLevels/KF1 Surface");
         if (shader == null)
-            throw new InvalidOperationException("Colors vertex tint shader is missing");
+            throw new InvalidOperationException("KF1 surface shader is missing");
         var materials = new List<Material>();
         var textures = new Dictionary<(string, int, int, int, bool), Texture2D>();
         var added = 0;
         foreach (var spec in data.materials)
         {
-            var material = new Material(shader);
-            if (!string.IsNullOrEmpty(spec.texture))
-                material.mainTexture = LoadTexture(source, spec, textures);
-            material.SetFloat("_Cull", (float)(spec.doubleSided ? CullMode.Off : CullMode.Back));
-            if (spec.alphaMode == "MASK")
+            var material = new Material(shader) { name = spec.name ?? $"Material{materials.Count}" };
+            Bind("_MainTex", spec.texture);
+            Bind("_OpacityTex", spec.opacityTexture);
+            Bind("_EmissionTex", spec.emissionTexture);
+            Bind("_EmissionMask", spec.emissionMaskTexture);
+            material.SetFloat("_SeparateOpacity", string.IsNullOrEmpty(spec.opacityTexture) ? 0 : 1);
+            material.SetFloat("_HasEmission", string.IsNullOrEmpty(spec.emissionTexture) ? 0 : 1);
+            material.SetFloat("_MaskedEmission", string.IsNullOrEmpty(spec.emissionMaskTexture) ? 0 : 1);
+            if (spec.uvPan?.Length == 6)
             {
-                material.SetFloat("_UseAlpha", 1);
-                material.SetFloat("_Cutoff", spec.alphaCutoff);
-                material.renderQueue = (int)RenderQueue.AlphaTest;
+                material.SetVector("_UvPanU", new Vector4(spec.uvPan[0], spec.uvPan[2], spec.uvPan[4], 0));
+                material.SetVector("_UvPanV", new Vector4(spec.uvPan[1], spec.uvPan[3], spec.uvPan[5], 0));
             }
-            if (spec.alphaMode == "BLEND")
+            material.SetFloat("_Cull", (float)(spec.doubleSided ? CullMode.Off : CullMode.Back));
+            material.SetFloat("_Cutoff", spec.alphaCutoff);
+            material.SetFloat("_UseAlpha", spec.alphaCutoff > 0 || spec.alphaMode is "MASK" or "BLEND" ? 1 : 0);
+            if (spec.alphaMode == "MASK")
+                material.renderQueue = (int)RenderQueue.AlphaTest;
+            var blend = spec.alphaMode switch
             {
-                material.SetFloat("_UseAlpha", 1);
-                material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-                material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                "BLEND" => (BlendMode.SrcAlpha, BlendMode.OneMinusSrcAlpha, Color.clear),
+                "TRANSLUCENT" => (BlendMode.One, BlendMode.OneMinusSrcColor, Color.clear),
+                "MODULATE" => (BlendMode.DstColor, BlendMode.SrcColor, Color.gray),
+                "BRIGHTEN" => (BlendMode.One, BlendMode.One, Color.clear),
+                "DARKEN" => (BlendMode.Zero, BlendMode.OneMinusSrcColor, Color.clear),
+                "INVISIBLE" => (BlendMode.Zero, BlendMode.One, Color.clear),
+                _ => ((BlendMode, BlendMode, Color)?)null,
+            };
+            if (blend is { } transparent)
+            {
+                material.SetFloat("_SrcBlend", (float)transparent.Item1);
+                material.SetFloat("_DstBlend", (float)transparent.Item2);
                 material.SetFloat("_DepthWrite", 0);
+                material.SetColor("_BlendFog", transparent.Item3);
+                if (spec.alphaMode != "BLEND")
+                    material.SetFloat("_CustomFog", 1);
                 material.renderQueue = (int)RenderQueue.Transparent;
             }
             if (spec.alphaMode == "ADD")
@@ -55,8 +75,16 @@ public static class Kf1MountainPassPack
                 material.SetFloat("_DstBlend", (float)BlendMode.One);
                 material.renderQueue = (int)RenderQueue.Geometry + ++added;
             }
+            if (spec.depthWrite is "On" or "Off")
+                material.SetFloat("_DepthWrite", spec.depthWrite == "On" ? 1 : 0);
             AssetDatabase.CreateAsset(material, $"{PackDirectory}/Material{materials.Count}.mat");
             materials.Add(material);
+
+            void Bind(string property, string file)
+            {
+                if (!string.IsNullOrEmpty(file))
+                    material.SetTexture(property, LoadTexture(source, spec, file, textures));
+            }
         }
 
         var root = new GameObject(AssetName) { layer = GroundLayer };
@@ -101,14 +129,14 @@ public static class Kf1MountainPassPack
         PackBuilder.BuildNamedBundle(BundleName, assets, BuildTarget.StandaloneLinux64, Path.Combine(output, "linux"));
     }
 
-    static Texture2D LoadTexture(string source, MaterialData spec, Dictionary<(string, int, int, int, bool), Texture2D> textures)
+    static Texture2D LoadTexture(string source, MaterialData spec, string texturePath, Dictionary<(string, int, int, int, bool), Texture2D> textures)
     {
-        var key = (spec.texture, spec.wrapS, spec.wrapT, spec.magFilter, spec.tiled);
+        var key = (texturePath, spec.wrapS, spec.wrapT, spec.magFilter, spec.tiled);
         if (textures.TryGetValue(key, out var texture))
             return texture;
-        var file = Path.Combine(source, spec.texture);
+        var file = Path.Combine(source, texturePath);
         if (!File.Exists(file))
-            throw new FileNotFoundException($"Material '{spec.name}' needs texture '{spec.texture}', which is not under {source}", file);
+            throw new FileNotFoundException($"Material '{spec.name}' needs texture '{texturePath}', which is not under {source}", file);
         var path = $"{PackDirectory}/Texture{textures.Count}{Path.GetExtension(file)}";
         File.Copy(file, path, true);
         AssetDatabase.ImportAsset(path);
@@ -197,8 +225,13 @@ public static class Kf1MountainPassPack
     {
         public string name;
         public string texture;
+        public string opacityTexture;
+        public string emissionTexture;
+        public string emissionMaskTexture;
         public string alphaMode;
+        public string depthWrite;
         public float alphaCutoff;
+        public float[] uvPan;
         public bool doubleSided;
         public bool tiled;
         public int wrapS;

@@ -20,7 +20,7 @@ tasks:
     sources:
       - unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs
       - unity/pack-authoring/Assets/Editor/PackBuilder.cs
-      - unity/pack-authoring/Assets/ColorsVertexTint.shader
+      - unity/pack-authoring/Assets/Kf1Surface.shader
       - unity/pack-authoring/packs/kf1/manifest.json
       - scripts/kf1_mountain_pass.py
       - .tools/kf1/mesh.json

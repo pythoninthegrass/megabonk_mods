@@ -16,7 +16,7 @@ TASKFILE = ROOT / "taskfiles/kf1.yml"
 PACK_SOURCES = [
     "unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs",
     "unity/pack-authoring/Assets/Editor/PackBuilder.cs",
-    "unity/pack-authoring/Assets/ColorsVertexTint.shader",
+    "unity/pack-authoring/Assets/Kf1Surface.shader",
     "unity/pack-authoring/packs/kf1/manifest.json",
     "scripts/kf1_mountain_pass.py",
     ".tools/kf1/mesh.json",
@@ -153,7 +153,8 @@ def test_the_builder_builds_the_pack_and_asset_the_level_places():
     assert f'const string BundleName = "{kf1.PACK_ID}";' in text
     assert f'const string AssetName = "{kf1.PACK_ASSET}";' in text
     assert '"../../../.tools/kf1"' in text
-    assert "Path.Combine(source, spec.texture)" in text
+    assert 'Bind("_MainTex", spec.texture)' in text
+    assert "Path.Combine(source, texturePath)" in text
     assert "BuildTarget.StandaloneWindows64" in text
     assert "BuildTarget.StandaloneLinux64" in text
 
