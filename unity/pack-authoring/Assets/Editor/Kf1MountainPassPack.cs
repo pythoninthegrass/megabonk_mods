@@ -25,7 +25,8 @@ public static class Kf1MountainPassPack
         if (shader == null)
             throw new InvalidOperationException("Colors vertex tint shader is missing");
         var materials = new List<Material>();
-        var textures = new Dictionary<(string, int, int, int), Texture2D>();
+        var textures = new Dictionary<(string, int, int, int, bool), Texture2D>();
+        var added = 0;
         foreach (var spec in data.materials)
         {
             var material = new Material(shader);
@@ -45,6 +46,14 @@ public static class Kf1MountainPassPack
                 material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
                 material.SetFloat("_DepthWrite", 0);
                 material.renderQueue = (int)RenderQueue.Transparent;
+            }
+            if (spec.alphaMode == "ADD")
+            {
+                // A terrain layer over the base one. Addition does not care about order, so each layer only has to
+                // pass the base's depth, which equal-depth LEqual does. ZWrite stays on to keep the surface solid.
+                material.SetFloat("_SrcBlend", (float)BlendMode.One);
+                material.SetFloat("_DstBlend", (float)BlendMode.One);
+                material.renderQueue = (int)RenderQueue.Geometry + ++added;
             }
             AssetDatabase.CreateAsset(material, $"{PackDirectory}/Material{materials.Count}.mat");
             materials.Add(material);
@@ -92,9 +101,9 @@ public static class Kf1MountainPassPack
         PackBuilder.BuildNamedBundle(BundleName, assets, BuildTarget.StandaloneLinux64, Path.Combine(output, "linux"));
     }
 
-    static Texture2D LoadTexture(string source, MaterialData spec, Dictionary<(string, int, int, int), Texture2D> textures)
+    static Texture2D LoadTexture(string source, MaterialData spec, Dictionary<(string, int, int, int, bool), Texture2D> textures)
     {
-        var key = (spec.texture, spec.wrapS, spec.wrapT, spec.magFilter);
+        var key = (spec.texture, spec.wrapS, spec.wrapT, spec.magFilter, spec.tiled);
         if (textures.TryGetValue(key, out var texture))
             return texture;
         var file = Path.Combine(source, spec.texture);
@@ -104,7 +113,7 @@ public static class Kf1MountainPassPack
         File.Copy(file, path, true);
         AssetDatabase.ImportAsset(path);
         var importer = (TextureImporter)AssetImporter.GetAtPath(path);
-        importer.mipmapEnabled = false;
+        importer.mipmapEnabled = spec.tiled;
         importer.textureCompression = TextureImporterCompression.Uncompressed;
         importer.npotScale = TextureImporterNPOTScale.None;
         importer.filterMode = spec.magFilter == 9728 ? FilterMode.Point : FilterMode.Bilinear;
@@ -191,6 +200,7 @@ public static class Kf1MountainPassPack
         public string alphaMode;
         public float alphaCutoff;
         public bool doubleSided;
+        public bool tiled;
         public int wrapS;
         public int wrapT;
         public int magFilter;

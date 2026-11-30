@@ -59,8 +59,6 @@ def srgb_to_linear(value):
     return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
 
 
-# The vertex tint shader writes vertex colors unconverted, so display colors are stored linear.
-TERRAIN_RGBA = (*(round(255 * srgb_to_linear(n / 255)) for n in (96, 110, 70)), 255)
 MESH_UNITS = 100
 ACTOR_CLASSES = frozenset(
     {
@@ -261,6 +259,113 @@ def terrain_layer_uv(heights, layer):
     ]
 
 
+def mask_weight_channel(path):
+    """The exported channel that holds a mask's layer weight, alpha where nothing varies."""
+    return {"alpha": "A", "red": "R", "green": "G", "blue": "B"}.get(mask_summary(path)["channel"], "A")
+
+
+def terrain_masks(meshes, heights, layers):
+    """Each layer's mask sampled onto the heightmap grid: row r is world y, column c is world x."""
+    masks = {}
+    for slot, layer in sorted(layers.items()):
+        path = exported_file(meshes, layer["mask"])
+        if path is None:
+            raise ValueError(f"{layer['mask']} is not exported under {meshes}")
+        with Image.open(path) as image:
+            weight = image.convert("RGBA").getchannel(mask_weight_channel(path))
+        height, width = weight.height, weight.width
+        masks[slot] = [
+            [weight.getpixel((column * width // len(line), row * height // len(heights))) / 255 for column in range(len(line))]
+            for row, line in enumerate(heights)
+        ]
+    return masks
+
+
+def paintable_layers(layers):
+    """The slots that paint a surface, lowest first. A layer whose diffuse is another layer's mask is decoration."""
+    masks = {layer["mask"].casefold() for layer in layers.values()}
+    return [slot for slot, layer in sorted(layers.items()) if layer["diffuse"].casefold() not in masks]
+
+
+def terrain_layer_material(index, meshes, layer, additive):
+    """A terrain layer's material: its exported diffuse, tiled by the layer's own UVs, added over the layer below."""
+    material = static_material(index, meshes, layer["diffuse"], {})
+    if "texture" not in material:
+        raise ValueError(f"{layer['diffuse']} is not exported under {meshes}")
+    material.pop("alphaCutoff", None)
+    material["alphaMode"] = "ADD" if additive else "OPAQUE"
+    material["tiled"] = True
+    return material
+
+
+def weight_color(value):
+    """The vertex color that scales a layer's texture by its weight. Alpha stays opaque for the tint shader."""
+    weight = round(255 * value)
+    return (weight, weight, weight, 255)
+
+
+def terrain_layer_colors(shares):
+    """Vertex colors for a whole grid, one weight per sample."""
+    colors = []
+    for value in shares:
+        colors.extend(weight_color(value))
+    return colors
+
+
+def terrain_layer_primitive(heights, shares, positions, uv, material):
+    """The cells a layer paints, over only the grid vertices those cells need, weighted in the vertex color."""
+    size = len(heights[0])
+    kept, vertices, colors, uvs, indices = {}, [], [], [], []
+    for row in range(len(heights) - 1):
+        for column in range(size - 1):
+            corners = (
+                row * size + column,
+                row * size + column + 1,
+                (row + 1) * size + column,
+                (row + 1) * size + column + 1,
+            )
+            if not any(shares[corner] for corner in corners):
+                continue
+            for corner in corners:
+                if corner not in kept:
+                    kept[corner] = len(kept)
+                    vertices.extend(positions[3 * corner : 3 * corner + 3])
+                    uvs.extend(uv[2 * corner : 2 * corner + 2])
+                    colors.extend(weight_color(shares[corner]))
+            a, b, c, d = (kept[corner] for corner in corners)
+            indices.extend((a, b, c, c, b, d))
+    return {"positions": vertices, "indices": indices, "uv": uvs, "rgba": colors, "material": material}
+
+
+def terrain_layer_primitives(meshes, heights, layers, materials):
+    """One primitive per paintable layer, lowest slot first. The base is opaque, each later layer adds over it."""
+    slots = paintable_layers(layers)
+    if not slots:
+        raise ValueError("the terrain has no paintable layers")
+    paintable = {slot: layers[slot] for slot in slots}
+    weights = terrain_layer_weights(heights, paintable, terrain_masks(meshes, heights, paintable))
+    index = material_index(meshes)
+    positions, indices = terrain_mesh(heights, ORIGIN, SCALE)
+    positions = [round(n, 4) for n in positions]
+    primitives = []
+    for order, slot in enumerate(slots):
+        materials.append(terrain_layer_material(index, meshes, layers[slot], bool(order)))
+        uv = terrain_layer_uv(heights, layers[slot])
+        if order:
+            primitives.append(terrain_layer_primitive(heights, weights[slot], positions, uv, len(materials) - 1))
+            continue
+        primitives.append(
+            {
+                "positions": positions,
+                "indices": indices,
+                "uv": uv,
+                "rgba": terrain_layer_colors(weights[slot]),
+                "material": len(materials) - 1,
+            }
+        )
+    return primitives
+
+
 def collision_triangles(collision):
     positions, indices = collision["positions"], collision["indices"]
     vertex = [positions[i : i + 3] for i in range(0, len(positions), 3)]
@@ -414,17 +519,6 @@ def render_primitive(gltf, data, primitive, rotation, scale3, location, origin, 
         "indices": geometry.reverse_winding(i for (i,) in geometry.read_accessor(gltf, data, primitive["indices"])),
         "uv": [n for u, v in attr("TEXCOORD_0") for n in (u, 1 - v)],
         "rgba": [n for color in attr("COLOR_0") for n in color],
-        "material": material,
-    }
-
-
-def terrain_primitive(heights, material):
-    positions, indices = terrain_mesh(heights, ORIGIN, SCALE)
-    return {
-        "positions": [round(n, 4) for n in positions],
-        "indices": indices,
-        "uv": [],
-        "rgba": list(TERRAIN_RGBA) * (len(positions) // 3),
         "material": material,
     }
 
@@ -764,13 +858,14 @@ def static_material(index, meshes, reference, source, explicit_skin=False):
     return material
 
 
-def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled=None):
+def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled=None, *, layers):
     """The survival level's mesh document: terrain, static meshes and the brush world."""
     if compiled is None and csg:
         compiled = kf1_bsp.compile_brushes(brushes)
     materials = [{"alphaMode": "OPAQUE", "doubleSided": False}]
     index = material_index(meshes)
-    lookup, loaded, rendered = {}, {}, [{"name": "Terrain", "primitives": [terrain_primitive(heights, 0)]}]
+    lookup, loaded = {}, {}
+    rendered = [{"name": "Terrain", "primitives": terrain_layer_primitives(meshes, heights, layers, materials)}]
     for actor in actors:
         if actor["mesh"] is None:
             continue
@@ -839,7 +934,8 @@ def prepare(source, meshes, output, csg=False):
     skipped = []
     brushes = parse_brushes(text)
     compiled = kf1_bsp.compile_brushes(brushes) if csg else None
-    mesh = unpack_map(meshes, enlarge_vehicles(actors), heights, terrain, brushes, compiled=compiled)
+    layers = parse_terrain_layers(text)["layers"]
+    mesh = unpack_map(meshes, enlarge_vehicles(actors), heights, terrain, brushes, compiled=compiled, layers=layers)
     level = make_level(collision_triangles(mesh["collision"]), actors, skipped)
     (output / MESH_NAME).write_text(json.dumps(mesh, separators=(",", ":")))
     (output / LEVEL_NAME).write_text(json.dumps(level, indent=2) + "\n")

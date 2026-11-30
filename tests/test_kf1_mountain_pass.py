@@ -40,7 +40,7 @@ End Actor
     brushes = kf1.parse_brushes(brush + "".join(excluded))
     heights = [[32768] * 2 for _ in range(2)]
     terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
-    mesh = kf1.unpack_map(tmp_path / "out", [], heights, terrain, brushes)
+    mesh = kf1.unpack_map(tmp_path / "out", [], heights, terrain, brushes, layers=terrain_layer_fixture(tmp_path / "out"))
     (floor,) = mesh["meshes"][1:]
     (primitive,) = floor["primitives"]
     assert floor["name"] == "Floor"
@@ -54,7 +54,7 @@ End Actor
         1
     ] == pytest.approx(50 * kf1.SCALE)
     path.unlink()
-    missing = kf1.unpack_map(tmp_path / "out", [], heights, terrain, brushes)
+    missing = kf1.unpack_map(tmp_path / "out", [], heights, terrain, brushes, layers=terrain_layer_fixture(tmp_path / "out"))
     rgba = missing["meshes"][1]["primitives"][0]["rgba"]
     assert len(rgba) == 16
     assert max(rgba[:3]) < 180 and rgba[3] == 255
@@ -75,7 +75,6 @@ def test_hand_picked_colors_are_stored_linear_for_the_vertex_tint_shader(tmp_pat
     assert kf1.srgb_to_linear(0.5) == pytest.approx(0.214, abs=1e-3)
     material, _ = kf1.brush_material(tmp_path, "Pkg.Group.Missing")
     assert material["baseColor"][0] == pytest.approx(kf1.srgb_to_linear(0.32))
-    assert kf1.TERRAIN_RGBA[1] == round(255 * kf1.srgb_to_linear(110 / 255))
 
 
 def test_standing_kf_human_matches_player_capsule():
@@ -170,7 +169,7 @@ def test_unpack_map_renders_an_enlarged_car_larger_than_a_street_lamp(tmp_path):
         vehicle_actor("Car", "KillingFloorStatics.LanciaStatic1"),
         vehicle_actor("Lamp", "KillingFloorStatics.StreeLamp"),
     ]
-    mesh = kf1.unpack_map(meshes, kf1.enlarge_vehicles(actors), heights, terrain)
+    mesh = kf1.unpack_map(meshes, kf1.enlarge_vehicles(actors), heights, terrain, layers=terrain_layer_fixture(meshes))
     rendered = {m["name"]: m["primitives"][0]["positions"] for m in mesh["meshes"][1:]}
     assert max(rendered["Car"]) == pytest.approx(1.2 * max(rendered["Lamp"]))
 
@@ -778,6 +777,201 @@ def test_terrain_layer_uv_keeps_the_matrices_sign_and_uses_no_fallback():
     assert uv == pytest.approx([64 / 64, -64 / 64, 0.0, -64 / 64, 64 / 64, 0.0, 0.0, 0.0])
 
 
+def constant_mask(value, size=2):
+    """A mask whose weight is the same everywhere, in the channel umodel exports it in."""
+    return Image.new("RGBA", (size, size), (127, 127, 127, value))
+
+
+def test_terrain_masks_put_the_mask_corner_on_the_matching_map_corner(tmp_path):
+    heights = [[32768] * 2 for _ in range(2)]
+    layers = {0: layer_spec(0, "KF-MountainPass.Main_Dirt", 2.0, 2.0)}
+    image = Image.new("RGBA", (2, 2), (127, 127, 127, 0))
+    image.putpixel((1, 0), (127, 127, 127, 255))
+    write_tga(tmp_path, "KF-MountainPass.Main_Dirt", image)
+    (coverage,) = kf1.terrain_masks(tmp_path, heights, layers).values()
+    assert coverage == [[0.0, 1.0], [0.0, 0.0]]
+
+
+def test_terrain_masks_resample_a_mask_that_is_not_the_sample_grid(tmp_path):
+    heights = [[32768] * 4 for _ in range(4)]
+    layers = {0: layer_spec(0, "KF-MountainPass.Main_Dirt", 2.0, 2.0)}
+    write_tga(tmp_path, "KF-MountainPass.Main_Dirt", constant_mask(204))
+    (coverage,) = kf1.terrain_masks(tmp_path, heights, layers).values()
+    assert flat(coverage) == pytest.approx([204 / 255] * 16)
+
+
+def test_terrain_masks_name_a_layer_mask_that_is_not_exported(tmp_path):
+    layers = {1: layer_spec(1, "KF-MountainPass.Main_Grass", 2.0, 2.0)}
+    with pytest.raises(ValueError, match="KF-MountainPass.Main_Grass"):
+        kf1.terrain_masks(tmp_path, [[32768] * 2 for _ in range(2)], layers)
+
+
+def test_paintable_layers_drop_the_layer_whose_diffuse_is_a_mask():
+    layers = {
+        0: layer_spec(0, "KF-MountainPass.Main_Dirt", 2.0, 2.0),
+        6: layer_spec(6, "KF-MountainPass.Main_DecoGrass", 1.0, 1.0),
+    }
+    layers[7] = {**layer_spec(7, "KF-MountainPass.Main_DecoFoliage", 1.0, 1.0), "diffuse": "KF-MountainPass.Main_DecoGrass"}
+    assert sorted(kf1.paintable_layers(layers)) == [0, 6]
+
+
+def terrain_layer_fixture(meshes, slots=(0, 1), coverages=(255, 128), sizes=(4, 4)):
+    """Parsed layers with their masks and diffuses on disk, one constant coverage per slot."""
+    layers = {}
+    for slot, coverage, size in zip(slots, coverages, sizes):
+        layers[slot] = layer_spec(slot, f"KF-MountainPass.Main_L{slot}", 2.0, 2.0)
+        write_tga(meshes, layers[slot]["mask"], constant_mask(coverage, size))
+        write_tga(meshes, layers[slot]["diffuse"], Image.new("RGB", (16, 16)))
+    return layers
+
+
+def test_terrain_layer_primitives_paint_the_base_opaque_and_the_rest_added(tmp_path):
+    meshes = tmp_path / "out"
+    heights = [[32768] * 2 for _ in range(2)]
+    layers = terrain_layer_fixture(meshes)
+    materials = []
+    primitives = kf1.terrain_layer_primitives(meshes, heights, layers, materials)
+    assert [material["alphaMode"] for material in materials] == ["OPAQUE", "ADD"]
+    assert [material["texture"] for material in materials] == [
+        "out/Fixture/Texture/Diffuse0.tga",
+        "out/Fixture/Texture/Diffuse1.tga",
+    ]
+    assert all(material["doubleSided"] and material["wrapS"] == 10497 and material["tiled"] for material in materials)
+    assert [primitive["material"] for primitive in primitives] == [0, 1]
+    assert primitives[0]["rgba"] == [127, 127, 127, 255] * 4
+    assert primitives[1]["rgba"] == [128, 128, 128, 255] * 4
+
+
+def uv_of(primitive):
+    """A primitive's UVs keyed by vertex position, so a welded primitive compares to a full one."""
+    return {
+        tuple(primitive["positions"][3 * k : 3 * k + 3]): tuple(primitive["uv"][2 * k : 2 * k + 2])
+        for k in range(len(primitive["positions"]) // 3)
+    }
+
+
+def tiled_vertices(heights, layer):
+    """The heightmap's vertices with the UVs the layer's TerrainMatrix gives them."""
+    positions, _ = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    uv = kf1.terrain_layer_uv(heights, layer)
+    return {
+        tuple(round(n, 4) for n in positions[3 * k : 3 * k + 3]): tuple(uv[2 * k : 2 * k + 2]) for k in range(len(positions) // 3)
+    }
+
+
+def test_terrain_layer_primitives_tile_each_layer_at_its_own_rate(tmp_path):
+    meshes = tmp_path / "out"
+    heights = [[32768] * 3 for _ in range(2)]
+    layers = terrain_layer_fixture(meshes, slots=(0, 3), coverages=(255, 255), sizes=(4, 4))
+    layers[3]["uscale"] = layers[3]["vscale"] = 1.0
+    layers[3]["matrix"] = {"u": 1 / 64, "v": 1 / 64}
+    materials = []
+    base, painted = kf1.terrain_layer_primitives(meshes, heights, layers, materials)
+    assert uv_of(base) == tiled_vertices(heights, layers[0])
+    assert uv_of(painted) == tiled_vertices(heights, layers[3])
+    assert base["uv"][0] == pytest.approx(-0.5)
+    assert painted["uv"][0] == pytest.approx(-1.0)
+
+
+def test_terrain_layer_primitives_cover_every_triangle_and_drop_the_unreached_ones(tmp_path):
+    meshes = tmp_path / "out"
+    heights = [[32768] * 5 for _ in range(5)]
+    layers = terrain_layer_fixture(meshes, slots=(0, 1), coverages=(255, 0), sizes=(4, 4))
+    image = Image.new("RGBA", (5, 5), (127, 127, 127, 0))
+    image.putpixel((0, 0), (127, 127, 127, 255))
+    write_tga(meshes, layers[1]["mask"], image)
+    materials = []
+    base, painted = kf1.terrain_layer_primitives(meshes, heights, layers, materials)
+    assert len(base["indices"]) == 2 * 4 * 4 * 3
+    assert len(painted["indices"]) == 6
+    assert len(painted["positions"]) == 12
+
+
+def test_terrain_layer_primitives_name_a_missing_diffuse(tmp_path):
+    meshes = tmp_path / "out"
+    layers = {0: layer_spec(0, "KF-MountainPass.Main_Dirt", 2.0, 2.0)}
+    write_tga(meshes, layers[0]["mask"], constant_mask(255))
+    with pytest.raises(ValueError, match="Fixture.Diffuse0"):
+        kf1.terrain_layer_primitives(meshes, [[32768] * 2 for _ in range(2)], layers, [])
+
+
+def terrain_baseline(heights):
+    """The vertices and indices the heightmap produced before it was textured."""
+    return kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+
+
+def test_unpack_map_layers_the_terrain_without_moving_a_vertex(tmp_path):
+    meshes = tmp_path / "out"
+    heights = [[32768 + 256 * column for column in range(3)] for _ in range(3)]
+    terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
+    layers = terrain_layer_fixture(meshes, slots=(0, 1, 6), coverages=(255, 64, 192), sizes=(4, 4, 4))
+    mesh = kf1.unpack_map(meshes, [], heights, terrain, [], layers=layers)
+    positions, indices = terrain_baseline(heights)
+    terrain_node, *others = mesh["meshes"]
+    assert terrain_node["name"] == "Terrain"
+    assert len(terrain_node["primitives"]) == 3
+    assert not others
+    base = set(zip(*(iter([round(n, 4) for n in positions]),) * 3))
+    for primitive in terrain_node["primitives"]:
+        every = set(zip(*(iter(primitive["positions"]),) * 3))
+        assert every <= base
+    assert mesh["collision"]["indices"] == indices
+    assert mesh["collision"]["positions"] == [round(n, 4) for n in positions]
+    assert [material.get("texture") for material in mesh["materials"][1:]] == [
+        "out/Fixture/Texture/Diffuse0.tga",
+        "out/Fixture/Texture/Diffuse1.tga",
+        "out/Fixture/Texture/Diffuse6.tga",
+    ]
+    assert [primitive["material"] for primitive in terrain_node["primitives"]] == [1, 2, 3]
+
+
+def test_unpack_map_needs_terrain_layers(tmp_path):
+    heights = [[32768] * 2 for _ in range(2)]
+    terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
+    with pytest.raises(TypeError):
+        kf1.unpack_map(tmp_path / "out", [], heights, terrain, [])
+
+
+def slope_field(heights):
+    """The per-sample height gradient magnitude, for checking where a layer's mask paints."""
+    grid = [[kf1.terrain_height(value) for value in row] for row in heights]
+    size = len(heights)
+    slope = [[0.0] * size for _ in range(size)]
+    for row in range(1, size - 1):
+        for column in range(1, size - 1):
+            slope[row][column] = abs(grid[row + 1][column] - grid[row - 1][column]) + abs(
+                grid[row][column + 1] - grid[row][column - 1]
+            )
+    return [value for row in slope for value in row]
+
+
+def weighted_mean(values, weights):
+    total = sum(weights)
+    if not total:
+        return 0.0
+    return sum(weight * value for weight, value in zip(weights, values)) / total
+
+
+def flat(coverage):
+    """Row-major coverage as one sequence, to line it up with the slope field."""
+    return [value for row in coverage for value in row]
+
+
+def mask_source(row, column, size, mode):
+    """The mask cell a terrain sample reads in one of the eight ways a square mask can be laid over the grid."""
+    first, second = (column, row) if mode >= 4 else (row, column)
+    if mode in (1, 3, 5, 7):
+        first = size - 1 - first
+    if mode in (2, 3, 6, 7):
+        second = size - 1 - second
+    return first, second
+
+
+def mask_orientation(coverage, size, mode):
+    """Coverage re-read through one of the eight possible mask orientations, mode 0 being as stored."""
+    return [coverage[row][column] for row, column in (mask_source(r, c, size, mode) for r in range(size) for c in range(size))]
+
+
 def test_terrain_table_has_one_row_per_occupied_slot(tmp_path):
     meshes = tmp_path / "out"
     export_terrain(meshes)
@@ -812,6 +1006,26 @@ def test_the_exported_terrain_info1_names_the_expected_layers():
     assert {row["mask"]["channel"] for row in inventory["layers"]} == {"alpha", "constant"}
     assert {row["mask"]["width"] for row in inventory["layers"]} == {256}
     assert {row["role"] for row in inventory["layers"]} == {"ground", "mask-as-diffuse"}
+
+
+@needs_kf1_export
+def test_the_exported_masks_share_the_heightmaps_row_and_column_order():
+    """Rock paints the steep band and gravel the flat ground only in the heightmap's own orientation."""
+    heights = kf1.read_heightmap((kf1.WORK / "export/Terrain_Main.bmp").read_bytes())
+    text = (kf1.WORK / "export/KF-MountainPass.t3d").read_text(encoding="latin-1")
+    layers = kf1.parse_terrain_layers(text)["layers"]
+    if not all(kf1.exported_file(kf1.WORK / "out", layer["mask"]) for layer in layers.values()):
+        pytest.skip("needs the umodel export of the layer masks")
+    slope = slope_field(heights)
+    everywhere = weighted_mean(slope, [1.0] * len(slope))
+    coverage = kf1.terrain_masks(kf1.WORK / "out", heights, layers)
+    rock = weighted_mean(slope, flat(coverage[2]))
+    assert rock >= 2 * everywhere
+    assert weighted_mean(slope, flat(coverage[1])) <= 0.75 * everywhere
+    assert weighted_mean(slope, flat(coverage[3])) <= 0.5 * everywhere
+    size = len(heights)
+    turning = max(weighted_mean(slope, mask_orientation(coverage[2], size, mode)) for mode in range(1, 8))
+    assert turning < rock
 
 
 def test_make_level_declares_the_pack_and_places_the_bundle_asset_first():

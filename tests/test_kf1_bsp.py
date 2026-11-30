@@ -1,6 +1,7 @@
 import kf1_bsp
 import kf1_mountain_pass as kf1
 import pytest
+from PIL import Image
 
 WALL = "Test.A.Wall"
 ROOM = "Test.A.Room"
@@ -278,6 +279,23 @@ def textures(mesh):
     return {mesh["materials"][primitive["material"]]["name"] for item in mesh["meshes"][1:] for primitive in item["primitives"]}
 
 
+def terrain_layers(meshes):
+    """One ground layer that covers everything, with the mask and diffuse umodel would have exported."""
+    layer = {
+        "slot": 0,
+        "diffuse": "Test.Ground.Diffuse",
+        "mask": "Test.Ground.Mask",
+        "uscale": 2.0,
+        "vscale": 2.0,
+        "matrix": {"u": 1 / 128, "v": 1 / 128},
+    }
+    folder = meshes / "Test" / "Texture"
+    folder.mkdir(parents=True, exist_ok=True)
+    Image.new("RGBA", (2, 2), (127, 127, 127, 255)).save(folder / "Mask.tga")
+    Image.new("RGB", (2, 2)).save(folder / "Diffuse.tga")
+    return {0: layer}
+
+
 def test_compiled_brush_geometry_reaches_the_render_and_collision_meshes(tmp_path):
     text = box_brush("Wall", "CSG_Add", (0, 0, 0), (40, 8, 64), WALL) + box_brush(
         "Door", "CSG_Subtract", (12, -2, 0), (28, 10, 40), DOOR
@@ -285,8 +303,9 @@ def test_compiled_brush_geometry_reaches_the_render_and_collision_meshes(tmp_pat
     parsed = kf1.parse_brushes(text)
     heights = [[32768] * 2 for _ in range(2)]
     terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
-    approximate = kf1.unpack_map(tmp_path / "out", [], heights, terrain, parsed, csg=False)
-    compiled = kf1.unpack_map(tmp_path / "out", [], heights, terrain, parsed, csg=True)
+    layers = terrain_layers(tmp_path / "out")
+    approximate = kf1.unpack_map(tmp_path / "out", [], heights, terrain, parsed, csg=False, layers=layers)
+    compiled = kf1.unpack_map(tmp_path / "out", [], heights, terrain, parsed, csg=True, layers=layers)
     for mesh in (approximate, compiled):
         rendered = sum(len(p["indices"]) for m in mesh["meshes"][1:] for p in m["primitives"])
         assert rendered == len(mesh["collision"]["indices"]) - 3 * len(terrain)
