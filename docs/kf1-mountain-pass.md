@@ -122,6 +122,25 @@ Take these renders with **editor mode off**: while the editor is open, `EditorMo
 
 Both sides of every pair come from the accepted capture in `.tools/kf1/oracle/replay-final/`: `shots/Shot000NN.png` is the original and `port/<id>.png` the port at the same position and rotation. Read them side by side before acting on any one of them; `pairs/<id>.jpg` holds the six composites and `crops/` the enlarged center and upper regions. The port renders 1512x982 against the original's 1280x800, and its horizontal field of view is the wider of the two: the `road` frame takes in the whole lorry where the original crops it. Treat an absence near a frame edge as possible crop, and one in the middle of the frame as a real gap. Surfaces that read as flat white or flat mid-green are the port's unlit default material, which says a material slot is missing, not that the surface is the wrong shape.
 
+### Which reference frame to compare brightness against
+
+The Wine capture under `replay-final/` is usable for geometry, placement and what is present or missing. It is not usable for brightness. The same six poses shot natively on the Windows GPU guest, with the same `KFOracle.u`, the same pose list and `DesiredFOV=85` in both `User.ini` files, give mean luma (Rec. 601 weights, whole frame):
+
+| pose | Wine | native guest | port |
+| --- | --- | --- | --- |
+| `spawn` | 47.5 | 20.6 | 101.6 |
+| `road` | 75.9 | 33.3 | 85.4 |
+| `exterior` | 70.6 | 30.9 | 84.9 |
+| `interior` | 45.3 | 22.1 | 94.3 |
+| `trader` | 59.4 | 25.7 | 72.6 |
+| `lake` | 78.6 | 34.4 | 98.7 |
+
+Wine reads 2.05 to 2.30 times the native guest at every single pose, which is a property of wined3d's OpenGL presentation path rather than anything in the level. Judge lighting against the native frames in `.tools/kf1/oracle/guest-native/` (`bmp/` the originals, `png/` the converted frames named by pose id, `pairs/<id>-wine-vs-guest.jpg` the composites), and treat a brightness judgement taken from `replay-final/shots/` as inflated by that factor.
+
+The same table says the port is 2.2 to 4.9 times the native exposure, and the ratio is largest at the two poses that are mostly open sky (`spawn`, `interior`). So the port's lighting is not merely missing textures: it is materially brighter than the original at matched poses, and the unlit default material is compounding it. The alpha-test and brightness criteria in the oracle checklist below need the native frames as their baseline.
+
+The native frames are 2560x1440, where the Wine capture is 1280x800. UE2 scales horizontal FOV with aspect at a fixed vertical FOV, so an 820-wide composite that crops the 16:10 Wine frame to 16:9 is only approximately the same framing; for a strict comparison shoot both at the same resolution.
+
 - `spawn` agrees on the wreck: the tail boom, the fuselage and the rotor blade lying on the ground all sit where the original has them, and the treeline matches. The wreck is an untextured gray solid with a pink backface sliver along its lower edge, and the fire, black smoke, roundel and `JCT1993` marking are absent. The dirt-and-grass apron is a flat green plane carrying two shrub clumps.
 - `road` agrees on the netted rock face, the timber structure, the guardrail with its reflectors, the lane lines and the lorry. **The stacked drainage-pipe rack is not there**: the original's pipes sit against the rock face in the left third of frame, and the port puts a flat gray concrete face in that space. The center of the port's frame carries large flat-green and flat-gray polygons with hard jagged outlines where the original has the lean-to and its roof, and they intersect the road surface. A pink backface shows at the crown of the rock face.
 - `exterior` agrees on the shed's roof, ridge and overhang, on the bare tree behind it, and on the height of the guardrail passing behind the walls. The shed's right-hand wall is a flat gray plane where the original has boarded panels; the guardrail is flat white; the bare dirt apron around the shed is flat green. Slivers of unlit red geometry float in the sky at the left, and dark jagged geometry sits at the right edge.
