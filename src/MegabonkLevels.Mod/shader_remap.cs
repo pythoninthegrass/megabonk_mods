@@ -48,6 +48,9 @@ public static class ShaderRemap
 
     private static readonly string[] GameShaderPrefixes = { "MK/Toon/", "Toon/", "Sprites/", "UI/" };
 
+    // Packs ship these and read their own uniforms, so a remap would silently strip what they bind.
+    private static readonly string[] PackShaderNames = { "MegabonkLevels/Colors Vertex Tint", "MegabonkLevels/KF1 Surface" };
+
     private static readonly string[] AuthoringShaderPrefixes = { "Standard", "Legacy Shaders/", "Unlit/", "Universal Render Pipeline/", "HDRP/" };
 
     private static readonly PropertyCopy[] BuiltInCopies =
@@ -76,7 +79,7 @@ public static class ShaderRemap
             return new ShaderRemapPlan(TargetShader, BuiltInCopies, BaseKeywords, false);
         }
 
-        if (authoringShader == "MegabonkLevels/Colors Vertex Tint" || StartsWithAny(authoringShader, GameShaderPrefixes))
+        if (Array.IndexOf(PackShaderNames, authoringShader) >= 0 || StartsWithAny(authoringShader, GameShaderPrefixes))
         {
             return null;
         }

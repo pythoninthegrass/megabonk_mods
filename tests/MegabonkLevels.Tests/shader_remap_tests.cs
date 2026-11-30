@@ -6,6 +6,11 @@ public class ShaderRemapTests
     public void KeepsColorsVertexTintShader() =>
         Assert.Null(ShaderRemap.PlanFor("MegabonkLevels/Colors Vertex Tint"));
 
+    // The kf1 pack ships its own lit surface; remapping it would drop the zone sun, ambient and fog uniforms.
+    [Fact]
+    public void KeepsKf1SurfaceShader() =>
+        Assert.Null(ShaderRemap.PlanFor("MegabonkLevels/KF1 Surface"));
+
     private const string Target = "MK/Toon/Built-in/Standard/Simple + Outline";
 
     private static PropertyCopy Copy(ShaderRemapPlan plan, string from) => plan.Copies.Single(c => c.From == from);
