@@ -1,3 +1,6 @@
+# Installed agent skills and settings: content this repo does not author, so reformatting it
+# would only be churn. Mirrors the top-level exclude in .pre-commit-config.yml.
+.agents/**
 .claude/**
 backlog/**
 

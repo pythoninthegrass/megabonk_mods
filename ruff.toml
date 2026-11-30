@@ -37,6 +37,10 @@ exclude = [
     "build",
     "dist",
     "node_modules",
+    # Installed agent skills and settings: ruff formats Python in Markdown fences, and these
+    # trees are not authored here. Mirrors .markdownlintignore and the hooks' exclude.
+    ".agents",
+    ".claude",
     "tools/thps2-tools",
     "venv",
 ]
