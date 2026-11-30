@@ -1,10 +1,10 @@
 ---
 id: TASK-086.03.12
 title: Script Killing Floor 1 pose and screenshot capture with a mutator
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-29 04:21'
-updated_date: '2026-11-30T06:03:00Z'
+updated_date: '2026-11-30T06:12:00Z'
 labels:
   - level
   - kf1
