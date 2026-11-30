@@ -27,6 +27,7 @@ Shader "MegabonkLevels/KF1 Surface"
         _Kf1Ambient ("Ambient floor", Range(0, 1)) = 1
         _Kf1Fill ("Shadowed sun share", Range(0, 1)) = 0.5
         _Kf1Lighting ("Zone lighting", Float) = 0
+        _Kf1FogWeighted ("Scale fog by vertex weight", Float) = 0
     }
     SubShader
     {
@@ -59,7 +60,7 @@ Shader "MegabonkLevels/KF1 Surface"
             fixed4 _BlendFog;
             fixed4 _Kf1FogColor, _Kf1SunColor;
             float4 _Kf1FogRange, _Kf1SunDir;
-            half _Kf1SunStrength, _Kf1Ambient, _Kf1Lighting, _Kf1Fill;
+            half _Kf1SunStrength, _Kf1Ambient, _Kf1Lighting, _Kf1Fill, _Kf1FogWeighted;
 
             Varyings vert(appdata_full v)
             {
@@ -103,7 +104,9 @@ Shader "MegabonkLevels/KF1 Surface"
                     if (_Kf1FogRange.y > _Kf1FogRange.x)
                     {
                         half fog = saturate((distance(i.worldPos, _WorldSpaceCameraPos) - _Kf1FogRange.x) / (_Kf1FogRange.y - _Kf1FogRange.x));
-                        result.rgb = lerp(result.rgb, _Kf1FogColor.rgb, fog);
+                        // Terrain passes sum and carry their splat weight in the vertex color, so the fog scales by it too.
+                        half fogWeight = lerp(1, i.color.r, _Kf1FogWeighted);
+                        result.rgb = lerp(result.rgb, _Kf1FogColor.rgb * fogWeight, fog);
                     }
                 }
                 UNITY_APPLY_FOG_COLOR(i.fogCoord, result, lerp(unity_FogColor, _BlendFog, _CustomFog));

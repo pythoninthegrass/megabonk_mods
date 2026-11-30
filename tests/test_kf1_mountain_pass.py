@@ -1444,3 +1444,17 @@ def test_the_generated_level_on_disk_loads_the_pack():
     level = json.loads((kf1.WORK / kf1.LEVEL_NAME).read_text())
     assert level["packs"] == {kf1.PACK_ID: kf1.PACK_VERSION}
     assert f"bundle:{kf1.PACK_ID}/{kf1.PACK_ASSET}" in level["edits"][0]["payload"]
+
+
+def test_every_terrain_layer_marks_its_vertex_color_as_the_weight_the_fog_has_to_carry(monkeypatch, tmp_path):
+    """The splat passes sum, so a fog lerped toward the full fog color on each pass adds it once per layer.
+
+    The base layer and the added ones all carry their weight in the vertex color; flagging them lets the shader
+    scale the fog by it, so the passes together add the fog once.
+    """
+    monkeypatch.setattr(
+        kf1, "static_material", lambda *args: {"name": "ground", "texture": "t.tga", "wrapS": 10497, "wrapT": 10497}
+    )
+    for additive in (False, True):
+        material = kf1.terrain_layer_material(0, tmp_path, {"diffuse": "ground"}, additive)
+        assert material["weightedFog"] is True

@@ -89,6 +89,7 @@ public static class Kf1MountainPassPack
             // that scalar applied once, and skipping them left the ground unlit and unfogged wherever a layer paints.
             if (lighting != null && (string.IsNullOrEmpty(spec.alphaMode) || spec.alphaMode is "OPAQUE" or "MASK" or "ADD"))
                 BindLighting(material, lighting);
+            material.SetFloat("_Kf1FogWeighted", spec.weightedFog ? 1 : 0);
             AssetDatabase.CreateAsset(material, $"{PackDirectory}/Material{materials.Count}.mat");
             materials.Add(material);
 
@@ -299,6 +300,7 @@ public static class Kf1MountainPassPack
         public float alphaCutoff;
         public int[] colorKey;
         public bool alphaCoverage;
+        public bool weightedFog;
         public float[] uvPan;
         public bool doubleSided;
         public bool tiled;

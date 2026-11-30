@@ -302,6 +302,7 @@ def terrain_layer_material(index, meshes, layer, additive):
     material["doubleSided"] = True
     material["alphaMode"] = "ADD" if additive else "OPAQUE"
     material["tiled"] = True
+    material["weightedFog"] = True
     return material
 
 

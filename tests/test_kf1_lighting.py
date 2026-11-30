@@ -453,6 +453,18 @@ def test_the_additive_terrain_layers_take_the_zone_lighting_because_their_weight
     assert 'spec.alphaMode is "OPAQUE" or "MASK" or "ADD"' in builder
 
 
+def test_the_fog_of_a_weighted_terrain_pass_is_scaled_by_its_weight_so_the_layers_add_it_once():
+    """Lerping each splat pass toward the whole fog color adds the fog once per layer where layers overlap."""
+    builder = (REPO / "unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs").read_text()
+    shader = (REPO / "unity/pack-authoring/Assets/Kf1Surface.shader").read_text()
+
+    assert "public bool weightedFog;" in builder
+    assert 'material.SetFloat("_Kf1FogWeighted", spec.weightedFog ? 1 : 0);' in builder
+    assert "_Kf1FogWeighted" in shader
+    assert "lerp(result.rgb, _Kf1FogColor.rgb * fogWeight, fog)" in shader
+    assert "lerp(1, i.color.r, _Kf1FogWeighted)" in shader
+
+
 def test_unity_material_settings_uses_the_names_the_builder_deserializes():
     port = lighting.unity_material_settings(lighting.parse_lighting(T3D_HEAD))
 
