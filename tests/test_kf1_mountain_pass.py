@@ -686,6 +686,98 @@ def test_terrain_inventory_reports_a_mask_used_as_a_surface(tmp_path):
     assert rows[3]["units_per_tile"] == pytest.approx([96.0, 96.0])
 
 
+def layer_spec(slot, mask, uscale, vscale):
+    """One terrain layer as parse_terrain_layers reports it, for the weight and UV math."""
+    return {
+        "slot": slot,
+        "diffuse": f"Fixture.Diffuse{slot}",
+        "mask": mask,
+        "uscale": uscale,
+        "vscale": vscale,
+        "matrix": {"u": 1 / (64 * uscale), "v": 1 / (64 * vscale)},
+    }
+
+
+def asymmetric_masks(rows, columns):
+    """A constant ground layer plus an asymmetric second layer, so a transposed read cannot pass."""
+    return {
+        0: [[1.0] * columns for _ in range(rows)],
+        1: [[(row * columns + column) / (rows * columns - 1) for column in range(columns)] for row in range(rows)],
+    }
+
+
+def test_terrain_layer_weights_follow_mask_rows_and_columns_without_transposing():
+    heights = [[32768] * 3 for _ in range(2)]
+    layers = {0: layer_spec(0, "KF-MountainPass.Main_Dirt", 2.0, 2.0), 1: layer_spec(1, "Main_Grass", 2.0, 2.0)}
+    weights = kf1.terrain_layer_weights(heights, layers, asymmetric_masks(2, 3))
+    assert weights[1] == pytest.approx([0.0, 1 / 5, 2 / 5, 3 / 5, 4 / 5, 1.0])
+    assert weights[0] == pytest.approx([1.0, 4 / 5, 3 / 5, 2 / 5, 1 / 5, 0.0])
+
+
+def test_terrain_layer_weights_blend_two_layers_at_half():
+    heights = [[32768] * 2 for _ in range(2)]
+    layers = {0: layer_spec(0, "Main_Dirt", 2.0, 2.0), 1: layer_spec(1, "Main_Grass", 2.0, 2.0)}
+    masks = {0: [[1.0] * 2 for _ in range(2)], 1: [[0.0, 0.5], [1.0, 0.5]]}
+    weights = kf1.terrain_layer_weights(heights, layers, masks)
+    assert weights[1] == pytest.approx([0.0, 0.5, 1.0, 0.5])
+    assert weights[0] == pytest.approx([1.0, 0.5, 0.0, 0.5])
+    assert all(abs(sum(pair) - 1) < 1e-9 for pair in zip(weights[0], weights[1]))
+
+
+def test_terrain_layer_weights_paint_the_later_slot_over_the_earlier_one():
+    heights = [[32768] * 2 for _ in range(2)]
+    layers = {
+        0: layer_spec(0, "Main_Dirt", 2.0, 2.0),
+        3: layer_spec(3, "Main_Gravel", 1.5, 1.5),
+        6: layer_spec(6, "Main_DecoGrass", 1.0, 1.0),
+    }
+    masks = {0: [[1.0] * 2 for _ in range(2)], 3: [[1.0, 0.5], [0.0, 0.5]], 6: [[1.0, 0.5], [0.0, 0.0]]}
+    weights = kf1.terrain_layer_weights(heights, layers, masks)
+    assert weights[6] == pytest.approx([1.0, 0.5, 0.0, 0.0])
+    assert weights[3] == pytest.approx([0.0, 0.25, 0.0, 0.5])
+    assert weights[0] == pytest.approx([0.0, 0.25, 1.0, 0.5])
+
+
+def test_terrain_layer_weights_renormalize_uncovered_masks_and_the_empty_case():
+    heights = [[32768] * 2 for _ in range(2)]
+    layers = {0: layer_spec(0, "Main_Dirt", 2.0, 2.0), 1: layer_spec(1, "Main_Grass", 2.0, 2.0)}
+    masks = {0: [[1.0, 1.0], [1.0, 0.0]], 1: [[1.0, 1.0], [1.0, 0.0]]}
+    weights = kf1.terrain_layer_weights(heights, layers, masks)
+    assert weights[1] == pytest.approx([1.0, 1.0, 1.0, 0.0])
+    assert weights[0] == pytest.approx([0.0, 0.0, 0.0, 1.0])
+    assert all(abs(sum(pair) - 1) < 1e-9 for pair in zip(weights[0], weights[1]))
+
+
+def test_terrain_layer_uv_tiles_the_two_axes_at_the_layer_rates():
+    heights = [[32768] * 3 for _ in range(2)]
+    layer = layer_spec(3, "Main_Gravel", 2.0, 1.0)
+    uv = kf1.terrain_layer_uv(heights, layer)
+    assert uv == pytest.approx(
+        [
+            -64 / 128,
+            -64 / 64,
+            0.0,
+            -64 / 64,
+            64 / 128,
+            -64 / 64,
+            -64 / 128,
+            0.0,
+            0.0,
+            0.0,
+            64 / 128,
+            0.0,
+        ]
+    )
+
+
+def test_terrain_layer_uv_keeps_the_matrices_sign_and_uses_no_fallback():
+    heights = [[32768] * 2 for _ in range(2)]
+    layer = layer_spec(1, "Main_Grass", 1.0, 1.0)
+    layer["matrix"] = {"u": -1 / 64, "v": 1 / 64}
+    uv = kf1.terrain_layer_uv(heights, layer)
+    assert uv == pytest.approx([64 / 64, -64 / 64, 0.0, -64 / 64, 64 / 64, 0.0, 0.0, 0.0])
+
+
 def test_terrain_table_has_one_row_per_occupied_slot(tmp_path):
     meshes = tmp_path / "out"
     export_terrain(meshes)

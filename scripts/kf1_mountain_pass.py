@@ -222,6 +222,45 @@ def terrain_triangles(heights, origin, scale):
     return collision_triangles({"positions": positions, "indices": indices})
 
 
+def terrain_layer_weights(heights, layers, masks):
+    """Row-major coverage per layer: slots painted later over earlier, normalized, uncovered ground to slot 0."""
+    slots = sorted(layers)
+    weights = {slot: [[0.0] * len(line) for line in heights] for slot in slots}
+    remaining = [[1.0] * len(line) for line in heights]
+    for slot in reversed(slots):
+        for row, line in enumerate(heights):
+            for column in range(len(line)):
+                share = min(max(masks[slot][row][column], 0.0), 1.0) * remaining[row][column]
+                weights[slot][row][column] = share
+                remaining[row][column] -= share
+    totals = [
+        [sum(weights[slot][row][column] for slot in slots) for column in range(len(line))] for row, line in enumerate(heights)
+    ]
+    ground = slots[0]
+    return {
+        slot: [
+            value / (totals[row][column] or 1.0) + (1.0 if slot == ground and not totals[row][column] else 0.0)
+            for row, line in enumerate(heights)
+            for column, value in enumerate(weights[slot][row])
+        ]
+        for slot in slots
+    }
+
+
+def terrain_layer_uv(heights, layer):
+    """Row-major UVs from the layer's TerrainMatrix, which tiles every 64 * UScale and VScale units."""
+    half = len(heights) // 2
+    return [
+        n
+        for row, line in enumerate(heights)
+        for column in range(len(line))
+        for n in (
+            (column - half) * SAMPLE_UNITS * layer["matrix"]["u"],
+            (row - half) * SAMPLE_UNITS * layer["matrix"]["v"],
+        )
+    ]
+
+
 def collision_triangles(collision):
     positions, indices = collision["positions"], collision["indices"]
     vertex = [positions[i : i + 3] for i in range(0, len(positions), 3)]
