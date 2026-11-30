@@ -4,7 +4,7 @@ title: Script Killing Floor 1 pose and screenshot capture with a mutator
 status: In Progress
 assignee: []
 created_date: '2026-11-29 04:21'
-updated_date: '2026-11-30T01:59:00Z'
+updated_date: '2026-11-30T04:49:00Z'
 labels:
   - level
   - kf1
@@ -31,11 +31,11 @@ Context for a fresh session: the game is run from its Steam install on the Windo
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 A mutator package compiles with the SDK's UCC on the Windows guest and loads in the game on both the Windows guest and the authoring Mac's Wine route, confirmed from the game's own log
-- [ ] #2 A single console or startup action places the player at a given location, yaw and view pitch, and the pose reported by `showdebug` matches the requested one within one Unreal unit and one rotation unit
-- [ ] #3 A list of poses is replayed with no keystroke injection: each pose produces one clean screenshot (no HUD, no console) and one log line holding the pose and the screenshot name
-- [ ] #4 Whether the mutator can keep the map free of enemies is recorded: either it does, with the evidence, or the specific blocker is written down
+- [x] #2 A single console or startup action places the player at a given location, yaw and view pitch, and the pose reported by `showdebug` matches the requested one within one Unreal unit and one rotation unit
+- [x] #3 A list of poses is replayed with no keystroke injection: each pose produces one clean screenshot (no HUD, no console) and one log line holding the pose and the screenshot name
+- [x] #4 Whether the mutator can keep the map free of enemies is recorded: either it does, with the evidence, or the specific blocker is written down
 - [ ] #5 The six reference poses (spawn, a road, a building exterior, a building interior, a trader pod, the lake) are stored as a pose list and replayed to produce the oracle frames under the gitignored .tools tree
-- [ ] #6 A conversion from the logged Unreal pose to the port's coordinates is checked against `world_point` in scripts/level_geometry.py and the port is rendered at the same poses for comparison
+- [x] #6 A conversion from the logged Unreal pose to the port's coordinates is checked against `world_point` in scripts/level_geometry.py and the port is rendered at the same poses for comparison
 - [x] #7 Docs are updated, including the mutator's build and run commands, and task check passes
 <!-- AC:END -->
 
@@ -101,6 +101,10 @@ D. AC#6 uses world_point from scripts/kf1_mountain_pass.py:156 (the AC's level_g
 7. Docs + taskfile kf1:oracle targets; conventional commit no attribution.
 
 Before bounded Wine capture, scope teardown to the configured KF1 Wine prefix. Inspection found active Steam in a separate prefix, and the existing global process matches can stop its Wine server. Verify scoped cleanup with a regression test and keep Steam running.
+
+Current scope: defer Windows GPU guest verification until explicitly resumed. Do not contact the guest or require its route to continue Wine capture and port comparison. AC #1 remains open for the deferred guest load; retain the prior SDK compile and Wine load evidence.
+
+Use the proven isolated Wine route (D3DDrv and QuickStart) in the capture harness. Test isolated game/user INI generation and per-run screenshot numbering against the persisted ShotCount found in User.ini. Disable capture pawn collision and movement, hide its weapon, and report runtime spawn state. Compile in the KF1-only prefix, verify the original spawn request and screenshot against the live game, then validate six export-derived poses and render the corresponding port cameras. Guest load remains deferred.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -149,4 +153,32 @@ Increment 4 (2026-11-29): Prefix-scoped cleanup and bounded live attempt. The ex
 Live result: KF1_ORACLE_ATTEMPTS=3 task kf1:oracle-capture rendered the single spawn config, then all three GUI launches timed out before game logging. The final System/KillingFloor.log was 0 bytes, with no DescribeControllers, POSE line, or new BMP. task kf1:oracle-verify exited nonzero with found=false and matched=false. This is the documented pre-logging stall, so there is no player-controller evidence yet and no frame to assess whether mid-wave spawns are suppressed. The KF2 footage can guide layout only; candidate KF1 road, interior, and lake locations need the KF1 export and actual captured frames. Six-pose replay, port render comparison, and Windows guest package load remain open; confirm the live route before contacting the guest.
 
 Verification for increment 4: task check passed after the documentation updates (3,106 Python tests passed, one skipped and one expected failure; 2,874 mod tests passed; installer checks and lint passed). The build/run documentation criterion is complete. The controller, capture, spawn-suppression, pose replay, port comparison, and guest-load evidence is still pending; retain In Progress.
+
+Handoff after 84f1834: Windows guest work is explicitly deferred. Resume on the authoring Mac with the installed KFOracle.u and the existing spawn-only .tools/kf1/oracle/poses.json; do not rebuild either. Run KF1_ORACLE_ATTEMPTS=3 task kf1:oracle-capture against an idle KF1 prefix. If System/KillingFloor.log is 0 bytes after the bounded batch, record the pre-logging stall and stop retries. Read the game log, not wine.log, for the first eight DescribeControllers ticks on a launch that reaches the mutator. Preserve Steam and the shared prefix's DLLs; no keystroke injection.
+
+On a good launch, confirm a PlayerController with a pawn from the controller dump, then require Shot00000.bmp, its clean PNG, one POSE row, and task kf1:oracle-verify exiting zero with matched=true. For spawn suppression, inspect a frame after the normal spawn window and document what it shows or the specific blocker. Use the KF1 export plus visually checked KF1 frames to build the six-pose list (spawn, road, exterior, interior, trader pod, lake); keep the pose list and shots under gitignored .tools/kf1/oracle. Render the installed port pack at the verified read-back poses using the Megabonk camera tool, and document the comparison. AC #7 is checked; AC #1–#6 remain open.
+
+2026-11-30 UTC: Ran the handoff's bounded three-attempt capture on the authoring Mac with the installed package and existing spawn pose. All three launches timed out before game logging. System/KillingFloor.log measured 0 bytes; no BMP or controller dump. kf1:oracle-verify exited nonzero (spawn found=false, matched=false, shot=null). The separate Steam process survived. Stopped retries at the handoff limit. No guest access or port comparison; no change to acceptance criteria.
+
+Long plain-game diagnostic: the original GUI LaunchAgent ran without the mutator for 120 seconds. KillingFloor.log remained empty, but the live game was holding a Critical Error dialog: General protection fault in CreateDirect3D <- UD3D9RenderDevice::Init. This launch crashed rather than simply exceeding the log timeout. A fresh minidump records 0xc0000005; open files confirm built-in d3d9.dll and wined3d.dll. A separate-INI OpenGLDrv run recognized the GPU but explicitly rejected missing GL_EXT_bgra or glDrawRangeElements in SetRes. Dialog captures and the D3D9 dump are in .tools/kf1/oracle/plain-{kf1,gl}-error.png and plain-kf1.dmp. Stopped both launches; Steam survived.
+
+Plain D3D9 Wine trace: the 4.4 context request failed, but wined3d successfully opened OpenGL 4.1 Metal on the Apple M4 Max and ran framebuffer format probes. The first logged access violation followed the R16_FLOAT post-pixelshader blending check (which itself reported success); repeated faults occurred during exception handling. This is before map load, not a capture timeout. Trace chronology does not establish that this format caused the crash. Local evidence: .tools/kf1/oracle/d3d9-startup.log.gz (startup through first exception handling) and d3d9-trace.log.gz (full trace). Stopped the traced launch; Steam remained running.
+
+Same Wine 11.18 binary, game files, INI and GUI route: a new KF1-only prefix (.tools/kf1/oracle/fresh11) brought Mountain Pass up, precached geometry in 40.692 s and rendered around 14–17 FPS. Switching back to the old prefix triggered another crash dump. Subsequent plain fresh-prefix launches rendered again, including one visually confirmed at the KF-MountainPass_Day lobby waiting for Ready (.tools/kf1/oracle/play-fresh.png). A live rendering launch still had a zero-byte game log: do not use that alone as a crash signal. One fresh-prefix mutator capture with a 120-second prelog timeout still timed out and produced no BMP. The lobby requires Ready before play; verify pawn availability and lobby state during the mutator run. Working plain GUI LaunchAgent: .tools/kf1/oracle/play-fresh.plist (local-only). Exact old-prefix setting responsible remains unknown.
+
+First live spawn capture without input: fresh11 prefix, alternate game INI selecting bundled D3DDrv.D3DRenderDevice, map URL ?Game=KFMod.KFGameType?Mutator=KFOracle.KFOracleCapture?QuickStart=1, -windowed -nosplash -log=KFOracleQuick.log -FORCEFLUSH. D3D9 attempts did not reach capture. With D3DDrv the game reported KFPlayerController pawn=True on tick 1, took one shot and quit normally. Screenshot .tools/kf1/oracle/shots/Shot00004.png shows the crashed helicopter with no HUD/console; the first-person pistol remains visible. Log .tools/kf1/oracle/spawn-quick.log. Verify found=true, matched=false: X/Y/yaw/view pitch match but requested Z=974.50, actual Z=983.50 (+9.00). Screenshot filename was also predicted incorrectly: log Shot00000.bmp vs real Shot00004.bmp despite no top-level BMPs before launch. Preserve both discrepancies for fixes. QuickStart bypasses the manual Ready step; do not require OS input. This run is not evidence of mid-wave spawn suppression.
+
+The updated package compiles with SDK UCC under Wine. The harness prepares temporary game and user INIs, starts above existing BMP numbers, verifies the new BMPs against the game log, and checks the actual pose against the input JSON. Stubbed launch tests confirm that old BMPs and stock INIs survive, and that the new BMP is archived and converted. The verify output now includes the converted eye-height camera position when a FRAME row is present.
+
+The six export-derived candidates are in .tools/kf1/oracle/poses-candidates.json. The port loaded kf1/MountainPass and rendered candidate views under .tools/kf1/oracle/port-preview; spawn-readback.png uses the original partial run’s actual location/yaw and the normal standing eye height. Treat the other port frames as previews until they have verified KF1 read-back poses.
+
+A newly initialized KF1-only prefix completed the first six-pose replay with D3DDrv and QuickStart. The engine log, six new BMPs, PNGs and verified camera transforms are in .tools/kf1/oracle/replay-fresh. All requested positions and rotations passed, including the stock showdebug read-back fields (pawn location, pawn yaw, controller view pitch). The port was captured at all six converted read-back camera positions and orientations. The exterior and trader candidate framings needed adjustment. Four frames after the wave started logged wave=True monsters=0; no enemies are visible in those frames.
+
+A confirmed D3D8 failure in the reused prefix was CreateDirect3D <- UD3DRenderDevice::Init, before the map or mutator, even after moving Running.ini aside. The separate original launch configuration and both explicit Vulkan and OpenGL/512 MiB Wine configurations also failed to load the map in the reused prefix. The successful run used an unused KF1-only prefix rather than changing DLLs or touching the shared prefix.
+
+Comparison evidence: .tools/kf1/oracle/replay-fresh/comparison.jpg pairs each KF1 frame with a Megabonk camera screenshot at the logged yaw, pitch and position plus the recorded 44-unit eye height. The helicopter silhouette, road, corridor alignment and stream line up; the port has missing helicopter materials and effects, gaps and displaced surfaces around the bridge, and exposed sky in the bunker corridor. Conversion uses scripts/kf1_mountain_pass.py:world_point (the acceptance criterion names the wrong file).
+
+The replayed list is now the default local .tools/kf1/oracle/poses.json (and archived with the run); the earlier spawn-only list was preserved. The first exterior camera is inside the covered vehicle tunnel, the trader camera shows the wall beside the Trader 4 site, and the lake camera shows the KF1 stream rather than the KF2 lake. Three bounded launches of the re-framed list (.tools/kf1/oracle/poses-refined.json) in unused prefixes all stopped before mutator load, after object subsystem initialization. The verified first comparison is usable; keep AC #5 open for the requested landmark framing and AC #1 open for Windows guest load confirmation. Do not diagnose those pre-map failures as pose errors.
+
+Verified the default local list against the successful engine log with task kf1:oracle-verify (six matches, all camera transforms present). task check passed with 3,110 Python tests, one skip and one expected failure; targeted docs lint and git diff checks passed. Code and docs committed as 1a669b9.
 <!-- SECTION:NOTES:END -->
