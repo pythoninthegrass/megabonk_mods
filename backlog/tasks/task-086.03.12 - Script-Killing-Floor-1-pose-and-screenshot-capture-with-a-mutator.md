@@ -4,7 +4,7 @@ title: Script Killing Floor 1 pose and screenshot capture with a mutator
 status: In Progress
 assignee: []
 created_date: '2026-11-29 04:21'
-updated_date: '2026-11-30T05:59:00Z'
+updated_date: '2026-11-30T06:03:00Z'
 labels:
   - level
   - kf1
@@ -202,4 +202,10 @@ AC wording: the original AC #1 said "the SDK's UCC". Neither route has ever used
 Still open on #2: the guest's session reads Disc, so a GUI launch needs the console-session attach through an admin scheduled task, and launching the game starts a Steam play session that can disconnect another box.
 
 Correction to the increment-6 note (2026-11-30): its claim that neither route uses the standalone SDK is wrong, and criterion #1 has been restored to say the SDK's UCC.exe. The SDK (app 1260) installs into the game folder and is what adds KFEd.exe and UCC.exe to System/, so the base game (app 1250) ships no UCC.exe at all. Evidence: the guest's steamapps holds appmanifest_1260.acf (name "Killing Floor SDK", installdir "KillingFloor"), and System/UCC.exe plus System/KFEd.exe hash identically on the guest and in the staged tree on the authoring Mac (UCC.exe sha256 6945f4be...d82a5f on both). Both the native guest compile and the Wine compile therefore used the SDK's UCC.exe, which is what the criterion always asked for.
+
+Increment 7 (2026-11-30): task kf1:oracle-build ran no command at all. It declared desc and summary but no cmds, so it exited 0 having compiled nothing while docs/kf1-mountain-pass.md and the criteria named it as the build step; the only working path was invoking scripts/kf1_oracle/build.sh directly. The task now runs that script, verified by compiling the package through it (10652 bytes, the same length as the guest build). tests/test_kf1_oracle.py guards it two ways: every task in the kf1 taskfile must declare cmds, and oracle-build must name the build script. task check: 3112 passed, 1 skipped, 1 xfailed; markdownlint and ruff clean.
+
+Correction to how I rewrote criterion #1 in increment 6. I called the criterion's "the SDK's UCC" unproven on both routes and changed it to the UCC.exe shipped in the game's System folder. That was wrong and the criterion is restored. The Killing Floor SDK (app 1260) installs into the game folder and is what adds UCC.exe and KFEd.exe to System/, so the base game (app 1250) ships no compiler at all. Evidence: the guest's steamapps holds appmanifest_1260.acf with installdir KillingFloor, and System/UCC.exe hashes identically on the guest and in the staged tree on the authoring Mac (sha256 6945f4be...d82a5f). Both the native compile and the Wine compile used the SDK's UCC.exe, which is what the criterion always asked for.
+
+Redaction: this task and TASK-086.03.10 carried the GPU guest's tailnet address, the CrossOver box's tailnet address, an SSH username and a guest home path in committed files. Those are replaced with role wording and a pointer to CLAUDE.local.md. That file now also records the guest's KF1 install and SDK manifest, that a console build needs no console-session attach while a GUI launch does, the two same-named guests and how to tell them apart, and the scratch state left on the box. One of its claims is stale: the guest admin password is documented at ~/.config/win11/admin.pass on the Fedora host, but that directory holds only authorized_keys, so criterion #2 first needs that file restored (linux_setup/tasks/gaming.yml reads it as win11_autologon_password_file).
 <!-- SECTION:NOTES:END -->
