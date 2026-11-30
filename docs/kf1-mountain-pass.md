@@ -278,6 +278,8 @@ The five sky-zone pieces are exported as meshes (`out/HemispheresSM/**/krasnyi_H
 
 `scripts/kf1_lighting.py` reads the table above out of the T3D and writes `.tools/kf1/lighting.json`; `task kf1:pack` runs it and `Kf1MountainPassPack.BindLighting` binds the result onto the KF1 shader only.
 
+Nothing in that path reaches another map: the shader, the materials and their uniforms all live inside the `kf1` AssetBundle, the level that does not declare the pack never loads it, and no mod code touches `RenderSettings.fog`, `fogColor` or `skybox`. Confirm it in the running game with `uv run scripts/run.py shader-report` on a stock level, which lists no `MegabonkLevels/KF1 Surface` material among the scene's shaders.
+
 | Setting | Original | Port | Evidence or limitation |
 | --- | --- | --- | --- |
 | World distance fog | RGB 67, 65, 62 from -77 m to 385 m, every zone | `_Kf1FogColor` / `_Kf1FogRange` per material, with its own distance term from `_WorldSpaceCameraPos` | `RenderSettings.fog`, `fogColor` and `renderSettings.fog` are never written, so no other map or the HUD is affected |
