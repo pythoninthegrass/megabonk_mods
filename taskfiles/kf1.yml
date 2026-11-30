@@ -58,7 +58,7 @@ tasks:
 
       Builds scripts/kf1_oracle/Classes/KFOracleCapture.uc into System/KFOracle.u with the staged
       SDK's UCC.exe under Wine (package version 128/29), then copies the package to
-      .tools/kf1/oracle/KFOracle.u. It registers EditPackages=KFOracle and ServerPackages=KFOracle in
+      .tools/kf1/oracle/KFOracle.u. It registers EditPackages=KFOracle in
       the game's KillingFloor.ini (backing it up first) and deletes any existing KFOracle.u before
       "UCC.exe make", because make silently reuses an existing .u and would otherwise ship stale
       bytecode. The game tree, Wine binary and prefix are host settings; override them with KF1_GAME,
@@ -70,13 +70,13 @@ tasks:
     summary: |
       Usage: task kf1:oracle-capture -- [poses.json]
 
-      Runs the KFOracleCapture mutator headlessly against the staged game under Wine: it renders the
+      Runs the KFOracleCapture mutator in a GUI session under Wine: it renders the
       pose list (default .tools/kf1/oracle/poses.json) into System/KFOracle.ini, launches
-      KillingFloor.exe "KF-MountainPass.rom?Game=KFMod.KFGameType?Mutator=KFOracle.KFOracleCapture"
-      from a gui launchd agent, waits for the mutator to log each pose, and converts the BMPs it wrote
-      to .tools/kf1/oracle/shots as PNG. No keystroke injection: the mutator hides the HUD, places the
-      pawn and issues the console "shot" itself. It retries the launch because wined3d+MoltenVK stalls
-      at D3D init intermittently on Apple Silicon; KF1_ORACLE_ATTEMPTS, KF1_ORACLE_PRELOG_TIMEOUT,
+      KillingFloor.exe with QuickStart and the bundled D3DDrv renderer from a GUI LaunchAgent,
+      and verifies that every pose logged and wrote a matching BMP. The output directory defaults
+      to .tools/kf1/oracle (KF1_ORACLE_OUT overrides it), with BMPs under bmp/ and PNGs under shots/.
+      No keystroke injection: the mutator hides the HUD, places the pawn and issues "shot" itself.
+      KF1_ORACLE_ATTEMPTS, KF1_ORACLE_PRELOG_TIMEOUT,
       KF1_ORACLE_LOAD_TIMEOUT and KF1_ORACLE_DONE_TIMEOUT tune the retry windows. Each pose logs a
       "LogKFOracle: POSE id=... shot=... req=... act=..." line for scripts/kf1_oracle.py to parse.
       Build the package with task kf1:oracle-build first. See docs/kf1-mountain-pass.md.
@@ -93,11 +93,11 @@ tasks:
       pose with the requested and read-back values and the port position, forward and up from
       kf1_mountain_pass.world_point, and exits nonzero when a pose never logged or drifted past the
       read-back tolerance (1 unit and 1 rotation unit, --pos-tol and --rot-tol on the script). The
-      log defaults to the game's System/KillingFloor.log; pass another path after -- to check an
-      archived capture. See docs/kf1-mountain-pass.md.
+      log defaults to .tools/kf1/oracle/KFOracleCapture.log; pass another path after -- to check
+      an archived capture. See docs/kf1-mountain-pass.md.
     vars:
       POSES: '{{.KF1_ORACLE_POSES | default "./.tools/kf1/oracle/poses.json"}}'
-      LOG: '{{.CLI_ARGS | default "$HOME/steamapps/common/KillingFloor/System/KillingFloor.log"}}'
+      LOG: '{{.CLI_ARGS | default "./.tools/kf1/oracle/KFOracleCapture.log"}}'
     cmds:
       - uv run python scripts/kf1_oracle.py verify --poses "{{.POSES}}" --log "{{.LOG}}"
 

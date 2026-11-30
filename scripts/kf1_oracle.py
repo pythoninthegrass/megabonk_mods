@@ -86,6 +86,10 @@ def pose_to_unity(pose: Pose) -> tuple[list[float], tuple[float, float, float], 
 
 
 _POSE_LINE = re.compile(r"LogKFOracle:\s+POSE\s+id=(?P<id>\S+)\s+shot=(?P<shot>\S+)\s+req=(?P<req>[^\s]+)\s+act=(?P<act>[^\s]+)")
+_FRAME_LINE = re.compile(
+    r"LogKFOracle: FRAME id=(?P<id>\S+) eye_z=(?P<eye_z>-?\d+(?:\.\d+)?) wave=\w+ monsters=\d+"
+    r"(?: body_yaw=(?P<body_yaw>-?\d+))?"
+)
 
 
 def _parse_five(field: str) -> dict[str, float]:
@@ -117,6 +121,20 @@ def poses_match(requested: dict, actual: dict, pos_tol: float, rot_tol: int) -> 
     if any(abs(requested[axis] - actual[axis]) > pos_tol for axis in ("x", "y", "z")):
         return False
     return all(abs(signed_rotator(requested[key] - actual[key])) <= rot_tol for key in ("yaw", "view_pitch"))
+
+
+def numbered_shots(shots: Path):
+    for path in shots.iterdir():
+        if match := re.fullmatch(r"Shot(\d+)\.bmp", path.name, re.IGNORECASE):
+            yield int(match[1]), path
+
+
+def capture_shots(records: list[dict], shots: Path, first: int = 0) -> list[Path]:
+    names = [record["shot"] for record in records]
+    files = {path.name: path for number, path in numbered_shots(shots) if number >= first}
+    if not names or len(names) != len(files) or set(names) != files.keys():
+        raise ValueError(f"logged screenshots {names} do not match captured BMPs {sorted(files)}")
+    return [files[name] for name in names]
 
 
 def convert_shot(src, out_dir) -> Path:
@@ -166,12 +184,29 @@ def verify_poses(poses: list[Pose], log_text: str, pos_tol: float = 1.0, rot_tol
     for record in parse_pose_log(log_text):
         records.setdefault(record["id"], record)
 
+    frames = {match["id"]: match.groupdict() for match in _FRAME_LINE.finditer(log_text)}
     rows = []
     for pose in poses:
         record = records.get(pose.id)
         found = record is not None
-        matched = found and poses_match(record["req"], record["act"], pos_tol, rot_tol)
-        position, forward, up = pose_to_unity(_as_the_engine_had_it(pose, record))
+        frame = frames.get(pose.id)
+        x, y, z = pose.location
+        requested = {"x": x, "y": y, "z": z, "yaw": pose.yaw, "view_pitch": pose.view_pitch or 0}
+        matched = (
+            found
+            and poses_match(requested, record["req"], 0.01, 0)
+            and poses_match(requested, record["act"], pos_tol, rot_tol)
+        )
+        if matched and frame and frame["body_yaw"] is not None:
+            matched = abs(signed_rotator(pose.yaw - int(frame["body_yaw"]))) <= rot_tol
+        recorded_pose = _as_the_engine_had_it(pose, record)
+        position, forward, up = pose_to_unity(recorded_pose)
+        port = {"position": position, "forward": forward, "up": up}
+        if found and frame:
+            from kf1_mountain_pass import ORIGIN, SCALE, world_point
+
+            x, y, z = recorded_pose.location
+            port["camera_position"] = world_point((x, y, z + float(frame["eye_z"])), ORIGIN, SCALE)
         rows.append(
             {
                 "id": pose.id,
@@ -180,7 +215,7 @@ def verify_poses(poses: list[Pose], log_text: str, pos_tol: float = 1.0, rot_tol
                 "matched": bool(matched),
                 "req": record["req"] if found else None,
                 "act": record["act"] if found else None,
-                "port": {"position": position, "forward": forward, "up": up},
+                "port": port,
             }
         )
     return rows
@@ -197,7 +232,7 @@ def main(argv=None) -> int:
     verify.add_argument("--rot-tol", type=int, default=1, help="rotation units (65536 per turn) of slack")
     args = parser.parse_args(argv)
 
-    rows = verify_poses(load_poses(args.poses), args.log.read_text(), args.pos_tol, args.rot_tol)
+    rows = verify_poses(load_poses(args.poses), args.log.read_text(encoding="latin-1"), args.pos_tol, args.rot_tol)
     print(json.dumps(rows, indent=2))
     return 0 if rows and all(row["matched"] for row in rows) else 1
 

@@ -10,6 +10,7 @@ struct OraclePose
 };
 
 var config array<OraclePose> Poses;
+var config int FirstShotNumber;
 var int Index;
 var int Phase;
 var int TickCount;
@@ -19,6 +20,8 @@ var bool bFoundPlayer;
 event PostBeginPlay()
 {
     Super.PostBeginPlay();
+    if ( KFGameType(Level.Game) != None )
+        KFGameType(Level.Game).bDisableZedSpawning = true;
     Phase = 0;
     Index = 0;
     bCheatsOn = false;
@@ -37,7 +40,7 @@ function PlayerController GetMyPC()
     for ( C = Level.ControllerList; C != None; C = C.NextController )
     {
         PC = PlayerController(C);
-        if ( PC != None && PC.Pawn != None )
+        if ( PC != None && (PC.Pawn != None || Phase == 90) )
             return PC;
     }
     return None;
@@ -97,6 +100,8 @@ event Timer()
             bCheatsOn = true;
         }
         PC.ConsoleCommand("set HUD bHideHUD True");
+        PC.SetWeaponHand("Hidden");
+        PC.ConsoleCommand("ghost");
         Phase = 10;
         SetTimer(1.0, true);
         return;
@@ -115,7 +120,6 @@ event Timer()
 
     if ( Phase == 11 )
     {
-        PlacePose(PC, Index);
         ShootPose(PC, Index);
         Index++;
         if ( Index >= Poses.Length )
@@ -164,16 +168,26 @@ function ShootPose(PlayerController PC, int i)
 {
     local string Line;
     local vector A;
+    local vector Eye;
     local rotator VR;
+    local KFGameReplicationInfo GameInfo;
+    local KFMonster Monster;
+    local int Monsters;
 
-    PC.ConsoleCommand("shot");
     A = PC.Pawn.Location;
     VR = PC.Rotation;
+    Eye = PC.Pawn.EyePosition();
+    PC.ConsoleCommand("shot");
     Line = "POSE id="$Poses[i].Id;
-    Line $= " shot=Shot"$Pad5(i)$".bmp";
+    Line $= " shot=Shot"$Pad5(FirstShotNumber + i)$".bmp";
     Line $= " req="$Poses[i].Loc.X$","$Poses[i].Loc.Y$","$Poses[i].Loc.Z$","$Poses[i].Yaw$","$Poses[i].ViewPitch;
     Line $= " act="$A.X$","$A.Y$","$A.Z$","$VR.Yaw$","$VR.Pitch;
     Log(Line, 'LogKFOracle');
+    foreach DynamicActors(class'KFMonster', Monster)
+        Monsters++;
+    GameInfo = KFGameReplicationInfo(Level.Game.GameReplicationInfo);
+    if ( GameInfo != None )
+        Log("FRAME id="$Poses[i].Id$" eye_z="$Eye.Z$" wave="$GameInfo.bWaveInProgress$" monsters="$Monsters$" body_yaw="$PC.Pawn.Rotation.Yaw, 'LogKFOracle');
 }
 
 function string Pad5(int N)

@@ -48,7 +48,7 @@ A frame taken by typing `shot` carries the open console panel and the HUD, becau
 
 To record a pose, stand still with `set HUD bHideHUD True` applied, run `showdebug`, close the console and press `F9` for a coordinates frame, run `showdebug` again to turn it off, and press `F9` for a clean frame at the same spot. The two BMPs are consecutive `ShotNNNNN` files.
 
-No command that stops further waves from spawning has been found. Enemies begin to spawn within about a minute of the player entering the map, and `killzeds` clears them only until the next spawn, so a shot of an empty map has to be taken right after `killzeds`. A player without `god` is killed within seconds when standing near the crashed helicopter. Whether a mutator or a game setting can hold the map empty is an open question; see [Scripted pose capture with a mutator](#scripted-pose-capture-with-a-mutator) for the mutator attempt.
+`killzeds` clears the current enemies; the next spawn can repopulate the map. For a clean scripted capture, use the [pose capture mutator](#scripted-pose-capture-with-a-mutator), which sets the game's spawn suppression flag.
 
 ## Scripted pose capture with a mutator
 
@@ -63,17 +63,25 @@ Reading a pose off `showdebug` and pressing `F9` needs someone at the keyboard, 
 | `tests/test_kf1_oracle.py` (`task kf1:oracle-test`) | tests for the offline half |
 | `.tools/kf1/oracle/poses.json` | the pose list, gitignored because the coordinates come from the game |
 
-It loads as `?Mutator=KFOracle.KFOracleCapture` on the map URL, with `EditPackages=KFOracle` for the compile and `ServerPackages=KFOracle` under `[Engine.Engine]` so the server loads the package; `build.sh` and `capture.sh` add each entry to `KillingFloor.ini`, backing the file up first. Poses arrive through the class's `config(KFOracle)`: one `Poses=(Id="spawn",Loc=(X=..,Y=..,Z=..),Yaw=..,ViewPitch=..)` line per pose in `System/KFOracle.ini`, which `scripts/kf1_oracle.py:render_config_ini` writes from `poses.json`.
+```sh
+task kf1:oracle-build
+task kf1:oracle-capture
+task kf1:oracle-verify
+```
 
-Per pose the mutator runs `enablecheats` and `god`, applies `set HUD bHideHUD True`, sets the pawn's location and rotation and the controller's rotation, calls `shot`, and logs one line:
+Pass a different pose list after `task kf1:oracle-capture --`. Set `KF1_ORACLE_OUT` to keep a replay and its log apart from earlier captures.
+
+It loads as `?Mutator=KFOracle.KFOracleCapture` on the map URL. The build script backs up `KillingFloor.ini` before registering `EditPackages=KFOracle`; the capture script sets `ServerPackages=KFOracle` in a temporary copy. Poses arrive through `config(KFOracle)`: one `Poses=(Id="spawn",Loc=(X=..,Y=..,Z=..),Yaw=..,ViewPitch=..)` line per pose in `System/KFOracle.ini`, which `scripts/kf1_oracle.py:render_config_ini` writes from `poses.json`.
+
+The mutator hides the HUD and first-person weapon and enables `ghost` so floor collision and gravity do not move the pawn during placement. It sets the pawn and controller pose, waits for the game to render the view, calls `shot`, and logs a `POSE` line:
 
 ```text
 LogKFOracle: POSE id=spawn shot=Shot00000.bmp req=1208.55,-1708.98,974.5,-40944,0 act=1208.55,-1708.98,974.5,-40944,0
 ```
 
-`req` is what the pose list asked for and `act` is what the engine reports after the placement, so a pose is verified against its request without reading `showdebug` off a frame; the two have to agree within a unit and a rotation unit for the pose to be usable.
+`req` is what the pose list asked for and `act` is the pawn location and controller rotation at screenshot time. `FRAME` records the eye offset, pawn yaw, wave state, and live monster count. The stock `showdebug` display gets its location and body rotation from the pawn and its `viewpitch` from the controller's pitch.
 
-`task kf1:oracle-verify` turns a game log and a pose list into that check: one JSON row per requested pose with `req`, `act`, whether the pose logged at all, and the port position, forward and up from `kf1_mountain_pass.world_point` computed from what the engine actually had rather than what was asked. A pose that never logged is reported, not dropped, and the command exits nonzero if any pose is missing or outside tolerance, so it works as a gate on a capture run.
+`task kf1:oracle-verify` prints one JSON row per requested pose and exits nonzero if a pose is absent or outside one Unreal unit or one rotation unit. The position uses `world_point()` in `scripts/kf1_mountain_pass.py`: Unreal `(X,Y,Z)` maps to Megabonk `(Y,Z,X) × 0.0385`. `port.camera_position` adds the measured first-person eye offset before conversion. The forward and up vectors use the logged controller rotation; for the Megabonk `camera` command use Euler `[-viewPitch × 360/65536, yaw × 360/65536, 0]` in degrees.
 
 Use the KF1 export to locate candidate poses and the resulting KF1 frames to confirm what the camera sees. The KF2 footage below provides layout references, but cannot establish KF1 coordinates, floor height, or whether a candidate lands inside a brush.
 
@@ -83,13 +91,17 @@ What cost time to find:
 - `ucc make` silently skips a package whose `.u` already exists, so an edited `.uc` looks like it did not compile. `build.sh` deletes `System/KFOracle.u` before running make.
 - UE2 has no `Actor.GetClass()`; concatenating an object into a string yields `Class.Instance`.
 - `foreach DynamicActors(class'Actor', A)` with `A.Destroy()` inside the loop silently killed the entire `Timer` body: the ticks stopped logging and the mutator looked dead while the game ran fine. Actor removal belongs in `CheckReplacement`, where returning `false` makes the engine remove the actor.
-- `shot` names each BMP with the next free number, so `ScreenShots/` has to be cleared before a run for pose *i* to land as `Shot{i:05d}.bmp`; `capture.sh` moves the previous frames aside.
+- `shot` honors `ShotCount` from `User.ini`. The capture script starts above any existing BMP in `ScreenShots`, checks the new files against the logged names, and moves the captured BMPs to `bmp/`. Their PNG copies go to `shots/` in the same output directory.
 
-`CheckReplacement` returns `false` for `ZombieVolume` and `KFMonster` on the engine's relevance pass. Whether that also suppresses mid-wave spawns is unconfirmed. To test it, inspect a capture taken after the point when enemies normally begin to appear; an empty startup frame alone cannot establish that later spawns were suppressed.
+`KFGameType.bDisableZedSpawning` skips `AddSquad()` in the game's wave timer. The mutator also rejects `ZombieVolume` and `KFMonster` on the engine's relevance pass. For runtime evidence, look for `wave=True monsters=0` in a `FRAME` row; an empty startup frame alone does not establish that later spawns were suppressed.
 
-The capture script retries if `KillingFloor.log` remains empty after about 35 seconds. Both a working lobby and a renderer crash can leave that log empty. See [Scripted pose capture under Wine](development.md#scripted-pose-capture-under-wine) for the unattended launch that produced a spawn frame and the discrepancies in its pose and filename. `KF1_ORACLE_ATTEMPTS`, `KF1_ORACLE_PRELOG_TIMEOUT`, `KF1_ORACLE_LOAD_TIMEOUT` and `KF1_ORACLE_DONE_TIMEOUT` tune the retry windows; `KF1_GAME`, `MEGABONK_WINE` and `KF1_PREFIX` name the game tree, Wine binary and prefix.
+`KF1_ORACLE_ATTEMPTS`, `KF1_ORACLE_PRELOG_TIMEOUT`, `KF1_ORACLE_LOAD_TIMEOUT` and `KF1_ORACLE_DONE_TIMEOUT` tune the retry windows. `KF1_GAME`, `MEGABONK_WINE` and `KF1_PREFIX` name the game tree, Wine binary and prefix. See [Scripted pose capture under Wine](development.md#scripted-pose-capture-under-wine) for the renderer and game log.
 
-An earlier Wine run logged `LogKFOracle: KFOracleCapture loaded; poses=1` and `Timer` ticks in the game's own log. A later bounded run (`KF1_ORACLE_ATTEMPTS=3 task kf1:oracle-capture`) stalled before game logging on all three attempts. The final `System/KillingFloor.log` was 0 bytes, no new BMP was written, and `task kf1:oracle-verify` reported `found: false` and `matched: false` for the spawn. There was no controller dump to diagnose and no frame to assess enemy suppression. The six-pose replay and matching port renders still need a successful original-game capture.
+### Comparing the port at the captured poses
+
+Load the Mountain Pass level with the `kf1` pack installed, freeze play, hide the HUD, and hold the camera at each `port.camera_position` and verified rotation. The same-pose renders compare layout and framing; the two games use different lighting, field of view, and aspect ratios.
+
+The spawn images align on the helicopter and treeline; the port loses the helicopter's material, fire, and smoke. The road frame aligns on the bridge and wrecks farther down the road, but the port shows gaps and displaced surfaces around the near bridge wall. The bunker interior aligns on the corridor and wall ribs; openings in the port expose sky where KF1 has a roof or wall.
 
 ## Contents of the map
 

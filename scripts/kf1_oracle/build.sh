@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Build the KFOracle mutator package with the SDK's UCC.exe under Wine.
-# The game tree, Wine binary and prefix are host settings (override via env).
+# Build KFOracle with the SDK's UCC.exe under Wine.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
 GAME="${KF1_GAME:-$HOME/steamapps/common/KillingFloor}"
 WINE="${MEGABONK_WINE:-$HOME/Applications/wine11/Wine Devel.app/Contents/Resources/wine/bin/wine}"
-export WINEPREFIX="${KF1_PREFIX:-$HOME/Library/Application Support/CrossOver/Bottles/Steam}"
+export WINEPREFIX="${KF1_PREFIX:-$REPO/.tools/kf1/oracle/fresh11}"
 export USER="${KF1_USER:-crossover}"
 export LOGNAME="$USER"
 export WINEDEBUG="${WINEDEBUG:--all}"
-OUT="${KF1_ORACLE_OUT:-$HERE/../../.tools/kf1/oracle}"
+OUT="${KF1_ORACLE_OUT:-$REPO/.tools/kf1/oracle}"
 
 [ -x "$WINE" ] || { echo "kf1:oracle:build: no Wine at $WINE (set MEGABONK_WINE)" >&2; exit 1; }
 [ -x "$GAME/System/UCC.exe" ] || { echo "kf1:oracle:build: no UCC.exe in $GAME/System" >&2; exit 1; }

@@ -11,8 +11,10 @@ import kf1_mountain_pass as kf1
 import kf1_oracle as oracle
 import math
 import os
+import plistlib
 import pytest
 import subprocess
+import sys
 from pathlib import Path
 from PIL import Image
 
@@ -22,7 +24,15 @@ def test_capture_cleanup_only_stops_the_configured_wine_prefix(tmp_path, monkeyp
     system = tmp_path / "game/System"
     system.mkdir(parents=True)
     (system / "KFOracle.u").touch()
-    (system / "KillingFloor.ini").write_text("[Engine.Engine]\n")
+    game_ini = system / "KillingFloor.ini"
+    game_ini.write_text("[Engine.Engine]\nRenderDevice=D3D9Drv.D3D9RenderDevice\n")
+    user_ini = system / "User.ini"
+    user_ini.write_text("[Screenshots]\nShotCount=4\nShotMask=Other%c\n")
+    shots = system.parent / "ScreenShots"
+    shots.mkdir()
+    (shots / "Shot00007.bmp").touch()
+    source_bmp = tmp_path / "fixture.bmp"
+    Image.new("RGB", (8, 8)).save(source_bmp)
     (tmp_path / "Library/Application Support/Megabonk/launchd").mkdir(parents=True)
     poses = tmp_path / "poses.json"
     poses.write_text('[{"id":"spawn","location":[0,0,0],"yaw":0}]')
@@ -36,10 +46,14 @@ def test_capture_cleanup_only_stops_the_configured_wine_prefix(tmp_path, monkeyp
         "pkill": 'printf "global|%s\\n" "$*" >> "$CLEANUP_LOG"',
         "launchctl": (
             'if [ "$1" = bootstrap ]; then printf "%s\\n" "Log file open" '
-            '"KFOracleCapture loaded" "KFOracleCapture done" > "$KF1_GAME/System/KillingFloor.log"; fi'
+            '"KFOracleCapture loaded" "LogKFOracle: POSE id=spawn shot=Shot00008.bmp req=0,0,0,0,0 act=0,0,0,0,0" '
+            '"KFOracleCapture done" "Log file closed" '
+            '> "$KF1_GAME/System/KFOracleCapture.log"; '
+            'cp "$KF1_GAME/System"/KFOracleRun.*.User.ini "$CAPTURE_INI"; '
+            'cp "$SOURCE_BMP" "$KF1_GAME/ScreenShots/Shot00008.bmp"; fi'
         ),
         "sleep": "exit 0",
-        "uv": "exit 0",
+        "uv": 'shift 5; exec "$TEST_PYTHON" "$@"',
     }
     for name, command in commands.items():
         executable = bin_dir / name
@@ -54,12 +68,28 @@ def test_capture_cleanup_only_stops_the_configured_wine_prefix(tmp_path, monkeyp
     monkeypatch.setenv("KF1_ORACLE_OUT", str(tmp_path / "oracle"))
     monkeypatch.setenv("KF1_ORACLE_ATTEMPTS", "1")
     monkeypatch.setenv("CLEANUP_LOG", str(calls))
+    monkeypatch.setenv("SOURCE_BMP", str(source_bmp))
+    monkeypatch.setenv("TEST_PYTHON", sys.executable)
+    capture_ini = tmp_path / "capture.ini"
+    monkeypatch.setenv("CAPTURE_INI", str(capture_ini))
     result = subprocess.run(
         ["bash", str(script), str(poses)], capture_output=True, text=True, timeout=10
     )
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 0, result.stdout + result.stderr
     assert calls.read_text().splitlines() == [f"{prefix}|-k", f"{prefix}|-w"] * 2
+    plist = tmp_path / "Library/Application Support/Megabonk/launchd/kf1.capture.plist"
+    args = plistlib.loads(plist.read_bytes())["ProgramArguments"]
+    assert args[2].endswith("?QuickStart=1")
+    assert "-FORCEFLUSH" in args
+    assert "ShotCount=8" in capture_ini.read_text()
+    assert "ShotMask=Shot%c" in capture_ini.read_text()
+    assert user_ini.read_text() == "[Screenshots]\nShotCount=4\nShotMask=Other%c\n"
+    assert game_ini.read_text() == "[Engine.Engine]\nRenderDevice=D3D9Drv.D3D9RenderDevice\n"
+    assert (shots / "Shot00007.bmp").is_file()
+    assert (tmp_path / "oracle/bmp/Shot00008.bmp").read_bytes() == source_bmp.read_bytes()
+    assert (tmp_path / "oracle/shots/Shot00008.png").is_file()
+    assert "FirstShotNumber=8" in (system / "KFOracle.ini").read_text()
 
 
 def test_pose_from_dict_reads_all_fields():
@@ -238,6 +268,26 @@ def test_verify_poses_flags_a_pose_the_engine_moved():
     assert rows[0]["matched"] is False
 
 
+def test_verify_poses_rejects_a_log_from_another_pose_list():
+    rows = oracle.verify_poses([_pose("spawn", (0.0, 0.0, 0.0))], SAMPLE_LOG)
+    assert rows[0]["found"] is True
+    assert rows[0]["matched"] is False
+
+
+def test_capture_pairs_exactly_one_bmp_with_each_pose(tmp_path):
+    (tmp_path / "Shot00003.bmp").touch()
+    (tmp_path / "Shot00004.bmp").touch()
+    records = oracle.parse_pose_log(SAMPLE_LOG)
+    assert oracle.capture_shots(records, tmp_path) == [
+        tmp_path / "Shot00003.bmp",
+        tmp_path / "Shot00004.bmp",
+    ]
+    with pytest.raises(ValueError, match="BMPs"):
+        oracle.capture_shots(records[:1], tmp_path)
+    with pytest.raises(ValueError, match="BMPs"):
+        oracle.capture_shots(records[:1] * 2, tmp_path)
+
+
 def test_verify_poses_honours_a_loosened_tolerance():
     log = "LogKFOracle: POSE id=spawn shot=Shot00000.bmp req=0.0,0.0,0.0,0,0 act=9.0,0.0,0.0,0,0"
     rows = oracle.verify_poses([_pose("spawn", (0.0, 0.0, 0.0))], log, pos_tol=10.0, rot_tol=1)
@@ -250,6 +300,20 @@ def test_verify_poses_computes_the_port_from_what_the_engine_had():
     expected = oracle.pose_to_unity(_pose("spawn", (100.0, 0.0, 0.0)))
     assert row["port"]["position"] == pytest.approx(expected[0])
     assert row["port"]["forward"] == pytest.approx(expected[1])
+
+
+def test_verify_poses_converts_the_captured_eye_height_for_the_port_camera():
+    log = SAMPLE_LOG + "\nLogKFOracle: FRAME id=spawn eye_z=44.00 wave=True monsters=0\n"
+    pose = _pose("spawn", (1253.5, -220.0, 42.0), 12288, 64931)
+    row = oracle.verify_poses([pose], log)[0]
+    assert row["port"]["position"] == pytest.approx(kf1.world_point(pose.location, kf1.ORIGIN, kf1.SCALE))
+    assert row["port"]["camera_position"] == pytest.approx(kf1.world_point((1253.5, -220, 86), kf1.ORIGIN, kf1.SCALE))
+
+
+def test_verify_poses_checks_the_pawn_yaw_displayed_by_showdebug():
+    log = SAMPLE_LOG + "\nLogKFOracle: FRAME id=spawn eye_z=44.00 wave=True monsters=0 body_yaw=12291\n"
+    pose = _pose("spawn", (1253.5, -220.0, 42.0), 12288, 64931)
+    assert oracle.verify_poses([pose], log)[0]["matched"] is False
 
 
 def test_verify_poses_still_gives_a_port_for_a_pose_that_never_logged():

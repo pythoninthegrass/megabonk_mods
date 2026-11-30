@@ -339,24 +339,25 @@ Driving the game from outside needs care. `screencapture -x` works from a Launch
 
 `task kf1:oracle-build` and `task kf1:oracle-capture` compile and run the `KFOracleCapture` mutator, which sets the player pose from coordinates, hides the HUD and writes a screenshot per pose from inside the game, so a pose list replays with no key injection at all. The mutator, the harness and the pose schema are documented in [Scripted pose capture with a mutator](kf1-mountain-pass.md#scripted-pose-capture-with-a-mutator).
 
-The successful unattended Mountain Pass capture used Wine 11.18 with a fresh KF1-only prefix (`.tools/kf1/oracle/fresh11` on the authoring Mac). Plain D3D9 rendered the lobby in that prefix but crashed in `CreateDirect3D` in the old CrossOver bottle. D3D9 also failed to reach capture in the fresh prefix. The specific cause of the D3D9 failure is unknown.
+The capture tasks default to a KF1-only Wine prefix (`.tools/kf1/oracle/fresh11`). Wine 11.18 with the bundled `D3DDrv` renderer completed a six-pose replay in a newly initialized prefix. `D3DDrv` can also crash during startup in an existing prefix; set `KF1_PREFIX` to an unused directory under `.tools/kf1/oracle` and retry. D3D9 rendered the lobby in the isolated prefix but did not reach capture; in the old CrossOver bottle it crashed in `CreateDirect3D`. The specific cause is unknown.
 
-To reproduce the successful launch, keep the GUI LaunchAgent and `System` working directory described above. Copy `KillingFloor.ini` to `KFOracleD3D.ini` beside it and set `RenderDevice=D3DDrv.D3DRenderDevice` under `[Engine.Engine]` in the copy. With the mutator installed and `KFOracle.ini` populated, pass these arguments after `KillingFloor.exe`, using one map URL:
+`task kf1:oracle-capture` starts a GUI LaunchAgent with `System` as the working directory. It passes these arguments after `KillingFloor.exe`, with `ServerPackages=KFOracle` and `RenderDevice=D3DDrv.D3DRenderDevice` in the temporary game INI:
 
 ```text
 KF-MountainPass.rom?Game=KFMod.KFGameType?Mutator=KFOracle.KFOracleCapture?QuickStart=1
 -windowed
 -nosplash
--log=KFOracleQuick.log
+-log=KFOracleCapture.log
 -FORCEFLUSH
-ini=KFOracleD3D.ini
+ini=<temporary-game-ini>
+userini=<temporary-user-ini>
 ```
 
-`QuickStart=1` bypassed Ready: the mutator found a player pawn on its first tick, captured the helicopter view, and quit normally. This was a separate LaunchAgent run, not a successful run of the stock capture task. Check the `POSE` line in `System/KFOracleQuick.log` against the newly written BMP. For `spawn`, X, Y, yaw, and view pitch matched, but actual Z was 983.50 versus the requested 974.50. The log predicted `Shot00000.bmp`; the file was `Shot00004.bmp`. The image exists, but the pose did not pass verification.
+`QuickStart=1` bypasses Ready and starts the match. The temporary user INI gives the game and mutator the same starting `ShotCount`, above any existing numbered BMP in `ScreenShots`. This counter persists across regular game launches, so an empty screenshot folder by itself does not reset numbering.
 
 - A game killed at a timeout can leave orphaned Wine processes and interfere with the next launch. The capture script uses the `wineserver` next to the configured Wine binary to stop and wait for the server for `KF1_PREFIX` only. Use a prefix without Steam or other apps running in it. Process-name matches can also stop Wine clients in other prefixes.
-- The stock capture script retries if the engine log stays empty for about 35 seconds. An empty log has been observed both at a visibly rendering lobby and at a `Critical Error` dialog. Inspect the game window and Wine FPS output before diagnosing a renderer stall. If the map is up but the mutator never logs `KFOracleCapture loaded`, check the map URL and package installation.
-- Read the mutator's `LogKFOracle` lines from the game's own `System/KillingFloor.log`. The LaunchAgent writes to `.tools/kf1/oracle/wine.log`, which usually holds only the MoltenVK banner under `WINEDEBUG=-all`.
+- The capture script retries if there is no engine log after about 35 seconds or if the game does not load the mutator or finish the replay. With `D3DDrv` the engine can stop after `Init: Object subsystem initialized` while a `Critical Error` dialog reports `CreateDirect3D <- UD3DRenderDevice::Init`. That crash occurs before map load; extending the mutator timeout cannot resolve it. If the map is up but the mutator never logs `KFOracleCapture loaded`, check the map URL and package installation.
+- Read `LogKFOracle` lines in the game's `System/KFOracleCapture.log` or its copy in the oracle output directory. LaunchAgent output goes to `wine.log`, which usually holds only the MoltenVK banner under `WINEDEBUG=-all`.
 
 ### Exporting textures on the asset box
 
