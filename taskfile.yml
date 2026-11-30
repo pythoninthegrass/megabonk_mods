@@ -14,7 +14,7 @@ vars:
     sh: |
       v="{{.UNITY_VERSION}}"
       probe() {
-        for b in "$1/Contents/MacOS/Unity" "$1/Unity" "$1/Unity.exe"; do
+        for b in "$1/Contents/MacOS/Unity" "$1/Unity" "$1/Unity.exe" "$1"/*.app/Contents/MacOS/Unity; do
           if [ -f "$b" ] && [ -x "$b" ]; then printf '%s\n' "$b"; return 0; fi
         done
         printf '\n'
