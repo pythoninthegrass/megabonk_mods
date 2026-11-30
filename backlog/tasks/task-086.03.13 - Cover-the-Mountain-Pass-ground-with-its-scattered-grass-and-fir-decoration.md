@@ -1,10 +1,10 @@
 ---
 id: TASK-086.03.13
 title: Cover the Mountain Pass ground with its scattered grass and fir decoration
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T20:13:00Z'
-updated_date: '2026-11-30T20:13:00Z'
+updated_date: '2026-11-30T22:26:00Z'
 labels:
   - kf1
   - level
@@ -41,19 +41,39 @@ Sequencing: this lands after TASK-086.03.08. That task sets the port's exposure,
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The built level contains instances of both decoration meshes: the grass thicket where KF-MountainPass.Main_DecoGrass weights the heightmap and the fir card where KF-MountainPass.Main_DecoFoliage weights it.
-- [ ] #2 Instance placement follows each layer's own density map, with no instances on samples the density map leaves empty and a density inside that layer's source range.
-- [ ] #3 Each instance uses its layer's source draw-scale range and sits on the terrain surface at the source layer offset with the source alignment.
-- [ ] #4 The cards render with the masked, two-sided material path from TASK-086.03.07, so leaf edges show the scene behind them from either side instead of being culled or drawn as solid quads.
-- [ ] #5 No decoration instance covers or displaces a shrine, chest, power-up or spawn anchor, and level load time with the decoration is measured against the load time without it.
-- [ ] #6 A matched-pose comparison against the guest-native original frames shows ground cover at the same landmarks, with the differences that remain listed per view.
-- [ ] #7 Tests are written first for the density, scale and placement rule, and docs/kf1-mountain-pass.md records how the scatter is derived and any source behavior left unreproduced.
+- [x] #1 The built level contains instances of both decoration meshes: the grass thicket where KF-MountainPass.Main_DecoGrass weights the heightmap and the fir card where KF-MountainPass.Main_DecoFoliage weights it.
+- [x] #2 Instance placement follows each layer's own density map, with no instances on samples the density map leaves empty and a density inside that layer's source range.
+- [x] #3 Each instance uses its layer's source draw-scale range and sits on the terrain surface at the source layer offset with the source alignment.
+- [x] #4 The cards render with the masked, two-sided material path from TASK-086.03.07, so leaf edges show the scene behind them from either side instead of being culled or drawn as solid quads.
+- [x] #5 No decoration instance covers or displaces a shrine, chest, power-up or spawn anchor, and level load time with the decoration is measured against the load time without it.
+- [x] #6 A matched-pose comparison against the guest-native original frames shows ground cover at the same landmarks, with the differences that remain listed per view.
+- [x] #7 Tests are written first for the density, scale and placement rule, and docs/kf1-mountain-pass.md records how the scatter is derived and any source behavior left unreproduced.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Research: both decoration meshes are tiny (grass 2 triangles, fir 6 triangles in two shader slots), so thousands of instances are affordable in mesh.json if merged into one primitive per material rather than one mesh per instance.
+2. Tests first (tests/test_kf1_mountain_pass.py), then pure functions in scripts/kf1_mountain_pass.py:
+   - deco_instances(heights, layer, density_mask, offset, seed): seeded, deterministic scatter per 64-unit heightmap cell. Count per cell scales with the cell's density-map weight and a per-cell density drawn inside the layer's DensityMultiplier range; zero weight gives zero instances. Position uniform in the cell, height interpolated on the same triangle split the terrain mesh uses (diagonal b-c), offset DecoLayerOffset along the terrain normal, yaw random, up axis aligned to the terrain normal when AlignToTerrain, scale drawn per axis inside the layer's range.
+   - drop instances within a clearance radius of anchors (spawn, shrine, chest, power-up spots).
+   - merge instances into one Decoration mesh, one primitive per (layer, material slot), reusing static_material so the masked two-sided path applies.
+3. Wire into unpack_map/prepare via parse_terrain_layers()['deco_layers'] and deco_offset; resolve the fir slots' qualified shader references.
+4. Open source behavior: how UE2 turns density map and range into an instance count is not established from the actor alone. The per-cell instance count scale is a named, unmeasured constant to be calibrated against one matched oracle pose; record it in docs as unreproduced until then.
+5. Verify: task scripts:test, task mod:build/pack, measure load time with and without decoration, relaunch and compare matched poses against .tools/kf1/oracle/guest-native/png/, list remaining differences per view.
+6. Docs: docs/kf1-mountain-pass.md decoration-layers section (derivation, unreproduced behavior), drop the stale 'not reproduced' mentions.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+UE2's scatter code is not public. The actor sets MaxPerQuad=1 on both layers (the parser ignored it), so the per-quad rule is: chance = density-map weight x drawn DensityMultiplier, capped at MaxPerQuad. The first unmeasured per-cell constant (4) was removed; it produced ~85k grass cards. Now ~21.5k grass and ~770 fir cards. Load time (harness load to KillFloor armed, 3 trials each): 1.9/2.3/2.1 s with, 2.0/2.0/2.3 s without. Matched-pose pairs in .tools/kf1/oracle/replay-decoration/. Unreproduced: engine RNG layout, FadeoutRadius, per-quad lighting. Note: prepare must run without --csg to match the existing baseline; non-decoration mesh content was verified identical to the pre-change mesh.json.
+<!-- SECTION:NOTES:END -->

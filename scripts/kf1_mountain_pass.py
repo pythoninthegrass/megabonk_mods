@@ -5,6 +5,7 @@ import json
 import kf1_bsp
 import level_geometry as geometry
 import math
+import random
 import re
 import struct
 from build_thps_level import (
@@ -38,6 +39,11 @@ TERRAIN_ACTOR = "TerrainInfo1"
 ORIGIN = (0, 0, 0)
 SCALE = 3.85 / 100  # Match Megabonk's standing capsule to the KFHumanPawn cylinder.
 SAMPLE_UNITS = 64
+DECO_ANCHOR_CLEARANCE = 150 * SCALE  # Megabonk units kept free around each shrine, chest, power-up and spawn
+DECO_SLOT_SKINS = {
+    # The fir card's shader files are not exported, so its slots name their diffuse textures directly.
+    "WyreStatics.Forest.WyreMiddleFoliage": {0: "WyreTex.Static.WyreFoliageTex", 1: "WyreTex.Statics.FoliageBTex"},
+}
 VEHICLE_SCALE = 1.2  # KF1's vehicles read too small against Megabonk's player.
 VEHICLE_MESHES = frozenset(
     {
@@ -177,7 +183,7 @@ def mesh_point(vertex, rotation, scale, location):
     """A umodel glTF vertex (Y up, meters, Y and Z swapped) back in Unreal units, then scaled, rotated and moved."""
     x, y, z = vertex
     local = (x * MESH_UNITS * scale[0], z * MESH_UNITS * scale[1], y * MESH_UNITS * scale[2])
-    matrix = rotation_matrix(*rotation)
+    matrix = rotation if isinstance(rotation[0], tuple) else rotation_matrix(*rotation)
     return tuple(sum(row[i] * local[i] for i in range(3)) + offset for row, offset in zip(matrix, location, strict=True))
 
 
@@ -224,6 +230,75 @@ def terrain_mesh(heights, origin, scale):
 def terrain_triangles(heights, origin, scale):
     positions, indices = terrain_mesh(heights, origin, scale)
     return collision_triangles({"positions": positions, "indices": indices})
+
+
+def rotation_to_up(up, yaw):
+    """Rows of the rotation that spins a mesh by yaw about its own up axis, then tips that axis onto up."""
+    ux, uy, uz = up
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    tip = 1 / (1 + uz)
+    align = (
+        (1 - ux * ux * tip, -ux * uy * tip, ux),
+        (-ux * uy * tip, 1 - uy * uy * tip, uy),
+        (-ux, -uy, uz),
+    )
+    spin = ((cy, -sy, 0), (sy, cy, 0), (0, 0, 1))
+    return tuple(tuple(sum(align[r][k] * spin[k][c] for k in range(3)) for c in range(3)) for r in range(3))
+
+
+def terrain_surface(heights, x, y):
+    """Height and unit normal of the terrain triangle under an Unreal x and y, on the split terrain_mesh uses."""
+    half = len(heights) // 2
+    fx, fy = x / SAMPLE_UNITS + half, y / SAMPLE_UNITS + half
+    column, row = min(int(fx), len(heights) - 2), min(int(fy), len(heights) - 2)
+    u, v = fx - column, fy - row
+    a, b, c, d = (terrain_height(heights[row + dr][column + dc]) for dr in (0, 1) for dc in (0, 1))
+    if u + v <= 1:
+        return a + u * (b - a) + v * (c - a), _unit((a - b, a - c, SAMPLE_UNITS))
+    return d + (1 - u) * (c - d) + (1 - v) * (b - d), _unit((c - d, b - d, SAMPLE_UNITS))
+
+
+def _unit(vector):
+    length = math.hypot(*vector)
+    return tuple(n / length for n in vector)
+
+
+def deco_instances(heights, deco, mask, offset, seed=0):
+    """One layer's scattered instances in Unreal units: a quad holds up to MaxPerQuad, each chosen with the weight times the drawn density."""
+    rng = random.Random(f"{seed}:{deco['slot']}")
+    low, high = deco["density"]
+    instances = []
+    for row in range(len(heights) - 1):
+        for column in range(len(heights[row]) - 1):
+            weight = min(max(mask[row][column], 0.0), 1.0)
+            if weight <= 0:
+                continue
+            density = rng.uniform(low, high)
+            expected = weight * density
+            for _ in range(min(deco["max_per_quad"], int(expected) + (rng.random() < expected % 1))):
+                x = (column - len(heights) // 2 + rng.random()) * SAMPLE_UNITS
+                y = (row - len(heights) // 2 + rng.random()) * SAMPLE_UNITS
+                height, normal = terrain_surface(heights, x, y)
+                up = normal if deco["align_to_terrain"] else (0, 0, 1)
+                instances.append(
+                    {
+                        "location": (x + up[0] * offset, y + up[1] * offset, height + up[2] * offset),
+                        "up": up,
+                        "yaw": rng.uniform(0, math.tau) if deco["random_yaw"] else 0.0,
+                        "scale": tuple(rng.uniform(*deco["scale"][axis]) for axis in "xyz"),
+                        "density": density,
+                    }
+                )
+    return instances
+
+
+def clear_of_anchors(instances, anchors, radius):
+    """The instances at least radius, in Megabonk units, from every anchor position."""
+    return [
+        instance
+        for instance in instances
+        if all(math.dist(world_point(instance["location"], ORIGIN, SCALE), anchor) >= radius for anchor in anchors)
+    ]
 
 
 def terrain_layer_weights(heights, layers, masks):
@@ -532,6 +607,60 @@ def render_primitive(gltf, data, primitive, rotation, scale3, location, origin, 
     }
 
 
+def primitive_reference(mesh, slot, source, skins):
+    """The material reference for a mesh's glTF slot and whether it is package-qualified, preferring the actor's skin."""
+    extras = source.get("extras", {})
+    legacy = f"{mesh.split('.')[0]}.{source.get('name', '')}"
+    return skins.get(slot, extras.get("ue2Material", legacy)), slot in skins or "ue2Material" in extras
+
+
+def load_mesh(meshes, reference, loaded):
+    """A umodel glTF and its buffer, read once per path into the loaded cache."""
+    path = mesh_path(meshes, reference)
+    if path not in loaded:
+        gltf = json.loads(path.read_bytes().decode("utf-8", errors="replace"))
+        loaded[path] = gltf, (path.parent / gltf["buffers"][0]["uri"]).read_bytes()
+    return path, *loaded[path]
+
+
+def deco_primitives(meshes, instances, mesh_reference, materials, skins=None):
+    """One merged primitive per material slot holding every instance of a decoration mesh."""
+    path, gltf, data = load_mesh(meshes, mesh_reference, {})
+    index = material_index(meshes)
+    merged = []
+    for slot, primitive in enumerate(gltf["meshes"][0]["primitives"]):
+        source = gltf.get("materials", [{}])[primitive.get("material", 0)]
+        reference, qualified = primitive_reference(mesh_reference, primitive.get("material", 0), source, skins or {})
+        materials.append(static_material(index, meshes, reference, source, qualified=qualified))
+        pieces = [
+            render_primitive(
+                gltf,
+                data,
+                primitive,
+                rotation_to_up(i["up"], i["yaw"]),
+                i["scale"],
+                i["location"],
+                ORIGIN,
+                SCALE,
+                len(materials) - 1,
+            )
+            for i in instances
+        ]
+        offsets = [0]
+        for piece in pieces:
+            offsets.append(offsets[-1] + len(piece["positions"]) // 3)
+        merged.append(
+            {
+                "positions": [n for piece in pieces for n in piece["positions"]],
+                "indices": [n + base for piece, base in zip(pieces, offsets, strict=False) for n in piece["indices"]],
+                "uv": [n for piece in pieces for n in piece["uv"]],
+                "rgba": [n for piece in pieces for n in piece["rgba"]],
+                "material": len(materials) - 1,
+            }
+        )
+    return merged
+
+
 def parse_qualified(reference):
     """Split a Package.Group.Object reference; a two-part name has no group."""
     parts = reference.split(".")
@@ -616,6 +745,8 @@ def parse_terrain_layers(text):
             "mesh": search_reference(fields, r"StaticMesh=StaticMesh'([^']+)'"),
             "density_map": search_reference(fields, r"DensityMap=Texture'([^']+)'"),
             "align_to_terrain": "AlignToTerrain=1" in fields,
+            "random_yaw": "RandomYaw=1" in fields,
+            "max_per_quad": int(search_reference(fields, r"MaxPerQuad=(\d+)") or 0),
             "density": bounds(fields, r"DensityMultiplier=\(Min=([-\d.]+),Max=([-\d.]+)\)"),
             "scale": {axis.lower(): bounds(fields, rf"{axis}=\(Min=([-\d.]+),Max=([-\d.]+)\)") for axis in "XYZ"},
         }
@@ -1093,6 +1224,34 @@ def static_material(index, meshes, reference, source, qualified=False):
     return material
 
 
+def level_anchors(level):
+    """Every Megabonk position the level reserves: spawn, boss spawner, shrines, power-ups and chests."""
+    anchors = [level["spawn"]["position"], level["bossSpawner"]["position"], *level["shrineSpots"], *level["powerupSpots"]]
+    for edit in level["edits"]:
+        payload = json.loads(edit["payload"])
+        if payload["catalogId"] == "interactable/chest":
+            anchors.append(payload["position"].values())
+    return [tuple(anchor) for anchor in anchors]
+
+
+def append_decoration(meshes, mesh, heights, terrain, level):
+    """Scatter each decoration layer over the terrain into one Decoration mesh; returns the instance count per slot."""
+    deco = terrain["deco_layers"]
+    masks = terrain_masks(meshes, heights, {slot: {"mask": layer["density_map"]} for slot, layer in deco.items()})
+    anchors = level_anchors(level)
+    primitives, counts = [], {}
+    for slot, layer in sorted(deco.items()):
+        instances = clear_of_anchors(
+            deco_instances(heights, layer, masks[slot], terrain["deco_offset"]), anchors, DECO_ANCHOR_CLEARANCE
+        )
+        counts[slot] = len(instances)
+        primitives.extend(
+            deco_primitives(meshes, instances, layer["mesh"], mesh["materials"], DECO_SLOT_SKINS.get(layer["mesh"]))
+        )
+    mesh["meshes"].append({"name": "Decoration", "primitives": primitives})
+    return counts
+
+
 def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled=None, *, layers):
     """The survival level's mesh document: terrain, static meshes and the brush world."""
     if compiled is None and csg:
@@ -1105,20 +1264,13 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
     for actor in actors:
         if actor["mesh"] is None:
             continue
-        path = mesh_path(meshes, actor["mesh"])
-        if path not in loaded:
-            gltf = json.loads(path.read_bytes().decode("utf-8", errors="replace"))
-            loaded[path] = gltf, (path.parent / gltf["buffers"][0]["uri"]).read_bytes()
-        gltf, data = loaded[path]
+        path, gltf, data = load_mesh(meshes, actor["mesh"], loaded)
         primitives = []
         for primitive in gltf["meshes"][0]["primitives"]:
             slot = primitive.get("material", 0)
             source = gltf.get("materials", [{}])[slot]
             skins = actor.get("skins", {})
-            extras = source.get("extras", {})
-            qualified = slot in skins or "ue2Material" in extras
-            legacy = f"{actor['mesh'].split('.')[0]}.{source.get('name', '')}"
-            reference = skins.get(slot, extras.get("ue2Material", legacy))
+            reference, qualified = primitive_reference(actor["mesh"], slot, source, skins)
             key = path, slot, reference, qualified
             if key not in lookup:
                 lookup[key] = len(materials)
@@ -1188,9 +1340,13 @@ def prepare(source, meshes, output, csg=False):
     skipped = []
     brushes = parse_brushes(text)
     compiled = kf1_bsp.compile_brushes(brushes) if csg else None
-    layers = parse_terrain_layers(text)["layers"]
-    mesh = unpack_map(meshes, enlarge_vehicles(actors), heights, terrain, brushes, compiled=compiled, layers=layers)
+    terrain_layers = parse_terrain_layers(text)
+    mesh = unpack_map(
+        meshes, enlarge_vehicles(actors), heights, terrain, brushes, compiled=compiled, layers=terrain_layers["layers"]
+    )
     level = make_level(collision_triangles(mesh["collision"]), actors, skipped)
+    counts = append_decoration(meshes, mesh, heights, terrain_layers, level)
+    print("Decoration instances: " + ", ".join(f"slot {slot} {count}" for slot, count in sorted(counts.items())))
     slots = mesh.pop("staticMaterialSlots")
     (output / "static_material_slots.json").write_text(json.dumps(slots, indent=2) + "\n")
     counts = Counter()

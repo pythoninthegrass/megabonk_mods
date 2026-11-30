@@ -2,6 +2,7 @@ import hashlib
 import json
 import kf1_mountain_pass as kf1
 import level_geometry as geometry
+import math
 import pytest
 import re
 import struct
@@ -189,8 +190,8 @@ def test_enlarge_vehicles_does_not_mutate_its_input():
     assert actors[0]["scale"] == (1, 1, 1)
 
 
-def write_unit_triangle(meshes, package, name):
-    folder = meshes / package / "StaticMesh"
+def write_unit_triangle(meshes, package, name, group="StaticMesh"):
+    folder = meshes / package / group
     folder.mkdir(parents=True, exist_ok=True)
     data = struct.pack("<9f3H2x", 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 2)
     (folder / f"{name}.bin").write_bytes(data)
@@ -1458,3 +1459,193 @@ def test_every_terrain_layer_marks_its_vertex_color_as_the_weight_the_fog_has_to
     for additive in (False, True):
         material = kf1.terrain_layer_material(0, tmp_path, {"diffuse": "ground"}, additive)
         assert material["weightedFog"] is True
+
+
+def deco_layer(**changes):
+    layer = {
+        "slot": 1,
+        "mesh": "Fixture.Grass",
+        "density_map": "Fixture.Density",
+        "align_to_terrain": True,
+        "random_yaw": False,
+        "max_per_quad": 1,
+        "density": [0.5, 0.75],
+        "scale": {"x": [0.8, 1.0], "y": [0.8, 1.0], "z": [0.5, 1.0]},
+    }
+    return {**layer, **changes}
+
+
+def flat_heights(size=16):
+    return [[kf1.FLAT_HEIGHT] * size for _ in range(size)]
+
+
+def uniform_mask(weight, size=16):
+    return [[weight] * size for _ in range(size)]
+
+
+def column_mask(column, size=4):
+    return [[1.0 if c == column else 0.0 for c in range(size)] for _ in range(size)]
+
+
+def test_decoration_puts_nothing_where_the_density_map_is_empty():
+    assert kf1.deco_instances(flat_heights(), deco_layer(), uniform_mask(0.0), -4) == []
+
+
+def test_decoration_stays_inside_the_cells_its_density_map_weights():
+    half = 2 * kf1.SAMPLE_UNITS
+    instances = kf1.deco_instances(flat_heights(4), deco_layer(), column_mask(1), -4)
+    assert instances
+    assert all(-kf1.SAMPLE_UNITS <= x < 0 for x, _, _ in (i["location"] for i in instances))
+    assert all(-half <= y < half for _, y, _ in (i["location"] for i in instances))
+
+
+def test_decoration_density_stays_inside_the_layers_range_and_scales_the_count():
+    layer = deco_layer(density=[0.5, 0.75])
+    heavy = kf1.deco_instances(flat_heights(), layer, uniform_mask(1.0), -4)
+    light = kf1.deco_instances(flat_heights(), layer, uniform_mask(0.25), -4)
+    assert all(0.5 <= i["density"] <= 0.75 for i in heavy)
+    assert len(heavy) > len(light) > 0
+
+
+def test_decoration_scale_stays_inside_the_layers_ranges_per_axis():
+    layer = deco_layer(scale={"x": [0.8, 1.0], "y": [0.8, 1.0], "z": [0.5, 1.0]})
+    instances = kf1.deco_instances(flat_heights(), layer, uniform_mask(1.0), -4)
+    assert len({i["scale"] for i in instances}) > 1
+    for sx, sy, sz in (i["scale"] for i in instances):
+        assert 0.8 <= sx <= 1.0 and 0.8 <= sy <= 1.0 and 0.5 <= sz <= 1.0
+
+
+def test_decoration_sits_on_flat_ground_at_the_layer_offset_with_its_up_axis_vertical():
+    instances = kf1.deco_instances(flat_heights(), deco_layer(), uniform_mask(1.0), -4)
+    assert all(i["location"][2] == pytest.approx(-4) for i in instances)
+    assert all(i["up"] == pytest.approx((0, 0, 1)) for i in instances)
+
+
+def test_decoration_follows_a_slope_and_leans_with_it_when_aligned():
+    heights = [[kf1.FLAT_HEIGHT + 256 * column for column in range(4)] for _ in range(4)]
+    rise = kf1.SAMPLE_UNITS
+    instances = kf1.deco_instances(heights, deco_layer(), uniform_mask(1.0), 0)
+    assert instances
+    for instance in instances:
+        x = instance["location"][0]
+        assert instance["location"][2] == pytest.approx((x + 2 * kf1.SAMPLE_UNITS) / kf1.SAMPLE_UNITS * rise)
+        assert instance["up"] == pytest.approx(
+            (-rise / math.hypot(rise, kf1.SAMPLE_UNITS), 0, kf1.SAMPLE_UNITS / math.hypot(rise, kf1.SAMPLE_UNITS))
+        )
+
+
+def test_decoration_stays_upright_when_the_layer_does_not_align_to_the_terrain():
+    heights = [[kf1.FLAT_HEIGHT + 256 * column for column in range(4)] for _ in range(4)]
+    instances = kf1.deco_instances(heights, deco_layer(align_to_terrain=False), uniform_mask(1.0), 0)
+    assert instances
+    assert all(i["up"] == (0, 0, 1) for i in instances)
+
+
+def test_decoration_is_deterministic_for_a_seed_and_varies_between_seeds():
+    args = (flat_heights(), deco_layer(), uniform_mask(1.0), -4)
+    assert kf1.deco_instances(*args, seed=7) == kf1.deco_instances(*args, seed=7)
+    assert kf1.deco_instances(*args, seed=7) != kf1.deco_instances(*args, seed=8)
+
+
+def test_decoration_clears_a_radius_around_each_anchor():
+    instances = kf1.deco_instances(flat_heights(), deco_layer(), uniform_mask(1.0), -4)
+    anchor = kf1.world_point(instances[0]["location"], kf1.ORIGIN, kf1.SCALE)
+    kept = kf1.clear_of_anchors(instances, [anchor], 5 * kf1.SCALE)
+    assert 0 < len(kept) < len(instances)
+    assert all(math.dist(kf1.world_point(i["location"], kf1.ORIGIN, kf1.SCALE), anchor) >= 5 * kf1.SCALE for i in kept)
+
+
+def test_an_up_axis_rotation_maps_the_mesh_up_onto_the_terrain_normal():
+    up = (0.6, 0.0, 0.8)
+    rows = kf1.rotation_to_up(up, math.pi / 3)
+    assert tuple(sum(row[i] * (0, 0, 1)[i] for i in range(3)) for row in rows) == pytest.approx(up)
+    assert [n for row in kf1.rotation_to_up((0, 0, 1), 0) for n in row] == pytest.approx([1, 0, 0, 0, 1, 0, 0, 0, 1])
+
+
+def test_decoration_primitives_merge_every_instance_into_one_primitive(tmp_path):
+    meshes = tmp_path / "out"
+    write_unit_triangle(meshes, "Fixture", "Grass")
+    instances = kf1.deco_instances(flat_heights(), deco_layer(align_to_terrain=False), uniform_mask(1.0), 0)
+    materials = []
+    (primitive,) = kf1.deco_primitives(meshes, instances, "Fixture.Grass", materials)
+    count = len(instances)
+    assert count > 1
+    assert len(primitive["positions"]) == 9 * count
+    assert primitive["indices"][3:6] == [i + 3 for i in primitive["indices"][:3]]
+    assert max(primitive["indices"]) == 3 * count - 1
+    assert primitive["material"] == len(materials) - 1
+    first = kf1.world_point(instances[0]["location"], kf1.ORIGIN, kf1.SCALE)
+    assert primitive["positions"][:3] == pytest.approx(first, abs=1e-3)
+
+
+def test_decoration_primitives_take_their_materials_from_the_slot_skins(tmp_path):
+    meshes = tmp_path / "out"
+    write_unit_triangle(meshes, "Fixture", "Grass")
+    write_tga(meshes, "Fixture.Static.Leaf", Image.new("RGBA", (4, 4), (0, 0, 0, 255)))
+    instances = kf1.deco_instances(flat_heights(), deco_layer(), uniform_mask(1.0), 0)
+    materials = []
+    kf1.deco_primitives(meshes, instances, "Fixture.Grass", materials, skins={0: "Fixture.Static.Leaf"})
+    assert materials[-1]["name"] == "Fixture.Static.Leaf"
+    assert "texture" in materials[-1]
+
+
+def anchor_level():
+    return {
+        "spawn": {"position": [1, 2, 3]},
+        "bossSpawner": {"position": [4, 5, 6]},
+        "shrineSpots": [[7, 8, 9]],
+        "powerupSpots": [[10, 11, 12]],
+        "edits": [
+            kf1.bundle_placement_edit(),
+            geometry.object_edit("interactable/chest", [13, 14, 15]),
+        ],
+    }
+
+
+def test_level_anchors_collect_spawn_boss_shrines_powerups_and_chests_but_not_the_bundle():
+    assert sorted(kf1.level_anchors(anchor_level())) == [
+        (1, 2, 3),
+        (4, 5, 6),
+        (7, 8, 9),
+        (10, 11, 12),
+        (13, 14, 15),
+    ]
+
+
+def test_append_decoration_adds_one_mesh_with_both_layers_and_leaves_the_anchors_clear(tmp_path):
+    meshes = tmp_path / "out"
+    export_terrain(meshes)
+    write_unit_triangle(meshes, "KF-MountainPass", "GUP-GrassLOD")
+    write_unit_triangle(meshes, "WyreStatics", "WyreMiddleFoliage", "Forest")
+    write_tga(meshes, "WyreTex.Static.WyreFoliageTex", Image.new("RGBA", (4, 4), (0, 0, 0, 255)))
+    write_tga(meshes, "WyreTex.Statics.FoliageBTex", Image.new("RGBA", (4, 4), (0, 0, 0, 255)))
+    heights = flat_heights(8)
+    terrain = kf1.parse_terrain_layers(terrain_actor())
+    mesh = {"meshes": [{"name": "Terrain", "primitives": []}], "materials": [{}]}
+    level = anchor_level()
+    counts = kf1.append_decoration(meshes, mesh, heights, terrain, level)
+    assert set(counts) == {0, 1} and all(counts.values())
+    decoration = mesh["meshes"][-1]
+    assert decoration["name"] == "Decoration"
+    assert len(decoration["primitives"]) >= 2
+    assert sum(len(p["positions"]) for p in decoration["primitives"]) > 0
+
+
+def test_decoration_never_exceeds_max_per_quad_and_fills_it_when_density_is_high():
+    layer = deco_layer(density=[3.0, 3.0], max_per_quad=2)
+    assert len(kf1.deco_instances(flat_heights(5), layer, uniform_mask(1.0, 5), 0)) == 2 * 4 * 4
+    capped = kf1.deco_instances(flat_heights(), deco_layer(density=[3.0, 3.0]), uniform_mask(1.0), 0)
+    assert len(capped) == 15 * 15
+
+
+def test_decoration_yaw_is_zero_unless_the_layer_asks_for_random_yaw():
+    fixed = kf1.deco_instances(flat_heights(), deco_layer(), uniform_mask(1.0), 0)
+    spun = kf1.deco_instances(flat_heights(), deco_layer(random_yaw=True), uniform_mask(1.0), 0)
+    assert {i["yaw"] for i in fixed} == {0.0}
+    assert len({i["yaw"] for i in spun}) > 1
+
+
+def test_terrain_layers_read_max_per_quad_and_random_yaw():
+    foliage = kf1.parse_terrain_layers(terrain_actor())["deco_layers"][0]
+    assert foliage["max_per_quad"] == 1
+    assert foliage["random_yaw"] is False
