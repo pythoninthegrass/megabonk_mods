@@ -4,7 +4,7 @@ title: Script Killing Floor 1 pose and screenshot capture with a mutator
 status: In Progress
 assignee: []
 created_date: '2026-11-29 04:21'
-updated_date: '2026-11-30T04:49:00Z'
+updated_date: '2026-11-30T05:17:00Z'
 labels:
   - level
   - kf1
@@ -34,7 +34,7 @@ Context for a fresh session: the game is run from its Steam install on the Windo
 - [x] #2 A single console or startup action places the player at a given location, yaw and view pitch, and the pose reported by `showdebug` matches the requested one within one Unreal unit and one rotation unit
 - [x] #3 A list of poses is replayed with no keystroke injection: each pose produces one clean screenshot (no HUD, no console) and one log line holding the pose and the screenshot name
 - [x] #4 Whether the mutator can keep the map free of enemies is recorded: either it does, with the evidence, or the specific blocker is written down
-- [ ] #5 The six reference poses (spawn, a road, a building exterior, a building interior, a trader pod, the lake) are stored as a pose list and replayed to produce the oracle frames under the gitignored .tools tree
+- [x] #5 The six reference poses (spawn, a road, a building exterior, a building interior, a trader pod, the lake) are stored as a pose list and replayed to produce the oracle frames under the gitignored .tools tree
 - [x] #6 A conversion from the logged Unreal pose to the port's coordinates is checked against `world_point` in scripts/level_geometry.py and the port is rendered at the same poses for comparison
 - [x] #7 Docs are updated, including the mutator's build and run commands, and task check passes
 <!-- AC:END -->
@@ -105,6 +105,8 @@ Before bounded Wine capture, scope teardown to the configured KF1 Wine prefix. I
 Current scope: defer Windows GPU guest verification until explicitly resumed. Do not contact the guest or require its route to continue Wine capture and port comparison. AC #1 remains open for the deferred guest load; retain the prior SDK compile and Wine load evidence.
 
 Use the proven isolated Wine route (D3DDrv and QuickStart) in the capture harness. Test isolated game/user INI generation and per-run screenshot numbering against the persisted ShotCount found in User.ini. Disable capture pawn collision and movement, hide its weapon, and report runtime spawn state. Compile in the KF1-only prefix, verify the original spawn request and screenshot against the live game, then validate six export-derived poses and render the corresponding port cameras. Guest load remains deferred.
+
+Increment 5 (2026-11-30): finish AC#5 framing. Scout poses in the Megabonk port (fast, reliable, same converted geometry) and confirm in KF1 with the mutator, instead of burning Wine launches on composition. The export census settles the water landmark: no bWaterZone in KF-MountainPass.rom, no water texture besides the 25Tex.Common.WaterSplash particle, one GUP-Stream mesh at (-2580,-228,-8), one GUP-ViewpointPlatform at (-3504,4656,-64), six GUP-PicnicBench. KF1 Mountain Pass has no lake, so the KF2 lake boardwalk is a KF2 addition; the sixth pose frames the KF1 counterpart, the viewpoint boardwalk, and docs record the finding. Candidates from the export plus port renders: exterior (-4350,2500,200) yaw 32768 facing the corrugated-iron shack; trader (4450,-3350,420) yaw 0 viewPitch -800 framing the beacon pod by the wooden cabin; boardwalk (-2750,4700,60) yaw 32768 down the plank walk with its railings and lamp post. spawn, road and interior keep the read-back poses from the successful replay. Capture in an unused KF1-only prefix with the Megabonk Wine game quit so the two Wine clients do not share the GPU, then re-render the port at the verified read-back poses.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -181,4 +183,10 @@ Comparison evidence: .tools/kf1/oracle/replay-fresh/comparison.jpg pairs each KF
 The replayed list is now the default local .tools/kf1/oracle/poses.json (and archived with the run); the earlier spawn-only list was preserved. The first exterior camera is inside the covered vehicle tunnel, the trader camera shows the wall beside the Trader 4 site, and the lake camera shows the KF1 stream rather than the KF2 lake. Three bounded launches of the re-framed list (.tools/kf1/oracle/poses-refined.json) in unused prefixes all stopped before mutator load, after object subsystem initialization. The verified first comparison is usable; keep AC #5 open for the requested landmark framing and AC #1 open for Windows guest load confirmation. Do not diagnose those pre-map failures as pose errors.
 
 Verified the default local list against the successful engine log with task kf1:oracle-verify (six matches, all camera transforms present). task check passed with 3,110 Python tests, one skip and one expected failure; targeted docs lint and git diff checks passed. Code and docs committed as 1a669b9.
+
+Increment 5 complete (2026-11-30): AC #5 closed. The scout-camera recipe worked: candidates were framed in the Megabonk port at the converted pose, where a try costs seconds, and only confirmed framings were spent on a KF1 launch. Six poses in .tools/kf1/oracle/poses.json (spawn 1208.55,-1708.98,974.50 yaw -40944; road 4245,1686,514 yaw 14041 viewPitch -1274; exterior -4350,2500,200 yaw 32768; interior 5076,3484,79 yaw -113; trader 4450,-3350,420 yaw 0 viewPitch -800; lake -2750,4700,60 yaw 32768) replayed on the first attempt of one bounded run in an unused prefix with the Megabonk Wine instance stopped: KF1_ORACLE_OUT=.tools/kf1/oracle/replay-final KF1_PREFIX=.tools/kf1/oracle/final-prefix-1 KF1_ORACLE_ATTEMPTS=4 task kf1:oracle-capture -- .tools/kf1/oracle/poses-final.json. Six clean BMPs and PNGs, six POSE lines, task kf1:oracle-verify exit 0 with matched=true for all six, and six port renders at the verified read-back poses under replay-final/port/. comparison.jpg and kf1-contact-sheet.jpg sit with the frames, log and verified-poses.json.
+
+The lake landmark is settled from the export: no bWaterZone on any of the 11 ZoneInfo actors, no water texture beyond 25Tex.Common.WaterSplash, one GUP-Stream at (-2580,-228,-8), and one GUP-ViewpointPlatform at (-3504,4656,-64) with its StreeLamp at (-3970,4309), GUP-PicnicBench at (-3236,4328) and GUP-CamperTrailer at (-3176,3720). KF1 Mountain Pass has no lake; the hazy water under the boardwalk in the KF2 footage is a KF2 addition, so the sixth pose frames the KF1 viewpoint boardwalk and keeps the id "lake".
+
+Two port-side findings for the camera work: while editor mode is open, EditorMode.Fly re-applies its own pose every frame so the harness camera command appears to do nothing, and hud off does not hide the editor palette, so port renders are taken with editor off after teleporting the pawn out of frame (teleport refuses y below the kill floor at -72). docs/kf1-mountain-pass.md gains the six-pose table, the per-pose alignment notes, the port-render procedure, the no-lake finding replacing the KF2-vs-KF1 open question, and the ShotCount and unsigned-viewpitch (requested -1274 logs 64262) gotchas; docs/development.md gains the reused-prefix wglSwapBuffers page-fault shape and the GPU-contention rule. AC #1 remains open for the Windows guest load confirmation, which stays deferred by scope. task check passed (3,110 Python tests, one skip, one expected failure); focused oracle tests 32 passed; markdownlint clean on both docs.
 <!-- SECTION:NOTES:END -->

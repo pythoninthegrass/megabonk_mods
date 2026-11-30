@@ -92,16 +92,40 @@ What cost time to find:
 - UE2 has no `Actor.GetClass()`; concatenating an object into a string yields `Class.Instance`.
 - `foreach DynamicActors(class'Actor', A)` with `A.Destroy()` inside the loop silently killed the entire `Timer` body: the ticks stopped logging and the mutator looked dead while the game ran fine. Actor removal belongs in `CheckReplacement`, where returning `false` makes the engine remove the actor.
 - `shot` honors `ShotCount` from `User.ini`. The capture script starts above any existing BMP in `ScreenShots`, checks the new files against the logged names, and moves the captured BMPs to `bmp/`. Their PNG copies go to `shots/` in the same output directory.
+- The engine reads `viewpitch` back as an unsigned rotator, so a requested -1274 logs `view_pitch=64262`. The comparison folds both sides through `signed_rotator` before applying the tolerance, or every downward-looking pose fails.
+- Framing is the slow part, not the plumbing. Candidates picked from the KF2 footage landed inside a covered vehicle tunnel, against a bare wooden wall, and on a highway where the footage has a lake. What worked: census the export for landmark static meshes (`GUP-ViewpointPlatform`, `GUP-CamperTrailer`, `TraderDividerOuterModelASE`, the `House_Ledge` clusters) to find where the KF1 map actually has a subject, then hold the Megabonk camera at the converted pose and iterate the framing there, where a try costs seconds, before spending a Wine launch on it.
 
 `KFGameType.bDisableZedSpawning` skips `AddSquad()` in the game's wave timer. The mutator also rejects `ZombieVolume` and `KFMonster` on the engine's relevance pass. For runtime evidence, look for `wave=True monsters=0` in a `FRAME` row; an empty startup frame alone does not establish that later spawns were suppressed.
 
 `KF1_ORACLE_ATTEMPTS`, `KF1_ORACLE_PRELOG_TIMEOUT`, `KF1_ORACLE_LOAD_TIMEOUT` and `KF1_ORACLE_DONE_TIMEOUT` tune the retry windows. `KF1_GAME`, `MEGABONK_WINE` and `KF1_PREFIX` name the game tree, Wine binary and prefix. See [Scripted pose capture under Wine](development.md#scripted-pose-capture-under-wine) for the renderer and game log.
 
+### The six reference poses
+
+`.tools/kf1/oracle/poses.json` holds the six landmark poses; `task kf1:oracle-capture` replays them and `task kf1:oracle-verify` gates the result. Coordinates are Unreal units in `KF-MountainPass.rom`, yaw and view pitch in rotators (65536 per turn), and the location is the pawn's feet: the mutator adds the 44-unit eye height itself.
+
+| Pose | Location | Yaw | View pitch | What it frames |
+| --- | --- | --- | --- | --- |
+| `spawn` | 1208.55, -1708.98, 974.50 | -40944 | 0 | the wrecked helicopter and its smoke against the treeline |
+| `road` | 4245, 1686, 514 | 14041 | -1274 | the highway with the drainage-pipe rack against the netted rock face, the lorry and the wrecks |
+| `exterior` | -4350, 2500, 200 | 32768 | 0 | the corrugated-iron shed, its bare tree, and the guardrail and firs of the compound behind it |
+| `interior` | 5076, 3484, 79 | -113 | 0 | the bunker corridor with its steam pipes, wall ribs and one fluorescent strip |
+| `trader` | 4450, -3350, 420 | 0 | -800 | the timber cabin beside the `ShopVolume` at (4816, -3464), the `Edith trail` sign and the boulder pass |
+| `lake` | -2750, 4700, 60 | 32768 | 0 | the plank boardwalk with its post-and-rail balustrade, lamp post, picnic table and camper van |
+
+The `lake` pose is KF1's viewpoint boardwalk, not a lake; see [Where the footage and the KF1 export disagree](#where-the-footage-and-the-kf1-export-disagree). A capture that satisfies all six keeps its frames, log, `verified-poses.json` and the port renders together in one output directory; `.tools/kf1/oracle/replay-final/` is the current one.
+
 ### Comparing the port at the captured poses
 
 Load the Mountain Pass level with the `kf1` pack installed, freeze play, hide the HUD, and hold the camera at each `port.camera_position` and verified rotation. The same-pose renders compare layout and framing; the two games use different lighting, field of view, and aspect ratios.
 
-The spawn images align on the helicopter and treeline; the port loses the helicopter's material, fire, and smoke. The road frame aligns on the bridge and wrecks farther down the road, but the port shows gaps and displaced surfaces around the near bridge wall. The bunker interior aligns on the corridor and wall ribs; openings in the port expose sky where KF1 has a roof or wall.
+Take these renders with **editor mode off**: while the editor is open, `EditorMode.Fly` re-applies its own free-fly pose every frame and the harness `camera` command appears to do nothing. Turn enemy spawns off, and teleport the pawn away from the pose before shooting, or the first-person weapon fills the frame at a pose that coincides with the player start. `teleport` refuses to park the pawn below the kill floor at `y = -72`, so move it horizontally rather than dropping it out of sight.
+
+- `spawn` aligns on the helicopter and treeline; the port loses the helicopter's material, fire, and smoke.
+- `road` aligns on the pipe rack, the rock face and the lorry, but the port shows gaps and displaced surfaces around the near bridge wall.
+- `exterior` aligns on the shed's ridge and lean-to and on the bare tree behind it; the port renders the shed's flank as flat gray and the guardrail white.
+- `interior` aligns on the corridor and wall ribs; openings in the port expose sky where KF1 has a roof or wall, and the port's chest prop stands in the corridor KF1 has empty.
+- `trader` aligns on the cabin, the `Edith trail` sign and the boulder. The port adds the trader beacon tower that KF1's frame does not show from this side.
+- `lake` aligns on the boardwalk, its balustrade and the lamp post. KF1 fills the valley floor below with fog; the port renders the planks and rails white.
 
 ## Contents of the map
 
@@ -350,6 +374,8 @@ The KF1 export is authoritative and the footage loses every argument here; the d
 - Spawn. The export has 12 `PlayerStart` actors in a ring near (0, -1,500); KF2 has a single spawn point in the pine clearing (`f0003`). The footage shows one spawn because one player spawned once, so it cannot confirm or deny the ring. Build the ring from the export.
 - Enemy spawns and shops. The footage corroborates the shape of the export's intent (waves from the valley rim, four trader sites) without confirming either count.
 - The `BlackTexture` brushes. The footage gives no evidence about the `BlackTexture` brushes; their classification comes from the KF1 export (see [The BSP](#the-bsp)).
+- The lake. KF1 Mountain Pass has no lake. The export has no `bWaterZone` on any of its 11 `ZoneInfo` actors, no water texture beyond the `25Tex.Common.WaterSplash` particle, and one stream mesh: `GUP-Stream` at (-2580, -228, -8). The boardwalk the footage shows is KF1's one `GUP-ViewpointPlatform` at (-3504, 4656, -64), with its `StreeLamp` at (-3970, 4309), its `GUP-PicnicBench` at (-3236, 4328), its `GUP-CamperTrailer` at (-3176, 3720) and the guardrail ends, trash cans and sign poles of the same cluster, and KF1 fills the valley floor below it with fog rather than water. The hazy lake the footage shows out under that boardwalk is a KF2 addition. `lake` in the pose list is this boardwalk.
+- The lake's position relative to the road. Both are on the valley floor: the stream sits between the two `ShopVolume` actors at (-1336, -3432, 192) and (-4896, 2436, 192), and the boardwalk sits at the low end of the bowl at (-3504, 4656, -64). Settled by the export's mesh positions, which is what the pose table uses.
 
 ## Unresolved
 
@@ -362,8 +388,7 @@ Claims that survived only at contact-sheet scale, so they are recorded as open r
 
 Open questions:
 
-- Whether the KF1 map has the burned pine stand, the lake boardwalk complex, the crashed plane, the statue-and-ambulance memorial and the armored personnel carrier, or whether those are KF2 additions. Resolving it needs the KF1 static mesh and skin lists matched to the frames, which is the texture-mapping TODO below.
-- The relative arrangement of the road complex and the lake: the frames show both on the valley floor and both near the spawn, but the run never shows them in one view, so which side of the bowl each is on is not established. The export's brush and mesh positions are the only way to settle it.
+- Whether the KF1 map has the burned pine stand, the crashed plane, the statue-and-ambulance memorial and the armored personnel carrier, or whether those are KF2 additions. Resolving it needs the KF1 static mesh and skin lists matched to the frames, which is the texture-mapping TODO below. The lake boardwalk was the same kind of question and is settled: see [Where the footage and the KF1 export disagree](#where-the-footage-and-the-kf1-export-disagree).
 - Whether the brick complex is one building or several, and how its interior levels stack. The frames show corridors, stairwells and a sunken terrace but never the building from outside as a whole. Resolved by the KF1 brush geometry, which has the wall and floor slabs, or by a second video angle.
 - How many trader sites the map actually has. The pod appears at four distinct-looking places, which matches the export's 4 `ShopVolume` actors, but the cyan trader unit inside the brick complex (`f0031`) and the reported wall kiosks (`f0339`, `f0527`) may be a fifth and sixth, or may be decorations at the four. Resolved by comparing pod and kiosk positions with the `ShopVolume` locations once the level is placed.
 - Whether those KF2 trader sites sit where the four `ShopVolume` actors are. Comparing them would say whether the KF2 shop spots still match the KF1 shop rooms.
