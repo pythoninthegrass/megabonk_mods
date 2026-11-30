@@ -1,0 +1,632 @@
+import json
+import kf1_lighting as lighting
+import math
+import pytest
+from pathlib import Path
+from PIL import Image
+
+REPO = Path(__file__).resolve().parents[1]
+T3D = REPO / ".tools" / "kf1" / "export" / "KF-MountainPass.t3d"
+
+# The properties below are copied from the real actors, so a fixture change means the level changed.
+T3D_HEAD = """Begin Map
+Begin Actor Class=LevelInfo Name=LevelInfo0
+    TimeSeconds=617.883972
+    Title="KF-MountainPass_Day"
+    BloomContrast=4.000000
+    BloomBlurMult=0.750000
+    BloomRatio=0.300000
+    BloomRatioMinimum=0.300000
+    BloomRatioMaximum=0.400000
+    DistanceFogColor=(B=0,G=0,R=0)
+    DistanceFogStart=-3000.000000
+    DistanceFogEnd=12000.000000
+    bNoKFColorCorrection=True
+End Actor
+Begin Actor Class=ZoneInfo Name=ZoneInfo2
+    bTerrainZone=True
+    bDistanceFog=True
+    AmbientVector=(X=0.066961,Y=0.066961,Z=0.066961)
+    AmbientBrightness=2
+    DistanceFogColor=(B=62,G=65,R=67)
+    DistanceFogStart=-2000.000000
+    DistanceFogEnd=10000.000000
+    bNewKFColorCorrection=True
+    KFOverlayColor=(B=128,G=128,R=128)
+    Region=(Zone=ZoneInfo'KF-MountainPass.ZoneInfo2',iLeaf=679,ZoneNumber=8)
+    Location=(X=5036.081055,Y=-3572.592285,Z=388.000000)
+End Actor
+Begin Actor Class=SkyZoneInfo Name=SkyZoneInfo1
+    bDistanceFog=True
+    AmbientHue=30
+    AmbientSaturation=200
+    DistanceFogColor=(B=83,G=114,R=121)
+    DistanceFogStart=0.000000
+    DistanceFogEnd=2000.000000
+    bNoKFColorCorrection=True
+    bNewKFColorCorrection=True
+    Region=(Zone=SkyZoneInfo'KF-MountainPass.SkyZoneInfo1',iLeaf=708,ZoneNumber=9)
+    Location=(X=16894.085938,Y=-2048.339844,Z=-48.000000)
+    DrawScale=0.500000
+End Actor
+Begin Actor Class=Sunlight Name=Sunlight6
+    LightHue=29
+    LightSaturation=50
+    LightBrightness=160.000000
+    Region=(Zone=ZoneInfo'KF-MountainPass.ZoneInfo7',iLeaf=697,ZoneNumber=1)
+    Location=(X=126.646896,Y=-615.257385,Z=1988.356445)
+    Rotation=(Pitch=-5304,Yaw=-6760)
+    DrawScale3D=(X=4.000000,Y=4.000000,Z=4.000000)
+End Actor
+Begin Actor Class=Sunlight Name=Sunlight7
+    LightHue=45
+    LightSaturation=220
+    LightBrightness=8.000000
+    Region=(Zone=ZoneInfo'KF-MountainPass.ZoneInfo7',iLeaf=697,ZoneNumber=1)
+    Location=(X=196.696609,Y=-619.848145,Z=1988.356445)
+    Rotation=(Pitch=-5304,Yaw=-27488)
+    DrawScale3D=(X=2.000000,Y=2.000000,Z=2.000000)
+End Actor
+Begin Actor Class=StaticMeshActor Name=StaticMeshActor287
+    StaticMesh=StaticMesh'HemispheresSM.BasicHEM.krasnyi_HEM'
+    bAcceptsProjectors=False
+    Region=(Zone=SkyZoneInfo'KF-MountainPass.SkyZoneInfo1',iLeaf=708,ZoneNumber=9)
+    Location=(X=16896.000000,Y=-2048.000000,Z=-352.000000)
+    Rotation=(Yaw=-23552)
+    Skins(0)=Texture'KF-MountainPass.GUP-MountainSky'
+    AmbientGlow=32
+    bShadowCast=False
+End Actor
+Begin Actor Class=StaticMeshActor Name=StaticMeshActor3406
+    StaticMesh=StaticMesh'HemispheresSM.FogRing.Hedgehog_fogring2'
+    Region=(Zone=SkyZoneInfo'KF-MountainPass.SkyZoneInfo1',iLeaf=708,ZoneNumber=9)
+    Location=(X=16896.994141,Y=-2044.000000,Z=-65.000809)
+    Rotation=(Pitch=-32768)
+    DrawScale3D=(X=0.050000,Y=0.050000,Z=0.100000)
+    Skins(0)=Texture'KF-MountainPass.GUP-MountainFogRing2'
+    AmbientGlow=170
+    ScaleGlow=0.000000
+    bShadowCast=False
+End Actor
+Begin Actor Class=StaticMeshActor Name=StaticMeshActor3407
+    StaticMesh=StaticMesh'HemispheresSM.FogRing.Hedgehog_fogring2'
+    Region=(Zone=SkyZoneInfo'KF-MountainPass.SkyZoneInfo1',iLeaf=708,ZoneNumber=9)
+    Location=(X=16897.000000,Y=-2044.000000,Z=-65.000000)
+    DrawScale3D=(X=0.050000,Y=0.050000,Z=0.100000)
+    Skins(0)=Texture'KF-MountainPass.GUP-MountainFogRing2'
+    AmbientGlow=170
+    ScaleGlow=0.000000
+    bShadowCast=False
+End Actor
+Begin Actor Class=StaticMeshActor Name=StaticMeshActor3216
+    StaticMesh=StaticMesh'KF-MountainPass.GUP-OuterTrees'
+    CullDistance=6000.000000
+    Region=(Zone=SkyZoneInfo'KF-MountainPass.SkyZoneInfo1',iLeaf=708,ZoneNumber=9)
+    Location=(X=16908.000000,Y=-2100.000000,Z=-46.000000)
+    DrawScale3D=(X=0.005000,Y=0.005000,Z=0.005000)
+    AmbientGlow=30
+    ScaleGlow=0.500000
+    bShadowCast=False
+End Actor
+Begin Actor Class=StaticMeshActor Name=StaticMeshActor3229
+    StaticMesh=StaticMesh'KF-MountainPass.GUP-OuterHill'
+    CullDistance=6000.000000
+    Region=(Zone=SkyZoneInfo'KF-MountainPass.SkyZoneInfo1',iLeaf=708,ZoneNumber=9)
+    Location=(X=16920.000000,Y=-2096.000000,Z=-46.000000)
+    DrawScale3D=(X=0.005000,Y=0.005000,Z=0.005000)
+    ScaleGlow=0.500000
+    bShadowCast=False
+End Actor
+Begin Actor Class=StaticMeshActor Name=StaticMeshActor2026
+    StaticMesh=StaticMesh'HemispheresSM.FogRing.Hedgehog_fogring2'
+    Region=(Zone=ZoneInfo'KF-MountainPass.ZoneInfo7',iLeaf=577,ZoneNumber=1)
+    Location=(X=1145.000000,Y=-392.000000,Z=-1839.000000)
+    DrawScale3D=(X=12.000000,Y=11.000000,Z=8.000000)
+    Skins(0)=Texture'KF-MountainPass.GUP-MountainFogRing2'
+    AmbientGlow=150
+    ScaleGlow=0.000000
+    bShadowCast=False
+    bCollideActors=False
+End Actor
+Begin Actor Class=Emitter Name=Emitter9
+    Opacity=0.100000
+    DrawStyle=PTDS_Brighten
+    Texture=Texture'KFX.KFSmoke'
+    Group="None,Emitters_RoadHaze"
+    Region=(Zone=ZoneInfo'KF-MountainPass.ZoneInfo7',iLeaf=848,ZoneNumber=1)
+End Actor
+Begin Actor Class=Emitter Name=Emitter12
+    Opacity=0.050000
+    MaxParticles=6
+    Texture=Texture'KFX.KFSmoke'
+    Group="None,RoadFogEmitters"
+End Actor
+Begin Actor Class=Emitter Name=Emitter13
+    Opacity=0.200000
+    Texture=Texture'KFX.KFFlame'
+End Actor
+Begin Actor Class=Light Name=Light292
+    LightHue=21
+    LightSaturation=0
+    LightBrightness=100.000000
+    LightRadius=4.000000
+    Region=(Zone=SkyZoneInfo'KF-MountainPass.SkyZoneInfo1',iLeaf=708,ZoneNumber=9)
+    Location=(X=16193.528320,Y=-1472.381226,Z=68.000000)
+End Actor
+Begin Actor Class=Light Name=Light300
+    LightHue=27
+    LightSaturation=200
+    LightBrightness=0.000000
+    LightRadius=64.000000
+End Actor
+End Map
+"""
+
+
+def test_level_bloom_and_its_own_fog_defaults_come_from_levelinfo():
+    record = lighting.parse_lighting(T3D_HEAD)
+
+    assert record["level"]["bloom"] == {"contrast": 4.0, "blur_mult": 0.75, "ratio": 0.3, "ratio_min": 0.3, "ratio_max": 0.4}
+    assert record["level"]["color_correction"] is False
+    assert record["level"]["fog"] == {"color": (0.0, 0.0, 0.0), "start": -115.5, "end": 462.0}
+
+
+def test_zone_fog_and_ambient_are_moved_into_port_units():
+    record = lighting.parse_lighting(T3D_HEAD)
+
+    zone = record["zones"][0]
+    assert zone["name"] == "ZoneInfo2" and zone["zone_number"] == 8
+    assert zone["terrain"] is True and zone["distance_fog"] is True
+    assert zone["fog"]["color"] == pytest.approx((67 / 255, 65 / 255, 62 / 255))
+    assert zone["fog"]["start"] == pytest.approx(-77.0) and zone["fog"]["end"] == pytest.approx(385.0)
+    assert zone["ambient"]["brightness"] == pytest.approx(2 / 255)
+    assert zone["ambient"]["vector"] == pytest.approx((0.066961, 0.066961, 0.066961))
+    assert zone["overlay_color"] == pytest.approx((0.5019607843137255,) * 3)
+    assert zone["color_correction"] is True
+
+
+def test_the_playable_zones_all_ask_for_the_same_fog_so_one_setting_covers_the_level():
+    record = lighting.parse_lighting(T3D.read_text(errors="replace"))
+
+    assert len(record["zones"]) == 11
+    settings = {(zone["fog"]["color"], zone["fog"]["start"], zone["fog"]["end"]) for zone in record["zones"]}
+    assert len(settings) == 1
+    color, start, end = settings.pop()
+    assert color == pytest.approx((67 / 255, 65 / 255, 62 / 255))
+    assert (start, end) == pytest.approx((-77.0, 385.0))
+    ambient = {zone["name"]: zone["ambient"]["brightness"] for zone in record["zones"]}
+    assert set(ambient.values()) == {0.0, 2 / 255}
+    assert ambient["ZoneInfo7"] == 0.0  # the big outdoor zone has no ambient term at all: its light is baked
+    assert all(zone["distance_fog"] for zone in record["zones"])
+
+
+def test_sky_zone_fogs_warmer_and_closer_than_the_playable_zones():
+    sky = lighting.parse_lighting(T3D_HEAD)["sky"]
+
+    assert sky["name"] == "SkyZoneInfo1" and sky["zone_number"] == 9
+    assert sky["fog"]["color"] == pytest.approx((121 / 255, 114 / 255, 83 / 255))
+    assert sky["fog"]["start"] == pytest.approx(0.0) and sky["fog"]["end"] == pytest.approx(77.0)
+    assert sky["ambient"]["hue"] == 30 and sky["ambient"]["saturation"] == 200
+
+
+def test_sky_zone_geometry_is_recorded_as_sky_not_as_world_props():
+    sky = lighting.parse_lighting(T3D_HEAD)["sky"]
+
+    assert [part["mesh"] for part in sky["parts"]] == [
+        "HemispheresSM.BasicHEM.krasnyi_HEM",
+        "HemispheresSM.FogRing.Hedgehog_fogring2",
+        "HemispheresSM.FogRing.Hedgehog_fogring2",
+        "KF-MountainPass.GUP-OuterTrees",
+        "KF-MountainPass.GUP-OuterHill",
+    ]
+    dome, ring, _, trees, hill = sky["parts"]
+    assert dome["skin"] == "KF-MountainPass.GUP-MountainSky"
+    assert dome["ambient_glow"] == pytest.approx(32 / 255) and dome["scale_glow"] == pytest.approx(1.0)
+    assert dome["rotation"] == (0, -23552, 0)
+    assert ring["skin"] == "KF-MountainPass.GUP-MountainFogRing2"
+    assert ring["ambient_glow"] == pytest.approx(170 / 255) and ring["scale_glow"] == 0.0
+    assert ring["draw_scale"] == pytest.approx((0.05, 0.05, 0.10)) and ring["rotation"] == (-32768, 0, 0)
+    assert trees["ambient_glow"] == pytest.approx(30 / 255) and trees["scale_glow"] == pytest.approx(0.5)
+    assert trees["cull_distance"] == pytest.approx(6000.0)
+    assert hill["ambient_glow"] == 0.0 and hill["skin"] is None
+
+
+def test_the_sky_parts_sit_around_the_sky_zone_origin_the_original_draws_them_from():
+    sky = lighting.parse_lighting(T3D_HEAD)["sky"]
+
+    origin, parts = sky["origin"], sky["parts"]
+    assert origin == pytest.approx([3.85 * -2048.339844 / 100, 3.85 * -48.0 / 100, 3.85 * 16894.085938 / 100])
+    dome, ring = parts[0], parts[1]
+    assert dome["offset"] == pytest.approx(
+        [3.85 * 0.339844 / 100, 3.85 * (-352.0 + 48.0) / 100, 3.85 * (16896.0 - 16894.085938) / 100]
+    )
+    assert math.dist(ring["offset"], (0.0, 0.0, 0.0)) < math.dist(dome["offset"], (0.0, 0.0, 0.0))
+
+
+def test_fog_rings_inside_a_playable_zone_are_recorded_separately_from_the_sky():
+    record = lighting.parse_lighting(T3D_HEAD)
+
+    card = record["fog_cards"][0]
+    assert card["mesh"] == "HemispheresSM.FogRing.Hedgehog_fogring2"
+    assert card["zone"] == 1 and card["zone_name"] == "ZoneInfo7"
+    assert card["skin"] == "KF-MountainPass.GUP-MountainFogRing2"
+    assert card["ambient_glow"] == pytest.approx(150 / 255)
+    assert card["location"][1] == pytest.approx(3.85 * -1839.0 / 100)  # below the playable ground: the valley floor
+    assert [part["mesh"] for part in record["sky"]["parts"]].count("HemispheresSM.FogRing.Hedgehog_fogring2") == 2
+
+
+def test_emitters_are_counted_by_the_group_the_level_hides_them_in():
+    record = lighting.parse_lighting(T3D_HEAD)
+
+    assert record["emitters"] == {
+        "Emitters_RoadHaze": {"count": 1, "opacity": 0.1, "draw_style": "PTDS_Brighten", "texture": "KFX.KFSmoke"},
+        "RoadFogEmitters": {"count": 1, "opacity": 0.05, "draw_style": None, "texture": "KFX.KFSmoke"},
+    }
+
+
+def test_unreal_hue_saturation_and_brightness_become_a_color():
+    assert lighting.ue_rgb(0, 255, 255) == pytest.approx((1.0, 0.0, 0.0))
+    assert lighting.ue_rgb(85, 255, 255) == pytest.approx((0.0, 1.0, 0.0), abs=0.01)
+    assert lighting.ue_rgb(170, 255, 255) == pytest.approx((0.0, 0.0, 1.0), abs=0.01)
+    assert lighting.ue_rgb(29, 0, 128) == pytest.approx((0.5019607843137255,) * 3)
+    assert lighting.ue_rgb(29, 255, 0) == (0.0, 0.0, 0.0)
+    assert lighting.ue_rgb(30, 200, 255)[0] > lighting.ue_rgb(30, 200, 255)[2]  # the sky zone's warm ambient
+
+
+def test_sunlight_carries_its_color_separate_from_its_strength():
+    sun = lighting.parse_lighting(T3D_HEAD)["suns"][0]
+
+    assert sun["name"] == "Sunlight6"
+    assert sun["color"] == pytest.approx(lighting.ue_rgb(29, 50, 255))
+    assert sun["strength"] == pytest.approx(160 / 255)
+    assert sun["hue"] == 29 and sun["saturation"] == 50
+
+
+def test_sunlight_direction_follows_its_pitch_and_yaw_in_port_axes():
+    sun = lighting.parse_lighting(T3D_HEAD)["suns"][0]
+
+    pitch = -5304 * math.tau / 65536
+    x, y, z = sun["direction"]
+    assert math.hypot(x, y, z) == pytest.approx(1.0)
+    assert y == pytest.approx(math.sin(pitch))
+    assert math.hypot(x, z) == pytest.approx(math.cos(pitch))
+    assert math.atan2(x, z) == pytest.approx(-6760 * math.tau / 65536, abs=1e-9)
+
+
+def test_the_sun_shares_the_axes_every_prop_uses():
+    assert lighting.sun_direction(0, 0) == pytest.approx((0.0, 0.0, 1.0))
+    assert lighting.sun_direction(0, 16384) == pytest.approx((1.0, 0.0, 0.0))
+    assert lighting.sun_direction(-16384, 0) == pytest.approx((0.0, -1.0, 0.0))
+    assert lighting.sun_direction(0, 0, 32768) == pytest.approx((0.0, 0.0, 1.0))
+
+
+def test_a_level_without_the_actors_invents_no_light():
+    sparse = """Begin Actor Class=ZoneInfo Name=ZoneInfo7
+    bTerrainZone=True
+    bDistanceFog=True
+    DistanceFogColor=(B=62,G=65,R=67)
+End Actor
+Begin Actor Class=Light Name=Light1
+    LightBrightness=0.000000
+End Actor
+Begin Actor Class=Light Name=Light2
+    LightBrightness=16.000000
+End Actor
+End Map
+"""
+    record = lighting.parse_lighting(sparse)
+
+    zone = record["zones"][0]
+    assert zone["ambient"] == {"brightness": 0.0, "vector": (0.0, 0.0, 0.0)}
+    assert zone["fog"]["start"] is None and zone["fog"]["end"] is None
+    assert record["sky"] == {
+        "name": None,
+        "zone_number": None,
+        "origin": None,
+        "fog": {"color": None, "start": None, "end": None},
+        "ambient": {"hue": None, "saturation": None},
+        "parts": [],
+    }
+    assert record["suns"] == []
+    assert record["fog_cards"] == []
+    assert record["lights"] == {"count": 2, "lit": 1, "brightness_sum": 16.0, "radius_max": None}
+
+
+def test_the_point_lights_that_survive_are_counted_with_their_reach():
+    lights = lighting.parse_lighting(T3D_HEAD)["lights"]
+
+    assert lights["count"] == 2
+    assert lights["lit"] == 1
+    assert lights["brightness_sum"] == pytest.approx(100.0)
+    assert lights["radius_max"] == pytest.approx(64.0 * lighting.SCALE)
+
+
+def test_port_lighting_picks_one_fog_band_one_key_sun_and_an_ambient_floor():
+    record = lighting.parse_lighting(T3D.read_text(errors="replace"))
+
+    port = lighting.port_lighting(record)
+
+    assert port["fog_color"] == pytest.approx((67 / 255, 65 / 255, 62 / 255))
+    assert (port["fog_start"], port["fog_end"]) == pytest.approx((-77.0, 385.0))
+    key = max(record["suns"], key=lambda sun: sun["strength"])
+    assert port["sun_color"] == pytest.approx(key["color"])
+    assert port["sun_strength"] == pytest.approx(key["strength"] * lighting.SUN_SCALE)
+    assert 0.0 < port["ambient"] < 1.0
+
+
+def test_shadowed_faces_keep_a_share_of_the_sun_because_the_port_bakes_no_lightmap():
+    """With no lightmap, a one-sided Lambert term leaves every surface facing away from the sun pure black.
+
+    Card foliage is the worst case: its quads face all directions, so half of them went black in the lake and
+    trader views while the original's baked light kept them a dark but readable brown-green.
+    """
+    port = lighting.port_lighting(lighting.parse_lighting(T3D.read_text(errors="replace")))
+
+    assert 0.0 < lighting.SUN_FILL <= 1.0
+    assert port["sun_fill"] == pytest.approx(lighting.SUN_FILL)
+
+
+def test_the_key_light_is_weakened_and_the_ambient_raised_because_a_lambert_term_is_not_a_lightmap():
+    """Calibrated against the six verified poses, not guessed.
+
+    The T3D's Sunlight asks for brightness 160 of 255, but in the original almost all of that arrives through the
+    baked lightmap, which the port has no substitute for. Drawing it as a real directional light at full strength
+    doubled the shading contrast of open ground (the port's p10-to-p90 spread at `spawn` lower was 2.5x where the
+    native measures 1.4x) and left the sun-facing ground 2.3x over. Fitting the two port constants over the 18
+    measured regions lands on ambient 0.50 with the sun at 40% strength: rmse of the log ratio 0.304, against
+    0.369 with the sun at full strength.
+    """
+    record = lighting.parse_lighting(T3D.read_text(errors="replace"))
+    port = lighting.port_lighting(record)
+    key = max(record["suns"], key=lambda sun: sun["strength"])
+
+    assert 0.0 < lighting.SUN_SCALE < 1.0
+    assert port["sun_strength"] == pytest.approx(key["strength"] * lighting.SUN_SCALE)
+    assert key["strength"] == pytest.approx(160 / 255)  # the record keeps what the level actually asked for
+
+
+def test_port_lighting_points_at_the_sun_so_upward_normals_can_catch_it():
+    """The record stores the beam direction, which points down; a Lambert term needs the way back up to the sun."""
+    record = lighting.parse_lighting(T3D.read_text(errors="replace"))
+    port = lighting.port_lighting(record)
+
+    key = max(record["suns"], key=lambda sun: sun["strength"])
+    assert port["sun_direction"] == pytest.approx([-component for component in key["direction"]])
+    assert port["sun_direction"][1] > 0
+    assert math.hypot(*port["sun_direction"]) == pytest.approx(1.0)
+
+
+def test_port_lighting_falls_back_to_the_level_fog_when_no_zone_asks_for_one():
+    record = lighting.parse_lighting("Begin Actor Class=LevelInfo Name=LevelInfo0\nEnd Actor\n")
+
+    port = lighting.port_lighting(record)
+
+    assert port["fog_color"] is None
+    assert (port["fog_start"], port["fog_end"]) == (None, None)
+    assert port["sun_direction"] is None and port["sun_strength"] == 0.0
+
+
+def test_port_lighting_is_what_the_pack_binder_writes_into_the_materials():
+    """The shader reads these names, so a renamed key is a silently unlit pack."""
+    port = lighting.port_lighting(lighting.parse_lighting(T3D_HEAD))
+
+    assert set(port) == {
+        "fog_color",
+        "fog_start",
+        "fog_end",
+        "sun_direction",
+        "sun_color",
+        "sun_strength",
+        "ambient",
+        "sun_fill",
+    }
+    builder = (REPO / "unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs").read_text()
+    shader = (REPO / "unity/pack-authoring/Assets/Kf1Surface.shader").read_text()
+    for property_name in (
+        "_Kf1FogColor",
+        "_Kf1FogRange",
+        "_Kf1SunDir",
+        "_Kf1SunColor",
+        "_Kf1SunStrength",
+        "_Kf1Ambient",
+        "_Kf1Lighting",
+        "_Kf1Fill",
+    ):
+        assert property_name in shader, property_name
+        assert property_name in builder, property_name
+    assert "lighting.json" in builder
+    # the build log has to say what it bound, or a stale lighting.json is invisible
+    assert "zone lighting" in builder
+    # the shadowed hemisphere keeps a fraction of the key light instead of falling to black
+    assert "* _Kf1Fill" in shader
+
+
+def test_unity_material_settings_uses_the_names_the_builder_deserializes():
+    port = lighting.unity_material_settings(lighting.parse_lighting(T3D_HEAD))
+
+    assert set(port) == {
+        "fogColor", "fogStart", "fogEnd", "sunDirection", "sunColor", "sunStrength", "ambient", "sunFill",
+    }
+    assert port["fogColor"] == pytest.approx((67 / 255, 65 / 255, 62 / 255))
+    assert port["sunStrength"] == pytest.approx(160 / 255 * lighting.SUN_SCALE)
+    builder = (REPO / "unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs").read_text()
+    for name in port:
+        assert f"public float[] {name};" in builder or f"public float {name};" in builder, name
+
+
+def padded_frame():
+    image = Image.new("RGB", (40, 20), (0, 0, 0))
+    for x in range(4, 24):
+        for y in range(2, 12):
+            image.putpixel((x, y), (10, 140, 250))
+    return image
+
+
+def test_active_viewport_ignores_the_capture_padding():
+    assert lighting.active_viewport(padded_frame()) == (4, 2, 24, 12)
+
+
+def test_an_all_black_frame_is_not_a_viewport():
+    with pytest.raises(ValueError, match="padding threshold"):
+        lighting.active_viewport(Image.new("RGB", (8, 8), (0, 0, 0)))
+
+
+def test_region_luma_uses_rec601_weights_over_the_box():
+    image = Image.new("RGB", (2, 1), (255, 0, 0))
+    image.putpixel((1, 0), (0, 255, 0))
+
+    assert lighting.region_luma(image, (0, 0, 1, 1)) == pytest.approx(0.299)
+    assert lighting.region_luma(image) == pytest.approx((0.299 + 0.587) / 2)
+    assert lighting.region_luma(Image.new("RGB", (1, 1), (255, 255, 255))) == pytest.approx(1.0)
+
+
+def test_region_means_separates_a_hue_error_from_a_brightness_error():
+    image = Image.new("RGB", (2, 1), (200, 100, 50))
+    image.putpixel((1, 0), (200, 100, 50))
+
+    assert lighting.region_means(image) == pytest.approx((200 / 255, 100 / 255, 50 / 255))
+    assert lighting.region_luma(image) == pytest.approx(0.299 * 200 / 255 + 0.587 * 100 / 255 + 0.114 * 50 / 255)
+
+
+def test_an_empty_region_is_an_error():
+    with pytest.raises(ValueError, match="Empty region"):
+        lighting.region_luma(Image.new("RGB", (4, 4)), (1, 1, 1, 3))
+    with pytest.raises(ValueError, match="Empty region"):
+        lighting.region_means(Image.new("RGB", (4, 4)), (1, 1, 3, 1))
+
+
+def test_padding_drops_the_whole_frame_mean_below_the_viewport_mean():
+    image = padded_frame()
+    viewport = lighting.active_viewport(image)
+
+    assert lighting.region_luma(image) < lighting.region_luma(image, viewport)
+
+
+def side_frames():
+    """Native and port frames of one pose: the port sky is far brighter, the ground matches."""
+    native = Image.new("RGB", (40, 20), (0, 0, 0))
+    port = Image.new("RGB", (20, 10), (0, 0, 0))
+    for image, sky, ground in ((native, (30, 40, 50), (60, 60, 60)), (port, (200, 220, 240), (60, 60, 60))):
+        width, height = image.size
+        for x in range(width):
+            for y in range(height):
+                image.putpixel((x, y), sky if y < height // 2 else ground)
+    return native, port
+
+
+def regions():
+    return {
+        "sky": {"native": (0.0, 0.0, 1.0, 0.5), "port": (0.0, 0.0, 1.0, 0.5)},
+        "ground": {"native": (0.0, 0.5, 1.0, 1.0), "port": (0.0, 0.5, 1.0, 1.0)},
+    }
+
+
+def test_pose_rows_keep_sky_and_ground_separate_rather_than_averaging_them(tmp_path):
+    native, port = side_frames()
+    native_path, port_path = tmp_path / "native.png", tmp_path / "port.png"
+    native.save(native_path)
+    port.save(port_path)
+
+    rows = lighting.pose_rows("trader", {"native": native_path, "port": port_path}, regions())
+
+    by_region = {row["region"]: row for row in rows}
+    assert set(by_region) == {"sky", "ground"}
+    assert by_region["ground"]["native"] == pytest.approx(by_region["ground"]["port"])
+    assert by_region["ground"]["ratio"] == pytest.approx(1.0)
+    assert by_region["sky"]["ratio"] > 3.0
+    assert all(row["pose"] == "trader" for row in rows)
+
+
+def test_pose_rows_measure_inside_the_viewport_of_the_side_that_has_padding(tmp_path):
+    native, port = side_frames()
+    padded = Image.new("RGB", (80, 40), (0, 0, 0))
+    padded.paste(native, (0, 0))
+    native_path, port_path = tmp_path / "native.png", tmp_path / "port.png"
+    padded.save(native_path)
+    port.save(port_path)
+
+    rows = lighting.pose_rows(
+        "lake",
+        {"native": native_path, "port": port_path},
+        {"sky": {"native": (0.0, 0.0, 1.0, 0.5), "port": (0.0, 0.0, 1.0, 0.5)}},
+    )
+
+    assert rows[0]["native"] == pytest.approx(lighting.region_luma(native, (0, 0, 40, 10)))
+    assert rows[0]["native"] != pytest.approx(lighting.region_luma(padded, (0, 0, 80, 20)))
+
+
+def test_port_capture_commands_aim_the_port_camera_where_the_original_stood(tmp_path):
+    record = tmp_path / "verified-poses.json"
+    record.write_text(
+        json.dumps(
+            [
+                {"id": "spawn", "port": {"camera_position": [-65.8, 39.2, 46.5], "forward": [0.0, 0.0, 1.0], "up": [0, 1, 0]}},
+                {"id": "trader", "port": {"camera_position": [0.0, 1.0, 2.0], "forward": [0.0, 0.5, 0.866], "up": [0, 1, 0]}},
+            ]
+        )
+    )
+
+    lines = lighting.port_capture_commands(record, "shots")
+
+    assert lines[:4] == [
+        "uv run scripts/run.py editor off",
+        "uv run scripts/run.py spawns off",
+        "uv run scripts/run.py hud off",
+        "uv run scripts/run.py teleport 400.000 20.000 400.000",
+    ]
+    assert lines[4:] == [
+        "uv run scripts/run.py camera -65.800 39.200 46.500 --rot -0.000 0.000 0",
+        "uv run scripts/run.py screenshot shots/spawn.png",
+        "uv run scripts/run.py camera 0.000 1.000 2.000 --rot -30.000 0.000 0",
+        "uv run scripts/run.py screenshot shots/trader.png",
+    ]
+
+
+def test_compare_capture_can_take_the_port_frames_from_a_fresh_capture(tmp_path):
+    """Lighting work re-shoots the port side only, so the comparison has to accept a new port directory."""
+    native, port = side_frames()
+    oracle = tmp_path / "oracle"
+    (oracle / "guest-native" / "png").mkdir(parents=True)
+    (oracle / "replay-final" / "shots").mkdir(parents=True)
+    (oracle / "replay-final" / "port").mkdir(parents=True)
+    native.save(oracle / "guest-native" / "png" / "spawn.png")
+    port.save(oracle / "replay-final" / "shots" / lighting.WINE_SHOTS["spawn"])
+    port.save(oracle / "replay-final" / "port" / "spawn.png")
+    fresh = tmp_path / "reshoot"
+    fresh.mkdir()
+    Image.new("RGB", (20, 10), (51, 51, 51)).save(fresh / "spawn.png")
+
+    accepted = lighting.compare_capture(oracle, poses=["spawn"])
+    rows = lighting.compare_capture(oracle, poses=["spawn"], port_dir=fresh)
+
+    assert {row["pose"] for row in rows} == {"spawn"}
+    assert all(row["sides"]["port"]["luma"] == pytest.approx(0.2, abs=1e-3) for row in rows)
+    assert any(abs(row["sides"]["port"]["luma"] - 0.2) > 0.01 for row in accepted)
+
+
+def test_a_missing_side_or_region_is_an_error_not_a_zero(tmp_path):
+    native, _ = side_frames()
+    native_path = tmp_path / "native.png"
+    native.save(native_path)
+
+    with pytest.raises(KeyError):
+        lighting.pose_rows("lake", {"native": native_path}, regions())
+    with pytest.raises(ValueError, match="lake"):
+        lighting.pose_rows("lake", {"native": native_path, "port": native_path}, {})
+
+
+def test_pose_measurements_report_each_side_inside_its_own_viewport(tmp_path):
+    native, port = side_frames()
+    padded = Image.new("RGB", (80, 40), (0, 0, 0))
+    padded.paste(native, (0, 0))
+    native_path, port_path = tmp_path / "native.png", tmp_path / "port.png"
+    padded.save(native_path)
+    port.save(port_path)
+
+    rows = lighting.pose_measurements("spawn", {"native": native_path, "port": port_path})
+
+    assert [row["region"] for row in rows] == list(lighting.VIEWPORT_THIRDS)
+    assert rows[0]["viewport"] == {"native": (0, 0, 40, 20), "port": (0, 0, 20, 10)}
+    assert rows[0]["sides"]["native"]["rgb"] == pytest.approx(lighting.region_means(native, (0, 0, 40, 7)), abs=1e-4)
+    assert rows[0]["sides"]["native"]["luma"] == pytest.approx(lighting.region_luma(native, (0, 0, 40, 7)))
+    assert rows[0]["port_ratio"] == pytest.approx(rows[0]["sides"]["port"]["luma"] / rows[0]["sides"]["native"]["luma"])

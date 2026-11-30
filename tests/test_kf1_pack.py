@@ -19,7 +19,9 @@ PACK_SOURCES = [
     "unity/pack-authoring/Assets/Kf1Surface.shader",
     "unity/pack-authoring/packs/kf1/manifest.json",
     "scripts/kf1_mountain_pass.py",
+    "scripts/kf1_lighting.py",
     ".tools/kf1/mesh.json",
+    ".tools/kf1/export/KF-MountainPass.t3d",
     ".tools/kf1/out/**/*.tga",
 ]
 PACK_GENERATES = [".tools/bundles/windows/kf1", ".tools/bundles/linux/kf1"]
@@ -189,6 +191,16 @@ def test_pack_builds_both_platforms_from_the_converter_inputs(tmp_path):
     commands = _dry_run(tmp_path)
     assert "-executeMethod Kf1MountainPassPack.Build" in commands
     assert "uv run scripts/kf1_mountain_pass.py verify-pack" in commands
+
+
+def test_the_pack_writes_its_lighting_from_the_exported_t3d_before_unity_runs():
+    """The builder binds fog, sun and ambient from lighting.json, so the pack task has to generate it first."""
+    tasks = yaml.safe_load(TASKFILE.read_text())["tasks"]
+    cmds = [str(cmd) for cmd in tasks["pack"]["cmds"]]
+    lighting = [cmd for cmd in cmds if "kf1_lighting.py" in cmd]
+    assert lighting, cmds
+    assert "--pack .tools/kf1/lighting.json" in lighting[0]
+    assert cmds.index(lighting[0]) < next(index for index, cmd in enumerate(cmds) if "verify-pack" in cmd)
 
 
 def test_pack_rebuilds_only_when_a_pack_input_changes():

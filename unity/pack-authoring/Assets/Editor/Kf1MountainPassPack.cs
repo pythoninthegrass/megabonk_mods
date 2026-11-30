@@ -17,6 +17,11 @@ public static class Kf1MountainPassPack
         var output = PackBuilder.ArgValue("-packOutput");
         var source = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../.tools/kf1"));
         var data = JsonUtility.FromJson<PackData>(File.ReadAllText(Path.Combine(source, "mesh.json")));
+        var lighting = LoadLighting(source);
+        Debug.Log(lighting == null
+            ? "Kf1MountainPassPack: no lighting.json, materials keep unlit shading"
+            : $"Kf1MountainPassPack: zone lighting ambient {lighting.ambient:F3} sun {lighting.sunStrength:F3} " +
+              $"fill {lighting.sunFill:F3} fog end {lighting.fogEnd:F1} m");
         AssetDatabase.DeleteAsset(PackDirectory);
         Directory.CreateDirectory(PackDirectory);
         AssetDatabase.Refresh();
@@ -77,6 +82,9 @@ public static class Kf1MountainPassPack
             }
             if (spec.depthWrite is "On" or "Off")
                 material.SetFloat("_DepthWrite", spec.depthWrite == "On" ? 1 : 0);
+            // Overlays, water and the fog sheets draw what their texture says; only world surfaces take the zone's light.
+            if (lighting != null && (string.IsNullOrEmpty(spec.alphaMode) || spec.alphaMode is "OPAQUE" or "MASK"))
+                BindLighting(material, lighting);
             AssetDatabase.CreateAsset(material, $"{PackDirectory}/Material{materials.Count}.mat");
             materials.Add(material);
 
@@ -110,7 +118,7 @@ public static class Kf1MountainPassPack
                 {
                     var part = new GameObject($"Material{primitive.material}");
                     part.transform.SetParent(group.transform, false);
-                    part.AddComponent<MeshFilter>().sharedMesh = SaveMesh(primitive, $"Mesh{meshId++}");
+                    part.AddComponent<MeshFilter>().sharedMesh = SaveMesh(primitive, $"Mesh{meshId++}", lit: true);
                     part.AddComponent<MeshRenderer>().sharedMaterial = materials[primitive.material];
                 }
             }
@@ -127,6 +135,32 @@ public static class Kf1MountainPassPack
         var assets = new List<string> { prefab };
         PackBuilder.BuildNamedBundle(BundleName, assets, BuildTarget.StandaloneWindows64, Path.Combine(output, "windows"));
         PackBuilder.BuildNamedBundle(BundleName, assets, BuildTarget.StandaloneLinux64, Path.Combine(output, "linux"));
+    }
+
+    static ZoneLighting LoadLighting(string source)
+    {
+        var file = Path.Combine(source, "lighting.json");
+        return File.Exists(file) ? JsonUtility.FromJson<ZoneLighting>(File.ReadAllText(file)) : null;
+    }
+
+    // UE2 bakes its sun and ambient into a lightmap the port cannot read, so the zone's settings come back as one
+    // Lambert term over an ambient floor, a share of it on shadowed faces, plus the zone's own linear fog band.
+    static void BindLighting(Material material, ZoneLighting lighting)
+    {
+        if (lighting.fogColor?.Length == 3 && lighting.fogEnd > lighting.fogStart)
+        {
+            material.SetColor("_Kf1FogColor", new Color(lighting.fogColor[0], lighting.fogColor[1], lighting.fogColor[2]));
+            material.SetVector("_Kf1FogRange", new Vector4(lighting.fogStart, lighting.fogEnd, 0, 0));
+        }
+        if (lighting.sunDirection?.Length == 3 && lighting.sunColor?.Length == 3 && lighting.sunStrength > 0)
+        {
+            material.SetVector("_Kf1SunDir", new Vector4(lighting.sunDirection[0], lighting.sunDirection[1], lighting.sunDirection[2], 0));
+            material.SetColor("_Kf1SunColor", new Color(lighting.sunColor[0], lighting.sunColor[1], lighting.sunColor[2]));
+            material.SetFloat("_Kf1SunStrength", lighting.sunStrength);
+        }
+        material.SetFloat("_Kf1Ambient", lighting.ambient > 0 ? lighting.ambient : 1);
+        material.SetFloat("_Kf1Fill", lighting.sunFill > 0 ? lighting.sunFill : 0.5f);
+        material.SetFloat("_Kf1Lighting", 1);
     }
 
     static Texture2D LoadTexture(string source, MaterialData spec, string texturePath, Dictionary<(string, int, int, int, bool), Texture2D> textures)
@@ -160,7 +194,7 @@ public static class Kf1MountainPassPack
         _ => TextureWrapMode.Repeat,
     };
 
-    static Mesh SaveMesh(Geometry data, string name)
+    static Mesh SaveMesh(Geometry data, string name, bool lit = false)
     {
         var vertices = new Vector3[data.positions.Length / 3];
         for (var i = 0; i < vertices.Length; i++)
@@ -182,6 +216,8 @@ public static class Kf1MountainPassPack
                 colors[i] = new Color32((byte)data.rgba[4 * i], (byte)data.rgba[4 * i + 1], (byte)data.rgba[4 * i + 2], (byte)data.rgba[4 * i + 3]);
             mesh.colors32 = colors;
         }
+        if (lit)
+            mesh.RecalculateNormals();  // The export carries UE2's lighting coords, not normals, and the sun term needs normals.
         AssetDatabase.CreateAsset(mesh, $"{PackDirectory}/{name}.asset");
         return mesh;
     }
@@ -218,6 +254,19 @@ public static class Kf1MountainPassPack
         public float[] uv;
         public int[] rgba;
         public int material;
+    }
+
+    [Serializable]
+    class ZoneLighting
+    {
+        public float[] fogColor;
+        public float fogStart;
+        public float fogEnd;
+        public float[] sunDirection;
+        public float[] sunColor;
+        public float sunStrength;
+        public float ambient;
+        public float sunFill;
     }
 
     [Serializable]

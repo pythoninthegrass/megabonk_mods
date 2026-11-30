@@ -120,6 +120,28 @@ Load the Mountain Pass level with the `kf1` pack installed, freeze play, hide th
 
 Take these renders with **editor mode off**: while the editor is open, `EditorMode.Fly` re-applies its own free-fly pose every frame and the harness `camera` command appears to do nothing. Turn enemy spawns off, and teleport the pawn away from the pose before shooting, or the first-person weapon fills the frame at a pose that coincides with the player start. `teleport` refuses to park the pawn below the kill floor at `y = -72`, so move it horizontally rather than dropping it out of sight.
 
+Reproduce the port side and the numbers with:
+
+```sh
+# the pack, with the zone's fog, key sun and ambient floor bound on
+uv run scripts/kf1_mountain_pass.py prepare
+task kf1:pack && task kf1:install
+
+# the port side of the six poses; relaunch lands in editor mode, so the capture script turns it off first
+uv run scripts/run.py relaunch .tools/kf1/kf1-mountain-pass.mblevel.json
+uv run scripts/kf1_lighting.py --poses .tools/kf1/oracle/replay-final/verified-poses.json \
+  --shots .tools/kf1/lighting/port-shots > .tools/kf1/lighting/capture.sh
+sh .tools/kf1/lighting/capture.sh
+
+# the measurement, each side inside its own real viewport
+uv run scripts/kf1_lighting.py --compare .tools/kf1/oracle \
+  --port .tools/kf1/lighting/port-shots --out .tools/kf1/lighting/measurements.json
+```
+
+`--poses` prints the harness lines rather than running them: editor off, spawns off, HUD off, the pawn parked at
+`(400, 20, 400)`, then one `camera`/`screenshot` pair per pose, aimed by the `forward` vector the original's own
+read-back produced. Omit `--port` to measure the accepted capture in `replay-final/port/` instead of a fresh set.
+
 Both sides of every pair come from the accepted capture in `.tools/kf1/oracle/replay-final/`: `shots/Shot000NN.png` is the original and `port/<id>.png` the port at the same position and rotation. Read them side by side before acting on any one of them; `pairs/<id>.jpg` holds the six composites and `crops/` the enlarged center and upper regions. The port renders 1512x982 against the original's 1280x800, and its horizontal field of view is the wider of the two: the `road` frame takes in the whole lorry where the original crops it. An absence near a frame edge can be a crop difference. Flat areas can signal a missing texture, a blend-mode mismatch, or a geometry overlap. The fins over the tarmac, for example, have the same silhouette before and after terrain texturing: their change from flat green to rock brown identifies them as terrain.
 
 The six-pose material comparison is under `.tools/kf1/oracle/replay-slots-before/` and `replay-slots-after/`. The before directory also has pixel diffs against `replay-terrain/`; the after directory pairs the rebuilt port with the original. At `spawn` the wreck has its markings and metal panels; at `lake` the boardwalk deck and rails have wood grain; and at `road` the flat leaf cards on the shoulder resolve to scattered leaves. Static, brush, and terrain positions, UVs, and indices match the pre-recovery document, as do collision and the generated level placements. Some gray areas remain visible where modulated decals still draw their backing color or where the BSP still lacks a texture.
@@ -160,7 +182,7 @@ The Unity 2023.2.22f1 material preview is under `.tools/kf1/material-preview/`. 
 
 ### Which reference frame to compare brightness against
 
-The Wine capture under `replay-final/` is usable for geometry, placement and what is present or missing. It is not usable for brightness. The same six poses shot natively on the Windows GPU guest, with the same `KFOracle.u`, the same pose list and `DesiredFOV=85` in both `User.ini` files, give mean luma (Rec. 601 weights, whole frame):
+Whole-file means are not a brightness baseline. The native 2560x1440 BMPs carry a 2084x775 game viewport at the upper left and black padding for the rest, so the means below put the native frames far darker than the game ever rendered; they establish neither a Wine multiplier nor a port exposure target.
 
 | pose | Wine | native guest | port |
 | --- | --- | --- | --- |
@@ -171,15 +193,98 @@ The Wine capture under `replay-final/` is usable for geometry, placement and wha
 | `trader` | 59.4 | 25.7 | 72.6 |
 | `lake` | 78.6 | 34.4 | 98.7 |
 
-The table records whole-file means from the first comparison. The native 2560×1440 BMPs contain a 2084×775 game viewport at the upper left; the black padding skews the native means downward. These values do not establish a Wine brightness multiplier or a port exposure target. For a new comparison, use the active viewport in `.tools/kf1/oracle/guest-native/png/` and match rendered regions by landmark.
+Measuring inside each side's own active viewport, over the same viewport thirds of each frame, tells the opposite story about Wine and a sharper one about the port:
+
+```sh
+uv run scripts/kf1_lighting.py --compare .tools/kf1/oracle --out .tools/kf1/lighting/measurements.json
+```
+
+| pose | region | native luma | Wine x | port x | native mean RGB | port mean RGB |
+| --- | --- | --- | --- | --- | --- | --- |
+| `spawn` | upper | 0.253 | 1.03 | 1.21 | 0.262, 0.254, 0.223 | 0.082, 0.387, 0.483 |
+| `spawn` | middle | 0.167 | 1.00 | 1.17 | 0.192, 0.164, 0.120 | 0.184, 0.204, 0.179 |
+| `spawn` | lower | 0.134 | 0.98 | 2.26 | 0.158, 0.130, 0.092 | 0.358, 0.295, 0.204 |
+| `road` | upper | 0.346 | 0.99 | 1.24 | 0.379, 0.344, 0.274 | 0.260, 0.491, 0.561 |
+| `road` | middle | 0.286 | 1.00 | 1.29 | 0.331, 0.279, 0.209 | 0.321, 0.389, 0.391 |
+| `road` | lower | 0.262 | 1.00 | 1.17 | 0.315, 0.252, 0.174 | 0.313, 0.309, 0.277 |
+| `exterior` | upper | 0.395 | 1.01 | 0.79 | 0.424, 0.393, 0.331 | 0.058, 0.402, 0.516 |
+| `exterior` | middle | 0.241 | 1.00 | 0.76 | 0.270, 0.235, 0.191 | 0.127, 0.203, 0.219 |
+| `exterior` | lower | 0.194 | 0.98 | 1.51 | 0.227, 0.187, 0.142 | 0.331, 0.288, 0.222 |
+| `interior` | upper | 0.208 | 0.81 | 0.89 | 0.260, 0.194, 0.145 | 0.166, 0.195, 0.190 |
+| `interior` | middle | 0.191 | 0.90 | 1.47 | 0.233, 0.180, 0.140 | 0.280, 0.284, 0.264 |
+| `interior` | lower | 0.194 | 0.99 | 1.68 | 0.240, 0.181, 0.136 | 0.339, 0.325, 0.293 |
+| `trader` | upper | 0.234 | 1.02 | 0.76 | 0.260, 0.232, 0.180 | 0.111, 0.204, 0.223 |
+| `trader` | middle | 0.218 | 1.01 | 0.75 | 0.266, 0.209, 0.136 | 0.170, 0.165, 0.128 |
+| `trader` | lower | 0.237 | 1.01 | 1.22 | 0.306, 0.223, 0.133 | 0.332, 0.284, 0.201 |
+| `lake` | upper | 0.409 | 1.01 | 0.92 | 0.440, 0.407, 0.341 | 0.058, 0.488, 0.624 |
+| `lake` | middle | 0.320 | 1.00 | 0.82 | 0.352, 0.315, 0.263 | 0.126, 0.315, 0.359 |
+| `lake` | lower | 0.195 | 0.99 | 0.88 | 0.229, 0.188, 0.144 | 0.195, 0.169, 0.130 |
+
+Over the 18 regions the port's luma sits at rmse 0.321 in log space, median 0.225, with 9 regions inside 25% of the original. The same set before the sun and ambient terms were bound measured rmse 0.369, median 0.309, with 7 regions inside 25%.
+
+- The Wine capture tracks the native guest within 3% at every region of five poses, and 0.81 to 0.99 at `interior`, where the console panel and its own exposure are in the frame. Wine is therefore usable for brightness at matched regions; the native frames under `guest-native/png/` remain the reference because they are the game's own GPU output.
+- Sky rows are a hue failure more than a brightness failure. `road`, `exterior`, `trader` and `lake` land within 12% of the native luma while the mean color is cyan (0.06, 0.40, 0.52) against the original's warm haze (0.42, 0.39, 0.33): the port's flat sky carries roughly the right luminance with the wrong color, and the color is the game's own camera background, not a KF1 setting.
+- Ground rows still run hot where the original's ground is shaded: `spawn` lower at 2.26x, `interior` lower at 1.68x, `exterior` lower at 1.51x, while `road` and `lake` sit between 0.88 and 1.17. Two known absences account for it rather than an exposure error. The grass carpet that the original scatters over every outdoor surface is a `DecoLayers` asset the port does not have yet, so it shows the bare splat layer; and UE2's baked static shadows, which darken ground under the wreck, the shed and the tree canopy, have no export path, so those areas take the full sun.
+- A region whose luma matches while its hue does not is a texture or UV difference; a region whose hue matches while its luma does not is lighting. Fog errors show the same way lighting errors do but grow with distance, and geometry errors show as a region whose statistics match nothing because the surface is not there.
+
+The two games' frames alone cannot tell those apart, because a black quad and a missing surface both read as "too dark". `.tools/kf1/lighting/small/rasterize.py` closes that gap: it projects the primitives from `mesh.json` through the same pose the capture used, keeps the nearest surface per pixel with a depth test, and reports which material covers each black pixel plus the texture texel that pixel samples. That is what named the black surfaces as `Tree_C_BranchVariant`, `GUP-TW-FirBranchDead`, `Tree_J_Branch` and `WireMeshFence` rather than a lighting fault, and it is what showed the sampled texels to be RGB 1,1,1 with alpha 0, which no shading model turns into black. Use its `DUMP=` and `DEPTH=` variables to get an ID map for visual comparison; its coverage counts are not trustworthy on their own, since it reaches only about a tenth of the frame and its far plane is a guess.
+
+### The lighting the level asks for
+
+`scripts/kf1_lighting.py` reads the lighting actors out of the exported T3D and reports them in the units and axes the port renders in:
+
+```sh
+uv run scripts/kf1_lighting.py .tools/kf1/export/KF-MountainPass.t3d --table
+uv run scripts/kf1_lighting.py .tools/kf1/export/KF-MountainPass.t3d --json .tools/kf1/lighting/lighting.json
+```
+
+| Actor | Setting | Value |
+| --- | --- | --- |
+| `LevelInfo0` | bloom | contrast 4.0, blur multiplier 0.75, ratio 0.30, minimum 0.30, maximum 0.40 |
+| `LevelInfo0` | color correction | `bNoKFColorCorrection=True` |
+| the eleven `ZoneInfo` | distance fog | RGB 67, 65, 62 from -77 m to 385 m, identical in every zone, `bDistanceFog=True` |
+| the ten terrain `ZoneInfo` | ambient | brightness 2 of 255, vector 0.066961 |
+| `ZoneInfo7`, the outdoor zone | ambient | none at all: no `AmbientBrightness`, no `AmbientVector` |
+| `SkyZoneInfo1` | distance fog | RGB 121, 114, 83 from 0 to 77 m, ambient hue 30 saturation 200 |
+| `Sunlight6` | key sun | hue 29, saturation 50, brightness 160 of 255, pitch -5304, yaw -6760, so direction (-0.527, -0.487, 0.696) |
+| `Sunlight7`, `Sunlight8` | fill suns | hue 45, saturation 220, brightness 8 of 255 |
+| `Light` actors | static lights | 353 of which 212 lit, largest reach 19.7 m |
+| `Emitters_RoadHaze`, `RoadFogEmitters` | haze emitters | 14 each, opacity 0.1 and 0.05 |
+| `StaticMeshActor287` | sky dome | `HemispheresSM.BasicHEM.krasnyi_HEM` skinned `KF-MountainPass.GUP-MountainSky`, glow 32 of 255 |
+| `StaticMeshActor3406/3407` | horizon haze rings | `Hedgehog_fogring2` skinned `GUP-MountainFogRing2`, glow 170 of 255 |
+| `StaticMeshActor3216/3229` | horizon silhouette | `GUP-OuterTrees` and `GUP-OuterHill`, cull distance 6000 units |
+| `StaticMeshActor2026/2027` | valley floor fog | two `Hedgehog_fogring2` sheets in `ZoneInfo7` at Unreal Z -1839, glow 150 of 255 |
+
+Two of these explain the measured ground and sky differences. KF1 bakes its outdoor light: the zone the player stands in asks for no ambient light at all, and the `Sunlight` actors feed the lightmass bake rather than drawing in real time, so the port, which has no lightmap, is drawing the diffuse textures at full strength where the original draws them lit to about half. And outdoor surfaces carry at least 17% of the fog color at any distance, because `DistanceFogStart` is negative, rising to full fog by 385 m: that is the "early morning fog" of the level description, and it is what flattens the original's ground toward warm grey while the port keeps its full texture saturation.
+
+The five sky-zone pieces are exported as meshes (`out/HemispheresSM/**/krasnyi_HEM.gltf`, `Hedgehog_fogring2.gltf`, `out/KF-MountainPass/**/GUP-OuterTrees.gltf` and `GUP-OuterHill.gltf`, all four with their textures) but none of them reaches `mesh.json`, so the port has carried no sky at all: the port's flat cyan is the game's own camera background showing through. They also sit around the sky zone's own origin at Unreal (16894, -2048, -48), which the original draws relative to the viewer, so placing them at their exported coordinates leaves them 650 m off-map. Matching the sky needs both an export leg that puts them in the pack and a camera-relative placement the port does not do yet.
+
+#### What the port reproduces, setting by setting
+
+`scripts/kf1_lighting.py` reads the table above out of the T3D and writes `.tools/kf1/lighting.json`; `task kf1:pack` runs it and `Kf1MountainPassPack.BindLighting` binds the result onto the KF1 shader only.
+
+| Setting | Original | Port | Evidence or limitation |
+| --- | --- | --- | --- |
+| World distance fog | RGB 67, 65, 62 from -77 m to 385 m, every zone | `_Kf1FogColor` / `_Kf1FogRange` per material, with its own distance term from `_WorldSpaceCameraPos` | `RenderSettings.fog`, `fogColor` and `renderSettings.fog` are never written, so no other map or the HUD is affected |
+| Sky-zone fog | RGB 121, 114, 83 from 0 to 77 m | the same single term as the world fog | the port has no zone membership test, so a surface in the sky zone fogs to the world color; only the sky itself is in that zone today |
+| Key sun | `Sunlight6` hue 29, saturation 50, brightness 160 of 255, pitch -5304, yaw -6760 | Lambert term `max(dot(n, -beam), 0)` times `_Kf1SunColor` scaled by `SUN_SCALE`, on OPAQUE and MASK only | unoccluded: the export has no lightmap and the port casts no shadow, so surfaces the bake kept dark still take the sun. The scale is 0.40 rather than the raw 160/255: at full strength the lit faces of `road` and `trader` blow past the original, because the bake also *removed* light where a sun was blocked |
+| Sun on back faces | UE2 lightmaps leave them lit by bounced light, which the port has no source for | **Approximated.** A surface turned away from the sun keeps `SUN_FILL = 0.5` of the sun term | two-sided cards such as the pine branches otherwise sit at the ambient floor and read as black silhouettes. With the fill at 0 the `interior`, `trader` and `exterior` middle regions measured 0.63, 0.66 and 0.72; at 0.5 they reach 0.97, 1.03 and 0.96 |
+| Fill suns | `Sunlight4`, `Sunlight5`, brightness 8 of 255 | not applied | 8/255 is one quantum of an 8-bit tint, below what the vertex path can carry; measured effect is nil |
+| Ambient | terrain zones brightness 2 of 255 with vector 0.066961; the outdoor zone asks for none | `_Kf1Ambient` floor of 0.50 | the T3D numbers are the lightmass floor, not a real ambient: the outdoor zone has no ambient term at all, yet its floor reads 0.13 luma, which is the sun and the baked tint. The floor is fitted to all 18 regions rather than read from the level, and it is the one constant here that is not in the T3D |
+| Static lights | 353 `Light`, 212 of them lit, largest reach 19.7 m | not applied | they feed the bake; with no lightmap the port has no channel for a per-light term, and 212 real-time lights is not a budget Megabonk can spend |
+| Bloom and color grading | `LevelInfo0` contrast 4.0, blur 0.75, ratio 0.30; `bNoKFColorCorrection=True` | not applied | a KF1-only post pass does not exist, and the game's own volumes would grade every other map |
+| Road haze | 28 emitter sheets at opacity 0.1 and 0.05 | not applied | `DecoLayers` were dropped from the port; the unowned foliage they carry is still outstanding |
+| Sky dome and horizon | five camera-relative meshes | not applied | missing from the pack; see above |
+
+The Wine frames under `replay-final/shots/` were shot with the console panel visible in two of the six poses; the native guest frames under `guest-native/png/` are the HUD-hidden native renders the numbers above use.
 
 The native frames are 2560x1440, where the Wine capture is 1280x800. UE2 scales horizontal FOV with aspect at a fixed vertical FOV, so an 820-wide composite that crops the 16:10 Wine frame to 16:9 is only approximately the same framing; for a strict comparison shoot both at the same resolution.
 
 - `spawn` agrees on the wreck: the tail boom, the fuselage and the rotor blade lying on the ground all sit where the original has them, and the treeline matches. The wreck is an untextured gray solid with a pink backface sliver along its lower edge, and the fire, black smoke, roundel and `JCT1993` marking are absent. The dirt-and-grass apron is a flat green plane carrying two shrub clumps.
 - `road` agrees on the netted rock face, the timber structure, the guardrail with its reflectors, the lane lines and the lorry. **The stacked drainage-pipe rack is not there**: the original's pipes sit against the rock face in the left third of frame, and the port puts a flat gray concrete face in that space. The center of the port's frame carries large flat-green and flat-gray polygons with hard jagged outlines where the original has the lean-to and its roof, and they intersect the road surface. A pink backface shows at the crown of the rock face.
 - `exterior` agrees on the shed's roof, ridge and overhang, on the bare tree behind it, and on the height of the guardrail passing behind the walls. The shed's right-hand wall is a flat gray plane where the original has boarded panels; the guardrail is flat white; the bare dirt apron around the shed is flat green. Slivers of unlit red geometry float in the sky at the left, and dark jagged geometry sits at the right edge.
-- `interior` agrees on the corridor axis, the caged window panels and the wall ribs, but **the corridor is open to the sky**: no roof and no far end wall, so flat cyan sky and a flat green hill show through the space the original encloses. The chest prop stands in a corridor the original has empty, and the concrete texture, though present, is unlit.
-- `trader` agrees on the cabin, the `Edith Trail` sign on its post and the boulder face. The dirt path between cabin and rock is gone, replaced by a flat green plane that also cuts the cabin's base at a hard horizontal line; the log lying on the ground is missing and two flat gray slabs sit in its place. The trader beacon tower stands at the center of the frame with its marker, where the original shows open ground and a distant dead tree from this pose.
+- `interior` agrees on the corridor axis, the timber ceiling and its hanging lamps, the caged window panels along the right wall, the wall ribs, the crate and barrel stack on the right, and the chest prop on the left. The lamp glow and the light cones hang where the original has them. What separates is the surface treatment: the concrete walls read as flat untextured plaster at 1.47 times the original's luma, and the floor is flat green.
+- `trader` agrees on the cabin with its lit doorway on the left, the `Edith Trail` sign on its post, the boulder face, and the two logs lying on the ground. The port adds a green marquee on poles with a yellow generator and two propane tanks beside it; the original's frame at this pose puts open ground and a distant dead tree there, though the port's wider horizontal FOV means an object just off the original's right edge is not proof of a placement error. The forest floor is a flat green plane with no fallen-needle texture, and the whole view sits at 0.75 of the original, the rock face being the darkest part.
 - `lake` agrees on the deck's width, the post-and-rail balustrade on both sides, the trash can, the lamp post and the raised viewpoint building. The deck planking and both rails are flat white; the marsh strip beyond the deck is flat green with two shrubs where the original has dense grasses; and the fog that fills the valley floor in the original is absent, leaving a flat cyan sky and a hard horizon.
 
 ## Contents of the map
@@ -536,3 +641,5 @@ What is expected to look unfinished once the map renders: the terrain is one fla
 - Apply ordered brush operations and check the five black solids and remaining ungrounded placements against the resulting collision.
 - Blend the terrain layer alpha maps into the terrain material: renormalize the weights, decide what to do with the slot that paints a mask as a surface, and confirm the mask row order against the heightmap.
 - Confirm the roll sign on tilted props.
+- Bring the five sky-zone meshes into the pack and draw them camera-relative. That is what the flat cyan background and the absent horizon are waiting on; see [The lighting the level asks for](#the-lighting-the-level-asks-for).
+- Revisit the ground exposure once the unowned `DecoLayers` foliage exists. The `spawn`, `exterior` and `interior` lower regions read 1.5x to 2.3x the original because the scattered grass carpet and UE2's baked outdoor shadowing are both absent, not because the sun is too strong.

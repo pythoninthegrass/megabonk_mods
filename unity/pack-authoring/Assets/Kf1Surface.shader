@@ -19,6 +19,14 @@ Shader "MegabonkLevels/KF1 Surface"
         _SrcBlend ("Source blend", Float) = 1
         _BlendFog ("Blend neutral fog", Color) = (0, 0, 0, 0)
         _CustomFog ("Use blend neutral fog", Float) = 0
+        _Kf1FogColor ("Zone fog color", Color) = (0, 0, 0, 1)
+        _Kf1FogRange ("Zone fog start, end (m)", Vector) = (0, 1, 0, 0)
+        _Kf1SunDir ("Sun direction", Vector) = (0, 1, 0, 0)
+        _Kf1SunColor ("Sun color", Color) = (1, 1, 1, 1)
+        _Kf1SunStrength ("Sun strength", Float) = 0
+        _Kf1Ambient ("Ambient floor", Range(0, 1)) = 1
+        _Kf1Fill ("Shadowed sun share", Range(0, 1)) = 0.5
+        _Kf1Lighting ("Zone lighting", Float) = 0
     }
     SubShader
     {
@@ -40,13 +48,18 @@ Shader "MegabonkLevels/KF1 Surface"
                 float4 pos : SV_POSITION;
                 float4 uv : TEXCOORD0;
                 fixed4 color : COLOR;
-                UNITY_FOG_COORDS(1)
+                float3 worldPos : TEXCOORD2;
+                float3 worldNormal : TEXCOORD3;
+                UNITY_FOG_COORDS(4)
             };
 
             sampler2D _MainTex, _OpacityTex, _EmissionTex, _EmissionMask;
             float4 _UvPanU, _UvPanV;
             half _Cutoff, _UseAlpha, _SeparateOpacity, _HasEmission, _MaskedEmission, _CustomFog;
             fixed4 _BlendFog;
+            fixed4 _Kf1FogColor, _Kf1SunColor;
+            float4 _Kf1FogRange, _Kf1SunDir;
+            half _Kf1SunStrength, _Kf1Ambient, _Kf1Lighting, _Kf1Fill;
 
             Varyings vert(appdata_full v)
             {
@@ -56,6 +69,8 @@ Shader "MegabonkLevels/KF1 Surface"
                 float2 offset = sin(phase * UNITY_TWO_PI) * float2(_UvPanU.z, _UvPanV.z);
                 o.uv = float4(v.texcoord.xy, v.texcoord.xy + offset);
                 o.color = v.color;
+                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.worldNormal = UnityObjectToWorldNormal(v.normal);
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
             }
@@ -68,10 +83,28 @@ Shader "MegabonkLevels/KF1 Surface"
                     opacity = tex2D(_OpacityTex, i.uv.xy).a;
                 fixed4 result = fixed4(diffuse.rgb * i.color.rgb, lerp(1, opacity * i.color.a, _UseAlpha));
                 clip(result.a - _Cutoff);
+                if (_Kf1Lighting)
+                {
+                    // UE2 bakes the sun into a lightmap the port cannot read: one Lambert term over an ambient floor,
+                    // with a share of it left on faces turned away so card foliage does not go black.
+                    half facing = dot(normalize(i.worldNormal), _Kf1SunDir.xyz);
+                    half sun = (saturate(facing) + saturate(-facing) * _Kf1Fill) * _Kf1SunStrength;
+                    result.rgb *= _Kf1Ambient + _Kf1SunColor.rgb * sun;
+                }
                 if (_HasEmission)
                 {
                     half mask = _MaskedEmission ? tex2D(_EmissionMask, i.uv.xy).a : 1;
                     result.rgb = lerp(result.rgb, tex2D(_EmissionTex, i.uv.xy).rgb, mask);
+                }
+                if (_Kf1Lighting)
+                {
+                    // Every zone in Mountain Pass fogs from a negative start, so no surface is ever free of fog.
+                    // A band with no span means the level asked for none.
+                    if (_Kf1FogRange.y > _Kf1FogRange.x)
+                    {
+                        half fog = saturate((distance(i.worldPos, _WorldSpaceCameraPos) - _Kf1FogRange.x) / (_Kf1FogRange.y - _Kf1FogRange.x));
+                        result.rgb = lerp(result.rgb, _Kf1FogColor.rgb, fog);
+                    }
                 }
                 UNITY_APPLY_FOG_COLOR(i.fogCoord, result, lerp(unity_FogColor, _BlendFog, _CustomFog));
                 return result;

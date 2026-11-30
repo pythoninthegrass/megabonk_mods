@@ -13,7 +13,8 @@ tasks:
       could not find. It builds the bundle from the
       converter outputs under .tools/kf1, mesh.json plus out/**/*.tga, so those have to be present and
       current on the building box. verify-pack runs first and names the material whose texture is
-      missing instead of building a pack with holes in it. The build is incremental: a repeat run
+      missing instead of building a pack with holes in it, and the zone fog, key sun and ambient floor
+      come from the exported T3D into lighting.json for the builder to bind onto the materials. The build is incremental: a repeat run
       reports "up to date" until a builder, manifest or asset changes, and task kf1:pack --force
       rebuilds. A box without Unity gets the bundle from a build box and installs it with
       task kf1:install. See docs/kf1-mountain-pass.md.
@@ -23,12 +24,15 @@ tasks:
       - unity/pack-authoring/Assets/Kf1Surface.shader
       - unity/pack-authoring/packs/kf1/manifest.json
       - scripts/kf1_mountain_pass.py
+      - scripts/kf1_lighting.py
       - .tools/kf1/mesh.json
+      - .tools/kf1/export/KF-MountainPass.t3d
       - .tools/kf1/out/**/*.tga
     generates:
       - .tools/bundles/windows/kf1
       - .tools/bundles/linux/kf1
     cmds:
+      - uv run scripts/kf1_lighting.py .tools/kf1/export/KF-MountainPass.t3d --pack .tools/kf1/lighting.json
       - uv run scripts/kf1_mountain_pass.py verify-pack
       - task: :pack:build
         vars: {PACK_METHOD: Kf1MountainPassPack.Build}
