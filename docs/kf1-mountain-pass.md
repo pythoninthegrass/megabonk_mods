@@ -129,6 +129,7 @@ task kf1:pack && task kf1:install
 
 # the port side of the six poses; relaunch lands in editor mode, so the capture script turns it off first
 uv run scripts/run.py relaunch .tools/kf1/kf1-mountain-pass.mblevel.json
+uv run scripts/run.py material-dump MountainPass | rg -o '"shaders": \{[^}]*\}'   # must read "MegabonkLevels/KF1 Surface": 219
 uv run scripts/kf1_lighting.py --poses .tools/kf1/oracle/replay-final/verified-poses.json \
   --shots .tools/kf1/lighting/port-shots > .tools/kf1/lighting/capture.sh
 sh .tools/kf1/lighting/capture.sh
@@ -195,6 +196,14 @@ Six MASK textures keep more than 10% of their texels opaque and near black (`Mer
 
 `tests/test_kf1_mountain_pass.py` covers the key rule and the blended-sheet coverage; `tests/test_kf1_pack.py::test_the_builder_imports_alpha_for_every_surface_that_cuts_with_it` covers the import.
 
+### Why the ground washed toward the fog color
+
+The first frames under the KF1 shader showed the open ground as one flat gray-green, with none of the dirt, grass and gravel structure the terrain layers carry. Each terrain layer is its own pass with its splat weight in the vertex color, and the passes sum (`Blend One One`), so the lit diffuse is weighted but the fog was not: every pass lerped toward the whole fog color, which adds the fog once per layer covering a pixel. The shader's `_Kf1FogWeighted` switch scales the fog color by the vertex weight on those passes, and the converter marks every terrain layer, the opaque base included, with `weightedFog` so the weights that sum to one carry the fog once. Every other surface leaves the switch off.
+
+The controlled comparison is the same pack, build and six poses before and after only that change (`kf1shader-before-fog/` and `kf1shader-after-fog/`). At the same matched regions the ground rows moved `spawn` lower 1.98x to 1.43x, `exterior` lower 1.42x to 1.32x and `trader` lower 1.07x to 0.91x, and the gray wash became visible dirt, grass and gravel; the sky and the non-terrain rows did not change.
+
+The first screenshot taken after a level load can carry the load fade: the first `spawn` shot after `editor off` had its top 4% and bottom 6% darkened (kept as `spawn-first-shot-banded.png`), and a shot right after a relaunch shows the loading screen. Check the frame's first and last rows against the middle before measuring, and re-shoot a banded pose.
+
 ### Which reference frame to compare brightness against
 
 Whole-file means are not a brightness baseline. The native 2560x1440 BMPs carry a 2084x775 game viewport at the upper left and black padding for the rest, so the means below put the native frames far darker than the game ever rendered; they establish neither a Wine multiplier nor a port exposure target.
@@ -216,30 +225,30 @@ uv run scripts/kf1_lighting.py --compare .tools/kf1/oracle --out .tools/kf1/ligh
 
 | pose | region | native luma | Wine x | port x | native mean RGB | port mean RGB |
 | --- | --- | --- | --- | --- | --- | --- |
-| `spawn` | upper | 0.253 | 1.03 | 1.21 | 0.262, 0.254, 0.223 | 0.082, 0.387, 0.483 |
-| `spawn` | middle | 0.167 | 1.00 | 1.17 | 0.192, 0.164, 0.120 | 0.184, 0.204, 0.179 |
-| `spawn` | lower | 0.134 | 0.98 | 2.26 | 0.158, 0.130, 0.092 | 0.358, 0.295, 0.204 |
-| `road` | upper | 0.346 | 0.99 | 1.24 | 0.379, 0.344, 0.274 | 0.260, 0.491, 0.561 |
-| `road` | middle | 0.286 | 1.00 | 1.29 | 0.331, 0.279, 0.209 | 0.321, 0.389, 0.391 |
-| `road` | lower | 0.262 | 1.00 | 1.17 | 0.315, 0.252, 0.174 | 0.313, 0.309, 0.277 |
-| `exterior` | upper | 0.395 | 1.01 | 0.79 | 0.424, 0.393, 0.331 | 0.058, 0.402, 0.516 |
-| `exterior` | middle | 0.241 | 1.00 | 0.76 | 0.270, 0.235, 0.191 | 0.127, 0.203, 0.219 |
-| `exterior` | lower | 0.194 | 0.98 | 1.51 | 0.227, 0.187, 0.142 | 0.331, 0.288, 0.222 |
-| `interior` | upper | 0.208 | 0.81 | 0.89 | 0.260, 0.194, 0.145 | 0.166, 0.195, 0.190 |
-| `interior` | middle | 0.191 | 0.90 | 1.47 | 0.233, 0.180, 0.140 | 0.280, 0.284, 0.264 |
-| `interior` | lower | 0.194 | 0.99 | 1.68 | 0.240, 0.181, 0.136 | 0.339, 0.325, 0.293 |
-| `trader` | upper | 0.234 | 1.02 | 0.76 | 0.260, 0.232, 0.180 | 0.111, 0.204, 0.223 |
-| `trader` | middle | 0.218 | 1.01 | 0.75 | 0.266, 0.209, 0.136 | 0.170, 0.165, 0.128 |
-| `trader` | lower | 0.237 | 1.01 | 1.22 | 0.306, 0.223, 0.133 | 0.332, 0.284, 0.201 |
-| `lake` | upper | 0.409 | 1.01 | 0.92 | 0.440, 0.407, 0.341 | 0.058, 0.488, 0.624 |
-| `lake` | middle | 0.320 | 1.00 | 0.82 | 0.352, 0.315, 0.263 | 0.126, 0.315, 0.359 |
-| `lake` | lower | 0.195 | 0.99 | 0.88 | 0.229, 0.188, 0.144 | 0.195, 0.169, 0.130 |
+| `spawn` | upper | 0.253 | 1.03 | 1.33 | 0.262, 0.254, 0.223 | 0.106, 0.420, 0.518 |
+| `spawn` | middle | 0.167 | 1.00 | 1.13 | 0.192, 0.164, 0.120 | 0.171, 0.202, 0.175 |
+| `spawn` | lower | 0.134 | 0.98 | 1.43 | 0.158, 0.130, 0.092 | 0.211, 0.192, 0.136 |
+| `road` | upper | 0.346 | 0.99 | 1.02 | 0.379, 0.344, 0.274 | 0.188, 0.415, 0.477 |
+| `road` | middle | 0.286 | 1.00 | 0.88 | 0.331, 0.279, 0.209 | 0.225, 0.267, 0.256 |
+| `road` | lower | 0.262 | 1.00 | 0.87 | 0.315, 0.252, 0.174 | 0.233, 0.228, 0.211 |
+| `exterior` | upper | 0.395 | 1.01 | 0.94 | 0.424, 0.393, 0.331 | 0.067, 0.480, 0.612 |
+| `exterior` | middle | 0.241 | 1.00 | 0.99 | 0.270, 0.235, 0.191 | 0.163, 0.266, 0.283 |
+| `exterior` | lower | 0.194 | 0.98 | 1.32 | 0.227, 0.187, 0.142 | 0.271, 0.252, 0.229 |
+| `interior` | upper | 0.208 | 0.81 | 1.03 | 0.260, 0.194, 0.145 | 0.224, 0.216, 0.186 |
+| `interior` | middle | 0.191 | 0.90 | 1.48 | 0.233, 0.180, 0.140 | 0.288, 0.283, 0.262 |
+| `interior` | lower | 0.194 | 0.99 | 1.44 | 0.240, 0.181, 0.136 | 0.280, 0.281, 0.266 |
+| `trader` | upper | 0.234 | 1.02 | 1.09 | 0.260, 0.232, 0.179 | 0.183, 0.283, 0.299 |
+| `trader` | middle | 0.218 | 1.01 | 0.87 | 0.266, 0.209, 0.136 | 0.201, 0.190, 0.154 |
+| `trader` | lower | 0.237 | 1.01 | 0.91 | 0.306, 0.223, 0.133 | 0.234, 0.213, 0.177 |
+| `lake` | upper | 0.409 | 1.01 | 0.92 | 0.440, 0.407, 0.341 | 0.058, 0.490, 0.627 |
+| `lake` | middle | 0.320 | 1.00 | 0.81 | 0.352, 0.315, 0.263 | 0.140, 0.305, 0.336 |
+| `lake` | lower | 0.195 | 0.99 | 0.89 | 0.229, 0.188, 0.144 | 0.187, 0.174, 0.141 |
 
-Over the 18 regions the port's luma sits at rmse 0.321 in log space, median 0.225, with 9 regions inside 25% of the original. The same set before the sun and ambient terms were bound measured rmse 0.369, median 0.309, with 7 regions inside 25%. Fixing the keyed-alpha import (see "Why keyed sheets drew black") is what made the interior and trader numbers honest: the share of pixels within 10 luma of black fell from 18.9% to 5.6% of the `interior` middle region, 7.0% to 3.9% at `lake`, and 6.8% to 4.0% at `trader`, because keyed black had been painting over everything it covered.
+Those are the port's frames from the KF1 shader with fog weighted by terrain weight, six poses shot in one fresh directory with editor mode off (`kf1shader-after-fog/` under `.tools/kf1/lighting/`). Over the 18 regions the port's luma sits at rmse 0.201 in log space, with 13 inside 25% of the original; the geometric mean of the 12 non-sky regions is 1.06. The same poses before the fog fix (`kf1shader-before-fog/`) measured rmse 0.250 with 12 inside 25%, and the toon-rendered frames the earlier fit used measured 0.321 with 9. The fit therefore did not need redoing: the constants (`AMBIENT_FLOOR` 0.50, `SUN_SCALE` 0.40, `SUN_FILL` 0.5) land the overall exposure within 6% under the real shader. The residuals are structured by what is missing, not by scale, so a refit has nothing to chase: the sky rows are the camera background; `spawn` lower, `exterior` lower and both `interior` ground rows run 1.3 to 1.5 high where the original's grass carpet and baked shadows are absent (the interior takes the unoccluded sun through a roof); and `road`, `trader` and `lake` middle rows run 0.81 to 0.88 low, so lifting the exposure to pull them in would push the five overshooting rows further out. Region means cannot separate the ambient floor from the sun term, and `SUN_FILL` only shows through foliage, so none of the three is individually identified by this set. Separately from lighting, fixing the keyed-alpha import (see "Why keyed sheets drew black") took the share of pixels within 10 luma of black from 18.9% to 5.6% of the `interior` middle region, 7.0% to 3.9% at `lake` and 6.8% to 4.0% at `trader`. What the port still lacks is the original's warm cast: native ground reads R > G > B (`trader` lower 0.306, 0.223, 0.133) where the port is near gray (0.234, 0.213, 0.177), because the bake's tint is not in the export and the sun's saturation 50 is applied at 0.40 strength.
 
 - The Wine capture tracks the native guest within 3% at every region of five poses, and 0.81 to 0.99 at `interior`, where the console panel and its own exposure are in the frame. Wine is therefore usable for brightness at matched regions; the native frames under `guest-native/png/` remain the reference because they are the game's own GPU output.
-- Sky rows are a hue failure more than a brightness failure. `road`, `exterior`, `trader` and `lake` land within 12% of the native luma while the mean color is cyan (0.06, 0.40, 0.52) against the original's warm haze (0.42, 0.39, 0.33): the port's flat sky carries roughly the right luminance with the wrong color, and the color is the game's own camera background, not a KF1 setting.
-- Ground rows still run hot where the original's ground is shaded: `spawn` lower at 2.26x, `interior` lower at 1.68x, `exterior` lower at 1.51x, while `road` and `lake` sit between 0.88 and 1.17. Two known absences account for it rather than an exposure error. The grass carpet that the original scatters over every outdoor surface is a `DecoLayers` asset the port does not have yet, so it shows the bare splat layer; and UE2's baked static shadows, which darken ground under the wreck, the shed and the tree canopy, have no export path, so those areas take the full sun.
+- Sky rows are a hue failure more than a brightness failure. `road`, `exterior`, `trader` and `lake` land within 9% of the native luma while the mean color is cyan (0.06, 0.40, 0.52) against the original's warm haze (0.42, 0.39, 0.33): the port's flat sky carries roughly the right luminance with the wrong color, and the color is the game's own camera background, not a KF1 setting.
+- Ground rows still run hot where the original's ground is shaded: `spawn` lower at 1.43x, `interior` lower at 1.44x, `exterior` lower at 1.32x, while `road`, `trader` and `lake` sit between 0.87 and 0.91. Two known absences account for it rather than an exposure error. The grass carpet that the original scatters over every outdoor surface is a `DecoLayers` asset the port does not have yet, so it shows the bare splat layer; and UE2's baked static shadows, which darken ground under the wreck, the shed and the tree canopy, have no export path, so those areas take the full sun.
 - A region whose luma matches while its hue does not is a texture or UV difference; a region whose hue matches while its luma does not is lighting. Fog errors show the same way lighting errors do but grow with distance, and geometry errors show as a region whose statistics match nothing because the surface is not there.
 
 The two games' frames alone cannot tell those apart, because a black quad and a missing surface both read as "too dark". `.tools/kf1/lighting/small/rasterize.py` closes that gap: it projects the primitives from `mesh.json` through the same pose the capture used, keeps the nearest surface per pixel with a depth test, and reports which material covers each black pixel plus the texture texel that pixel samples. That is what named the black surfaces as `Tree_C_BranchVariant`, `GUP-TW-FirBranchDead`, `Tree_J_Branch` and `WireMeshFence` rather than a lighting fault, and it is what showed the sampled texels to be RGB 1,1,1 with alpha 0, which no shading model turns into black. Use its `DUMP=` and `DEPTH=` variables to get an ID map for visual comparison; its coverage counts are not trustworthy on their own, since it reaches only about a tenth of the frame and its far plane is a guess.
@@ -282,11 +291,11 @@ Nothing in that path reaches another map: the shader, the materials and their un
 
 Whether the pack's own shader is what the GPU actually runs is a separate question, and `ShaderRemap` nearly answered it wrong. The mod rewrites a pack material's shader to the game's toon surface unless the authoring name is one it leaves alone, and `MegabonkLevels/KF1 Surface` was not on that list, so every KF1 material reached the frame as `MK/Toon/Built-in/Standard/Simple + Outline` with its `_Kf1*` uniforms dropped. The bound fog, sun and ambient were therefore inert, and the ratios in the table below were measured on the toon path: what moved them was `RecalculateNormals` and the keyed-alpha import, not the lighting. `ShaderRemap.PackShaderNames` now names both pack shaders, which `KeepsKf1SurfaceShader` pins. The check on a running level is `uv run scripts/run.py material-dump MountainPass`: its `shaders` map has to read `"MegabonkLevels/KF1 Surface": 219`, and it reads `"MK/Toon/..."` the moment a shader is missing from the leave-alone list.
 
-Lighting the surfaces for real changes the look of the level, because the toon shader's wrapped diffuse and light cel are gone and the port's Lambert term is the only shading left. The constants below are therefore provisional: they are a fit over frames the toon shader rendered, and the first frames under the KF1 shader wash the open ground toward the fog color at a distance that needs measuring before `AMBIENT_FLOOR`, `SUN_SCALE` and `SUN_FILL` are quoted again.
+Lighting the surfaces for real changes the look of the level, because the toon shader's wrapped diffuse and light cel are gone and the port's Lambert term is the only shading left. The constants below were fitted on toon-rendered frames; the six poses re-shot under the KF1 shader (see "Which reference frame to compare brightness against") put the overall exposure within 6% of native, so they stand. The numbers in the sun and fill rows that quote the 0.63 to 0.97 and full-strength comparisons are from the toon frames.
 
 | Setting | Original | Port | Evidence or limitation |
 | --- | --- | --- | --- |
-| World distance fog | RGB 67, 65, 62 from -77 m to 385 m, every zone | `_Kf1FogColor` / `_Kf1FogRange` per material, with its own distance term from `_WorldSpaceCameraPos` | `RenderSettings.fog`, `fogColor` and `renderSettings.fog` are never written, so no other map or the HUD is affected |
+| World distance fog | RGB 67, 65, 62 from -77 m to 385 m, every zone | `_Kf1FogColor` / `_Kf1FogRange` per material, with its own distance term from `_WorldSpaceCameraPos` | `RenderSettings.fog`, `fogColor` and `renderSettings.fog` are never written, so no other map or the HUD is affected. On the terrain's summed layers the fog color is scaled by the layer's vertex weight (see "Why the ground washed toward the fog color") |
 | Sky-zone fog | RGB 121, 114, 83 from 0 to 77 m | the same single term as the world fog | the port has no zone membership test, so a surface in the sky zone fogs to the world color; only the sky itself is in that zone today |
 | Key sun | `Sunlight6` hue 29, saturation 50, brightness 160 of 255, pitch -5304, yaw -6760 | Lambert term `max(dot(n, -beam), 0)` times `_Kf1SunColor` scaled by `SUN_SCALE`, on OPAQUE, MASK and the terrain's ADD layers | unoccluded: the export has no lightmap and the port casts no shadow, so surfaces the bake kept dark still take the sun. The scale is 0.40 rather than the raw 160/255: at full strength the lit faces of `road` and `trader` blow past the original, because the bake also *removed* light where a sun was blocked |
 | Sun on back faces | UE2 lightmaps leave them lit by bounced light, which the port has no source for | **Approximated.** A surface turned away from the sun keeps `SUN_FILL = 0.5` of the sun term | two-sided cards such as the pine branches otherwise sit at the ambient floor and read as black silhouettes. With the fill at 0 the `interior`, `trader` and `exterior` middle regions measured 0.63, 0.66 and 0.72; at 0.5 they reach 0.97, 1.03 and 0.96 |
@@ -307,6 +316,21 @@ The native frames are 2560x1440, where the Wine capture is 1280x800. UE2 scales 
 - `interior` agrees on the corridor axis, the timber ceiling and its hanging lamps, the caged window panels along the right wall, the wall ribs, the crate and barrel stack on the right, and the chest prop on the left. The lamp glow and the light cones hang where the original has them. What separates is the surface treatment: the concrete walls read as flat untextured plaster at 1.47 times the original's luma, and the floor is flat green.
 - `trader` agrees on the cabin with its lit doorway on the left, the `Edith Trail` sign on its post, the boulder face, and the two logs lying on the ground. The port adds a green marquee on poles with a yellow generator and two propane tanks beside it; the original's frame at this pose puts open ground and a distant dead tree there, though the port's wider horizontal FOV means an object just off the original's right edge is not proof of a placement error. The forest floor is a flat green plane with no fallen-needle texture, and the whole view sits at 0.75 of the original, the rock face being the darkest part.
 - `lake` agrees on the deck's width, the post-and-rail balustrade on both sides, the trash can, the lamp post and the raised viewpoint building. The deck planking and both rails are flat white; the marsh strip beyond the deck is flat green with two shrubs where the original has dense grasses; and the fog that fills the valley floor in the original is absent, leaving a flat cyan sky and a hard horizon.
+
+### Outstanding differences by view under the KF1 shader
+
+Read from the six poses in `kf1shader-after-fog/` against the guest-native frames, lighting and fog only; geometry and texture differences are in the per-pose notes above.
+
+| pose | what still differs | rows |
+| --- | --- | --- |
+| `spawn` | the wreck is lit and marked correctly and the ground now shows dirt and grass instead of a gray wash, but the original's golden grass carpet, the fire and the smoke are absent, and the ground reads too bright and too gray | lower 1.43 |
+| `road` | rock face and sky luma match; the original's sunset glow at the right horizon is absent, and the asphalt reads a little low and neutral where the original is warm | middle 0.88, lower 0.87 |
+| `exterior` | the shed, bare tree and firs match in shape; the original's sunset rim light and horizon glow are gone, and red streak geometry still floats in the sky at the left | lower 1.32 |
+| `interior` | walls and floor read as gray plaster where the original is warm brown and falls to shadow, because the sun is unoccluded under the roof and the bake's tint is not in the export | middle 1.48, lower 1.44 |
+| `trader` | ground structure and hue are now close to the original's dirt and gravel; the warm cast is weaker and the whole view sits a little low | middle 0.87, lower 0.91 |
+| `lake` | the valley-floor fog that hides everything below the boardwalk is absent, so the port shows a dark flat plane meeting a cyan sky | middle 0.81, lower 0.89 |
+
+Every row's sky is the game's camera background rather than a KF1 setting, and the sky dome, the horizon rings and the valley fog sheets stay documented gaps along with the `DecoLayers` foliage.
 
 ## Contents of the map
 
