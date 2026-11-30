@@ -1649,3 +1649,82 @@ def test_terrain_layers_read_max_per_quad_and_random_yaw():
     foliage = kf1.parse_terrain_layers(terrain_actor())["deco_layers"][0]
     assert foliage["max_per_quad"] == 1
     assert foliage["random_yaw"] is False
+
+
+SKY_ORIGIN = (16000.0, -2000.0, -50.0)
+
+
+def sky_zone_text(mesh="KF-MountainPass.GUP-OuterHill", location=(16100.0, -2000.0, -50.0), zone="SkyZoneInfo", name="Piece"):
+    return f"""Begin Actor Class=SkyZoneInfo Name=SkyZoneInfo1
+    Location=(X={SKY_ORIGIN[0]},Y={SKY_ORIGIN[1]},Z={SKY_ORIGIN[2]})
+End Actor
+Begin Actor Class=StaticMeshActor Name={name}
+    StaticMesh=StaticMesh'{mesh}'
+    Region=(Zone={zone}'KF-MountainPass.{zone}1',iLeaf=708,ZoneNumber=9)
+    Location=(X={location[0]},Y={location[1]},Z={location[2]})
+End Actor
+"""
+
+
+def sky_classes():
+    return kf1.ACTOR_CLASSES | {"SkyZoneInfo"}
+
+
+def test_parse_actors_records_the_zone_class_each_mesh_sits_in():
+    actors = kf1.parse_actors(sky_zone_text() + sky_zone_text(zone="ZoneInfo", name="Ground"), sky_classes())
+    assert [(actor["name"], actor.get("zone")) for actor in actors] == [
+        ("SkyZoneInfo1", None),
+        ("Piece", "SkyZoneInfo"),
+        ("SkyZoneInfo1", None),
+        ("Ground", "ZoneInfo"),
+    ]
+
+
+def sky_mesh(tmp_path, actors):
+    meshes = tmp_path / "out"
+    write_unit_triangle(meshes, "KF-MountainPass", "GUP-OuterHill")
+    heights = [[32768] * 2 for _ in range(2)]
+    terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
+    return kf1.unpack_map(meshes, actors, heights, terrain, layers=terrain_layer_fixture(meshes))
+
+
+def test_sky_zone_pieces_are_placed_relative_to_the_sky_zone_origin_in_a_sky_node(tmp_path):
+    actors = kf1.parse_actors(sky_zone_text(), sky_classes())
+    mesh = sky_mesh(tmp_path, actors)
+    (piece,) = [node for node in mesh["meshes"] if node["name"] == "Piece"]
+    assert piece["sky"] is True
+    positions = piece["primitives"][0]["positions"]
+    assert positions[:3] == pytest.approx([0, 0, 100 * kf1.SCALE])
+    assert mesh["materials"][piece["primitives"][0]["material"]]["sky"] is True
+
+
+def test_pieces_outside_the_sky_zone_keep_world_placement_and_no_sky_flag(tmp_path):
+    actors = kf1.parse_actors(sky_zone_text(zone="ZoneInfo", name="Ground"), sky_classes())
+    mesh = sky_mesh(tmp_path, actors)
+    (ground,) = [node for node in mesh["meshes"] if node["name"] == "Ground"]
+    assert not ground.get("sky")
+    assert ground["primitives"][0]["positions"][2] == pytest.approx(16100 * kf1.SCALE)
+    assert "sky" not in mesh["materials"][ground["primitives"][0]["material"]]
+
+
+def test_a_mesh_and_skin_used_in_and_out_of_the_sky_zone_get_separate_materials(tmp_path):
+    actors = kf1.parse_actors(sky_zone_text() + sky_zone_text(zone="ZoneInfo", name="Ground"), sky_classes())
+    mesh = sky_mesh(tmp_path, actors)
+    nodes = {node["name"]: node for node in mesh["meshes"]}
+    assert nodes["Piece"]["primitives"][0]["material"] != nodes["Ground"]["primitives"][0]["material"]
+
+
+def test_valley_fog_sheets_are_self_lit_and_stay_in_the_world(tmp_path):
+    meshes = tmp_path / "out"
+    write_unit_triangle(meshes, "HemispheresSM", "Hedgehog_fogring2", group="FogRing")
+    actors = kf1.parse_actors(
+        sky_zone_text(mesh="HemispheresSM.FogRing.Hedgehog_fogring2", zone="ZoneInfo", name="Valley"), sky_classes()
+    )
+    heights = [[32768] * 2 for _ in range(2)]
+    terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
+    mesh = kf1.unpack_map(meshes, actors, heights, terrain, layers=terrain_layer_fixture(meshes))
+    (valley,) = [node for node in mesh["meshes"] if node["name"] == "Valley"]
+    material = mesh["materials"][valley["primitives"][0]["material"]]
+    assert material["selfLit"] is True
+    assert not valley.get("sky")
+    assert not material.get("sky")

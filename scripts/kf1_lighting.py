@@ -269,6 +269,8 @@ def parse_lighting(text):
     }
 
 
+SKY_TINT_SHARE = 0.5  # How far the sky zone's orange ambient pulls the dome from white; its own saturation overshoots the native sky.
+SKY_TINT_SCALE = 0.90  # Brightness of the tinted dome, fitted to the upper region of the six poses.
 AMBIENT_FLOOR = 0.50  # Stands in for the baked outdoor light the port has no lightmap for; fitted to the measured poses.
 SUN_FILL = 0.5  # Share of the key light the shadowed hemisphere keeps, standing in for the bounce a lightmap carries.
 SUN_SCALE = 0.40  # The T3D sun arrives mostly baked in the original; at full strength the port's Lambert term doubles ground contrast.
@@ -288,6 +290,12 @@ def port_lighting(record):
     band = max(zones, key=lambda zone: zone["fog"]["end"])["fog"] if zones else record["level"]["fog"]
     suns = [sun for sun in record["suns"] if sun["strength"] > 0]
     key = max(suns, key=lambda sun: sun["strength"]) if suns else None
+    sky_fog = record["sky"]["fog"]
+    sky_ambient = record["sky"]["ambient"]
+    sky_tint = None
+    if sky_ambient["hue"] is not None and sky_ambient["saturation"] is not None:
+        warm = ue_rgb(sky_ambient["hue"], sky_ambient["saturation"], 255)
+        sky_tint = [SKY_TINT_SCALE * (1 - SKY_TINT_SHARE + SKY_TINT_SHARE * channel) for channel in warm]
     return {
         "fog_color": list(band["color"]) if band["color"] else None,
         "fog_start": band["start"],
@@ -297,6 +305,10 @@ def port_lighting(record):
         "sun_strength": key["strength"] * SUN_SCALE if key else 0.0,
         "ambient": AMBIENT_FLOOR,
         "sun_fill": SUN_FILL,
+        "sky_fog_color": list(sky_fog["color"]) if sky_fog["color"] else None,
+        "sky_fog_start": sky_fog["start"],
+        "sky_fog_end": sky_fog["end"],
+        "sky_tint": sky_tint,
     }
 
 
@@ -312,6 +324,10 @@ def unity_material_settings(record):
         "sunStrength": port["sun_strength"],
         "ambient": port["ambient"],
         "sunFill": port["sun_fill"],
+        "skyFogColor": port["sky_fog_color"],
+        "skyFogStart": port["sky_fog_start"],
+        "skyFogEnd": port["sky_fog_end"],
+        "skyTint": port["sky_tint"],
     }
 
 

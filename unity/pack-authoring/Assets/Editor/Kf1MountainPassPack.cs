@@ -84,11 +84,24 @@ public static class Kf1MountainPassPack
             }
             if (spec.depthWrite is "On" or "Off")
                 material.SetFloat("_DepthWrite", spec.depthWrite == "On" ? 1 : 0);
+            if (spec.sky)
+            {
+                // Queued just past the opaque range, where the game's own skybox has already drawn, and never writes depth.
+                material.SetFloat("_Kf1Sky", 1);
+                material.SetFloat("_DepthWrite", 0);
+                material.renderQueue = (int)RenderQueue.GeometryLast + 1 + (spec.alphaMode == "OPAQUE" ? 0 : spec.alphaMode == "MASK" ? 1 : 2);
+                if (lighting != null)
+                    BindFog(material, lighting.skyFogColor, lighting.skyFogStart, lighting.skyFogEnd);
+                if (lighting?.skyTint?.Length == 3)
+                    material.SetColor("_Kf1SkyTint", new Color(lighting.skyTint[0], lighting.skyTint[1], lighting.skyTint[2]));
+            }
             // Overlays, water and the fog sheets draw what their texture says; only world surfaces take the zone's light.
             // The terrain's additive layers are the exception: their weights sum to one, so one scalar on every pass is
             // that scalar applied once, and skipping them left the ground unlit and unfogged wherever a layer paints.
-            if (lighting != null && (string.IsNullOrEmpty(spec.alphaMode) || spec.alphaMode is "OPAQUE" or "MASK" or "ADD"))
+            if (lighting != null && !spec.sky && !spec.selfLit && (string.IsNullOrEmpty(spec.alphaMode) || spec.alphaMode is "OPAQUE" or "MASK" or "ADD"))
                 BindLighting(material, lighting);
+            if (lighting != null && spec.selfLit)
+                BindFog(material, lighting.fogColor, lighting.fogStart, lighting.fogEnd);
             material.SetFloat("_Kf1FogWeighted", spec.weightedFog ? 1 : 0);
             AssetDatabase.CreateAsset(material, $"{PackDirectory}/Material{materials.Count}.mat");
             materials.Add(material);
@@ -123,7 +136,7 @@ public static class Kf1MountainPassPack
                 {
                     var part = new GameObject($"Material{primitive.material}");
                     part.transform.SetParent(group.transform, false);
-                    part.AddComponent<MeshFilter>().sharedMesh = SaveMesh(primitive, $"Mesh{meshId++}", lit: true);
+                    part.AddComponent<MeshFilter>().sharedMesh = SaveMesh(primitive, $"Mesh{meshId++}", lit: true, sky: node.sky);
                     part.AddComponent<MeshRenderer>().sharedMaterial = materials[primitive.material];
                 }
             }
@@ -152,11 +165,7 @@ public static class Kf1MountainPassPack
     // Lambert term over an ambient floor, a share of it on shadowed faces, plus the zone's own linear fog band.
     static void BindLighting(Material material, ZoneLighting lighting)
     {
-        if (lighting.fogColor?.Length == 3 && lighting.fogEnd > lighting.fogStart)
-        {
-            material.SetColor("_Kf1FogColor", new Color(lighting.fogColor[0], lighting.fogColor[1], lighting.fogColor[2]));
-            material.SetVector("_Kf1FogRange", new Vector4(lighting.fogStart, lighting.fogEnd, 0, 0));
-        }
+        SetFog(material, lighting.fogColor, lighting.fogStart, lighting.fogEnd);
         if (lighting.sunDirection?.Length == 3 && lighting.sunColor?.Length == 3 && lighting.sunStrength > 0)
         {
             material.SetVector("_Kf1SunDir", new Vector4(lighting.sunDirection[0], lighting.sunDirection[1], lighting.sunDirection[2], 0));
@@ -165,6 +174,22 @@ public static class Kf1MountainPassPack
         }
         material.SetFloat("_Kf1Ambient", lighting.ambient > 0 ? lighting.ambient : 1);
         material.SetFloat("_Kf1Fill", lighting.sunFill > 0 ? lighting.sunFill : 0.5f);
+        material.SetFloat("_Kf1Lighting", 1);
+    }
+
+    static void SetFog(Material material, float[] color, float start, float end)
+    {
+        if (color?.Length != 3 || end <= start)
+            return;
+        material.SetColor("_Kf1FogColor", new Color(color[0], color[1], color[2]));
+        material.SetVector("_Kf1FogRange", new Vector4(start, end, 0, 0));
+    }
+
+    // Fog with no sun term: the lighting multiplier is one, so the surface keeps the color its texture asks for.
+    static void BindFog(Material material, float[] color, float start, float end)
+    {
+        SetFog(material, color, start, end);
+        material.SetFloat("_Kf1Ambient", 1);
         material.SetFloat("_Kf1Lighting", 1);
     }
 
@@ -212,7 +237,7 @@ public static class Kf1MountainPassPack
         _ => TextureWrapMode.Repeat,
     };
 
-    static Mesh SaveMesh(Geometry data, string name, bool lit = false)
+    static Mesh SaveMesh(Geometry data, string name, bool lit = false, bool sky = false)
     {
         var vertices = new Vector3[data.positions.Length / 3];
         for (var i = 0; i < vertices.Length; i++)
@@ -234,6 +259,8 @@ public static class Kf1MountainPassPack
                 colors[i] = new Color32((byte)data.rgba[4 * i], (byte)data.rgba[4 * i + 1], (byte)data.rgba[4 * i + 2], (byte)data.rgba[4 * i + 3]);
             mesh.colors32 = colors;
         }
+        if (sky)
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 100000f);  // Drawn at the camera, so culling by baked position would drop it.
         if (lit)
             mesh.RecalculateNormals();  // The export carries UE2's lighting coords, not normals, and the sun term needs normals.
         AssetDatabase.CreateAsset(mesh, $"{PackDirectory}/{name}.asset");
@@ -261,6 +288,7 @@ public static class Kf1MountainPassPack
     class Node
     {
         public string name;
+        public bool sky;
         public Geometry[] primitives;
     }
 
@@ -285,6 +313,10 @@ public static class Kf1MountainPassPack
         public float sunStrength;
         public float ambient;
         public float sunFill;
+        public float[] skyFogColor;
+        public float skyFogStart;
+        public float skyFogEnd;
+        public float[] skyTint;
     }
 
     [Serializable]
@@ -301,6 +333,8 @@ public static class Kf1MountainPassPack
         public int[] colorKey;
         public bool alphaCoverage;
         public bool weightedFog;
+        public bool sky;
+        public bool selfLit;
         public float[] uvPan;
         public bool doubleSided;
         public bool tiled;

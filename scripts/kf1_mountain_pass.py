@@ -81,6 +81,7 @@ ACTOR_CLASSES = frozenset(
         "KFRandomItemSpawn",
         "KFAmmoPickup",
         "BlockingVolume",
+        "SkyZoneInfo",
     }
 )
 LEVEL_FIELDS = frozenset(
@@ -110,8 +111,10 @@ LEVEL_FIELDS = frozenset(
     }
 )
 ACTOR_START = re.compile(r"^Begin Actor Class=(\w+) Name=(\S+)")
-ACTOR_PROPERTY = re.compile(r"^    (Location|Rotation|DrawScale3D|DrawScale|StaticMesh|Skins\(\d+\))=(.*)$")
+ACTOR_PROPERTY = re.compile(r"^    (Location|Rotation|DrawScale3D|DrawScale|StaticMesh|Region|Skins\(\d+\))=(.*)$")
 ACTOR_MESH = re.compile(r"StaticMesh'([^']+)'")
+ACTOR_ZONE = re.compile(r"Zone=(\w+)'")
+SKY_ZONE = "SkyZoneInfo"
 
 
 def verify_export(t3d):
@@ -138,6 +141,7 @@ def parse_actors(text, classes=ACTOR_CLASSES):
                 "scale": (1, 1, 1),
                 "mesh": None,
                 "skins": {},
+                "zone": None,
             }
             scalar = 1.0
         elif line.startswith("End Actor"):
@@ -155,6 +159,9 @@ def parse_actors(text, classes=ACTOR_CLASSES):
                 current["scale"] = _vector(value, "XYZ", (1, 1, 1))
             elif key == "DrawScale":
                 scalar = float(value)
+            elif key == "Region":
+                zone = ACTOR_ZONE.search(value)
+                current["zone"] = zone[1] if zone else None
             elif key.startswith("Skins"):
                 if skin := re.fullmatch(r"\w+'([^']+)'", value):
                     current["skins"][int(key[6:-1])] = skin[1]
@@ -1252,6 +1259,11 @@ def append_decoration(meshes, mesh, heights, terrain, level):
     return counts
 
 
+def is_fog_sheet(mesh):
+    """The level's fog sheets are self-lit cards named after fog; the world's light never shades them."""
+    return "fog" in mesh.rsplit(".", 1)[-1].casefold()
+
+
 def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled=None, *, layers):
     """The survival level's mesh document: terrain, static meshes and the brush world."""
     if compiled is None and csg:
@@ -1261,9 +1273,12 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
     lookup, loaded = {}, {}
     slots = Counter()
     rendered = [{"name": "Terrain", "primitives": terrain_layer_primitives(meshes, heights, layers, materials)}]
+    sky_origin = next((actor["location"] for actor in actors if actor.get("class") == SKY_ZONE), None)
     for actor in actors:
         if actor["mesh"] is None:
             continue
+        sky = sky_origin is not None and actor.get("zone") == SKY_ZONE
+        flags = {"sky": True} if sky else {"selfLit": True} if is_fog_sheet(actor["mesh"]) else {}
         path, gltf, data = load_mesh(meshes, actor["mesh"], loaded)
         primitives = []
         for primitive in gltf["meshes"][0]["primitives"]:
@@ -1271,10 +1286,10 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
             source = gltf.get("materials", [{}])[slot]
             skins = actor.get("skins", {})
             reference, qualified = primitive_reference(actor["mesh"], slot, source, skins)
-            key = path, slot, reference, qualified
+            key = path, slot, reference, qualified, tuple(flags)
             if key not in lookup:
                 lookup[key] = len(materials)
-                materials.append(static_material(index, meshes, reference, source, qualified=qualified))
+                materials.append(static_material(index, meshes, reference, source, qualified=qualified) | flags)
             material = materials[lookup[key]]
             if "texture" in material:
                 status = "textured"
@@ -1285,14 +1300,22 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
             slots[actor["mesh"], slot, reference, status, material.get("texture")] += 1
             primitives.append(
                 render_primitive(
-                    gltf, data, primitive, actor["rotation"], actor["scale"], actor["location"], ORIGIN, SCALE, lookup[key]
+                    gltf,
+                    data,
+                    primitive,
+                    actor["rotation"],
+                    actor["scale"],
+                    actor["location"],
+                    sky_origin if sky else ORIGIN,
+                    SCALE,
+                    lookup[key],
                 )
             )
             converted = primitives[-1]
             color = material.get("baseColor")
             if color and not converted["rgba"]:
                 converted["rgba"] = [round(v * 255) for v in color] * (len(converted["positions"]) // 3)
-        rendered.append({"name": actor["name"], "primitives": primitives})
+        rendered.append({"name": actor["name"], "primitives": primitives} | ({"sky": True} if sky else {}))
     positions, indices = terrain_mesh(heights, ORIGIN, SCALE)
     if compiled is not None:
         append_compiled(meshes, compiled, {brush["name"]: brush for brush in brushes}, materials, rendered, positions, indices, index)

@@ -28,6 +28,8 @@ Shader "MegabonkLevels/KF1 Surface"
         _Kf1Fill ("Shadowed sun share", Range(0, 1)) = 0.5
         _Kf1Lighting ("Zone lighting", Float) = 0
         _Kf1FogWeighted ("Scale fog by vertex weight", Float) = 0
+        _Kf1Sky ("Camera-relative sky piece", Float) = 0
+        _Kf1SkyTint ("Sky zone light", Color) = (1, 1, 1, 1)
     }
     SubShader
     {
@@ -58,19 +60,34 @@ Shader "MegabonkLevels/KF1 Surface"
             float4 _UvPanU, _UvPanV;
             half _Cutoff, _UseAlpha, _SeparateOpacity, _HasEmission, _MaskedEmission, _CustomFog;
             fixed4 _BlendFog;
-            fixed4 _Kf1FogColor, _Kf1SunColor;
+            fixed4 _Kf1FogColor, _Kf1SunColor, _Kf1SkyTint;
             float4 _Kf1FogRange, _Kf1SunDir;
-            half _Kf1SunStrength, _Kf1Ambient, _Kf1Lighting, _Kf1Fill, _Kf1FogWeighted;
+            half _Kf1SunStrength, _Kf1Ambient, _Kf1Lighting, _Kf1Fill, _Kf1FogWeighted, _Kf1Sky;
 
             Varyings vert(appdata_full v)
             {
                 Varyings o;
-                o.pos = UnityObjectToClipPos(v.vertex);
+                float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                if (_Kf1Sky)
+                {
+                    // UE2 draws the sky zone with the viewer at its origin and only the view rotation applied, so the
+                    // baked offsets ride on the camera. Sitting on the far plane keeps every world surface in front.
+                    world = mul((float3x3)unity_ObjectToWorld, v.vertex.xyz) + _WorldSpaceCameraPos;
+                }
+                o.pos = mul(UNITY_MATRIX_VP, float4(world, 1));
+                if (_Kf1Sky)
+                {
+#if defined(UNITY_REVERSED_Z)
+                    o.pos.z = 0;
+#else
+                    o.pos.z = o.pos.w;
+#endif
+                }
                 float2 phase = frac(_Time.y * float2(_UvPanU.x, _UvPanV.x)) + float2(_UvPanU.y, _UvPanV.y);
                 float2 offset = sin(phase * UNITY_TWO_PI) * float2(_UvPanU.z, _UvPanV.z);
                 o.uv = float4(v.texcoord.xy, v.texcoord.xy + offset);
                 o.color = v.color;
-                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.worldPos = world;
                 o.worldNormal = UnityObjectToWorldNormal(v.normal);
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
@@ -92,6 +109,8 @@ Shader "MegabonkLevels/KF1 Surface"
                     half sun = (saturate(facing) + saturate(-facing) * _Kf1Fill) * _Kf1SunStrength;
                     result.rgb *= _Kf1Ambient + _Kf1SunColor.rgb * sun;
                 }
+                if (_Kf1Sky)
+                    result.rgb *= _Kf1SkyTint.rgb;
                 if (_HasEmission)
                 {
                     half mask = _MaskedEmission ? tex2D(_EmissionMask, i.uv.xy).a : 1;

@@ -396,6 +396,43 @@ def test_port_lighting_points_at_the_sun_so_upward_normals_can_catch_it():
     assert math.hypot(*port["sun_direction"]) == pytest.approx(1.0)
 
 
+def test_port_lighting_carries_the_sky_zones_own_fog_for_the_sky_pieces():
+    """The sky zone fogs from 0 to 2000 units in warm tan, not the world's grey from a negative start."""
+    port = lighting.port_lighting(lighting.parse_lighting(T3D_HEAD))
+
+    assert port["sky_fog_color"] == pytest.approx((121 / 255, 114 / 255, 83 / 255))
+    assert (port["sky_fog_start"], port["sky_fog_end"]) == pytest.approx((0.0, 2000 * lighting.SCALE))
+
+
+def test_the_sky_tint_is_the_sky_zones_warm_ambient_light_shared_toward_white_and_scaled():
+    """The sky zone's ambient (hue 30, saturation 200) is orange; the original's sky reads only mildly warm.
+
+    Share and scale are fitted to the geometric-mean native/port channel ratios over the six upper regions
+    (0.93, 0.79, 0.66 against the untinted dome), the same way AMBIENT_FLOOR is fitted.
+    """
+    port = lighting.port_lighting(lighting.parse_lighting(T3D_HEAD))
+    warm = lighting.ue_rgb(30, 200, 255)
+
+    assert 0.0 < lighting.SKY_TINT_SHARE < 1.0 and 0.0 < lighting.SKY_TINT_SCALE <= 1.0
+    expected = [lighting.SKY_TINT_SCALE * (1 - lighting.SKY_TINT_SHARE + lighting.SKY_TINT_SHARE * c) for c in warm]
+    assert port["sky_tint"] == pytest.approx(expected)
+    assert port["sky_tint"][0] > port["sky_tint"][1] > port["sky_tint"][2]
+
+
+def test_the_shader_multiplies_sky_pieces_by_the_sky_tint():
+    builder, shader = pack_sources()
+
+    assert "_Kf1SkyTint" in shader and "_Kf1SkyTint" in builder
+    assert "result.rgb *= _Kf1SkyTint.rgb" in shader
+
+
+def test_port_lighting_has_no_sky_fog_when_the_level_has_no_sky_zone():
+    port = lighting.port_lighting(lighting.parse_lighting("Begin Actor Class=LevelInfo Name=LevelInfo0\nEnd Actor\n"))
+
+    assert (port["sky_fog_color"], port["sky_fog_start"], port["sky_fog_end"]) == (None, None, None)
+    assert port["sky_tint"] is None
+
+
 def test_port_lighting_falls_back_to_the_level_fog_when_no_zone_asks_for_one():
     record = lighting.parse_lighting("Begin Actor Class=LevelInfo Name=LevelInfo0\nEnd Actor\n")
 
@@ -419,6 +456,10 @@ def test_port_lighting_is_what_the_pack_binder_writes_into_the_materials():
         "sun_strength",
         "ambient",
         "sun_fill",
+        "sky_fog_color",
+        "sky_fog_start",
+        "sky_fog_end",
+        "sky_tint",
     }
     builder = (REPO / "unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs").read_text()
     shader = (REPO / "unity/pack-authoring/Assets/Kf1Surface.shader").read_text()
@@ -470,6 +511,7 @@ def test_unity_material_settings_uses_the_names_the_builder_deserializes():
 
     assert set(port) == {
         "fogColor", "fogStart", "fogEnd", "sunDirection", "sunColor", "sunStrength", "ambient", "sunFill",
+        "skyFogColor", "skyFogStart", "skyFogEnd", "skyTint",
     }
     assert port["fogColor"] == pytest.approx((67 / 255, 65 / 255, 62 / 255))
     assert port["sunStrength"] == pytest.approx(160 / 255 * lighting.SUN_SCALE)
@@ -654,3 +696,48 @@ def test_pose_measurements_report_each_side_inside_its_own_viewport(tmp_path):
     assert rows[0]["sides"]["native"]["rgb"] == pytest.approx(lighting.region_means(native, (0, 0, 40, 7)), abs=1e-4)
     assert rows[0]["sides"]["native"]["luma"] == pytest.approx(lighting.region_luma(native, (0, 0, 40, 7)))
     assert rows[0]["port_ratio"] == pytest.approx(rows[0]["sides"]["port"]["luma"] / rows[0]["sides"]["native"]["luma"])
+
+
+def pack_sources():
+    builder = (REPO / "unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs").read_text()
+    shader = (REPO / "unity/pack-authoring/Assets/Kf1Surface.shader").read_text()
+    return builder, shader
+
+
+def test_the_shader_pins_sky_pieces_to_the_camera_behind_everything_without_touching_other_materials():
+    """Everything lives in the kf1 bundle's own shader, so no other map or the HUD can be moved by it."""
+    builder, shader = pack_sources()
+
+    assert "_Kf1Sky (" in shader
+    assert "if (_Kf1Sky)" in shader
+    assert "mul((float3x3)unity_ObjectToWorld, v.vertex.xyz) + _WorldSpaceCameraPos" in shader
+    assert "UNITY_REVERSED_Z" in shader  # the sky sits on the far plane, so the world always draws over it
+    assert 'material.SetFloat("_Kf1Sky", 1);' in builder
+    assert "RenderSettings" not in builder
+
+
+def test_sky_pieces_never_write_depth_and_draw_after_the_games_own_skybox():
+    """The skybox draws after the opaque queue at far-plane depth, so a sky queued before it is painted over."""
+    builder, _ = pack_sources()
+
+    assert "if (spec.sky)" in builder
+    sky = builder[builder.index("if (spec.sky)") :]
+    assert 'material.SetFloat("_DepthWrite", 0);' in sky.split("}")[0]
+    assert "RenderQueue.GeometryLast" in sky.split("}")[0]
+
+
+def test_sky_pieces_take_the_sky_zones_fog_and_no_sun_and_self_lit_ones_take_no_sun():
+    builder, _ = pack_sources()
+
+    assert "public bool sky;" in builder
+    assert "public bool selfLit;" in builder
+    assert "lighting.skyFogColor" in builder
+    assert "lighting != null && !spec.sky && !spec.selfLit" in builder
+
+
+def test_sky_meshes_get_bounds_large_enough_that_culling_cannot_drop_them():
+    """Their baked vertices sit near the sky origin, hundreds of meters off the map, while they draw at the camera."""
+    builder, _ = pack_sources()
+
+    assert "mesh.bounds = new Bounds(" in builder
+    assert "node.sky" in builder
