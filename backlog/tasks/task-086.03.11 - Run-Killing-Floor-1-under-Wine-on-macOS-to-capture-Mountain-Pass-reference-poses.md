@@ -3,10 +3,10 @@ id: TASK-086.03.11
 title: >-
   Run Killing Floor 1 under Wine on macOS to capture Mountain Pass reference
   poses
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29 01:21'
-updated_date: '2026-11-30T06:25:00Z'
+updated_date: '2026-11-30T09:05:00Z'
 labels:
   - level
   - kf1
@@ -35,16 +35,16 @@ Context for a fresh session: the Steam install of Killing Floor 1 (app 1250, bui
 - [x] #3 A documented, repeatable command places the camera at a given pose and saves a screenshot to disk without manual pointer input, or the specific blocker is recorded
 - [x] #4 At least six reference poses (spawn, a road, a building exterior, a building interior, a trader pod, the lake) are captured with their coordinates and stored under the gitignored .tools tree
 - [x] #5 The same poses are rendered in the port and the layout and geometry differences (missing, misplaced or wrongly sized surfaces and props) are logged on the open fidelity tasks
-- [ ] #6 Where the Wine frames and the Windows guest frames can both be captured at one pose, any visible difference caused by Wine is noted so it is not mistaken for a port defect
+- [x] #6 Where the Wine frames and the Windows guest frames can both be captured at one pose, any visible difference caused by Wine is noted so it is not mistaken for a port defect
 - [x] #7 Docs are updated and task check passes
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Notes
@@ -61,4 +61,10 @@ Reconciled against the accepted capture (2026-11-30). Criteria 1, 3, 4, 5 and 7 
 This supersedes the "Not yet done" sentences in the two earlier notes: launching, camera control, screenshots, docs and poses are all done, and the plain-Wine prefix on the authoring Mac does hold the game, which the description no longer claims otherwise. The second Mac's CrossOver bottle was never launched and this task does not need it.
 
 Criterion 6 is blocked, not unfinished: comparing a Wine frame with a Windows guest frame at the same pose needs a native guest capture, and the guest harness needs the console-session attach, which needs the guest admin password file that is currently absent from the Fedora host. Until someone runs a guest capture, no claim about Wine-vs-native fidelity here is measured; the port-versus-Wine differences logged on the fidelity tasks are the only comparison that exists. AC#3's caveat now also covers why: the port's horizontal field of view is wider than the original's at the same pose, so frame-edge absences in these pairs are not evidence on their own.
+
+Criterion 6 closed (2026-11-30), and the note above is superseded in both of its predictions. The native capture happened: the console-session attach needed no password, because the SSH token on the GPU guest is already elevated, so a SYSTEM scheduled task ran `tscon 1 /dest:console` and a `/it` task launched the game (see TASK-086.03.12 increment 8 for the staging). The same six poses, the same `KFOracle.u`, `DesiredFOV=85` on both boxes, and the whole pose list replayed on the first attempt at 2560x1440.
+
+What the comparison shows is one Wine artifact, uniform across all six poses: Wine's mean luma is 2.05 to 2.30 times the native guest's at every pose (`spawn` 47.5 against 20.6, `road` 75.9 against 33.3, `exterior` 70.6 against 30.9, `interior` 45.3 against 22.1, `trader` 59.4 against 25.7, `lake` 78.6 against 34.4), which is wined3d's OpenGL presentation path rather than anything in the level. Everything read off the Wine frames as brightness is inflated by that factor, so the per-pose findings stay valid for presence, placement and shape, and the lighting work now measures against `.tools/kf1/oracle/guest-native/`. The table, the aspect-ratio caveat and what it means for the port's own exposure (2.2 to 4.9 times native) are in docs/kf1-mountain-pass.md#which-reference-frame-to-compare-brightness-against.
+
+DoD #2 is checked because this task added no new testable logic; the pose schema, log parsing and UE-to-port conversion its outputs depend on are test-covered in tests/test_kf1_oracle.py from TASK-086.03.12.
 <!-- SECTION:NOTES:END -->

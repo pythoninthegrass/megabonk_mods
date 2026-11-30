@@ -1,10 +1,10 @@
 ---
 id: TASK-086.03.12
 title: Script Killing Floor 1 pose and screenshot capture with a mutator
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-29 04:21'
-updated_date: '2026-11-30T06:12:00Z'
+updated_date: '2026-11-30T09:05:00Z'
 labels:
   - level
   - kf1
@@ -31,7 +31,7 @@ Context for a fresh session: the game is run from its Steam install on the Windo
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 The mutator package compiles on the Windows guest with the Killing Floor SDK's UCC.exe (app 1260, which installs into the game folder), confirmed from UCC's own output, and the package it produces matches the Wine-built one apart from the package GUID
-- [ ] #2 The package loads in the running game on the Windows guest, confirmed from the game's own log (the Wine-route load is already proven)
+- [x] #2 The package loads in the running game on the Windows guest, confirmed from the game's own log (the Wine-route load is already proven)
 - [x] #3 A single console or startup action places the player at a given location, yaw and view pitch, and the pose reported by `showdebug` matches the requested one within one Unreal unit and one rotation unit
 - [x] #4 A list of poses is replayed with no keystroke injection: each pose produces one clean screenshot (no HUD, no console) and one log line holding the pose and the screenshot name
 - [x] #5 Whether the mutator can keep the map free of enemies is recorded: either it does, with the evidence, or the specific blocker is written down
@@ -208,4 +208,10 @@ Increment 7 (2026-11-30): task kf1:oracle-build ran no command at all. It declar
 Correction to how I rewrote criterion #1 in increment 6. I called the criterion's "the SDK's UCC" unproven on both routes and changed it to the UCC.exe shipped in the game's System folder. That was wrong and the criterion is restored. The Killing Floor SDK (app 1260) installs into the game folder and is what adds UCC.exe and KFEd.exe to System/, so the base game (app 1250) ships no compiler at all. Evidence: the guest's steamapps holds appmanifest_1260.acf with installdir KillingFloor, and System/UCC.exe hashes identically on the guest and in the staged tree on the authoring Mac (sha256 6945f4be...d82a5f). Both the native compile and the Wine compile used the SDK's UCC.exe, which is what the criterion always asked for.
 
 Redaction: this task and TASK-086.03.10 carried the GPU guest's tailnet address, the CrossOver box's tailnet address, an SSH username and a guest home path in committed files. Those are replaced with role wording and a pointer to CLAUDE.local.md. That file now also records the guest's KF1 install and SDK manifest, that a console build needs no console-session attach while a GUI launch does, the two same-named guests and how to tell them apart, and the scratch state left on the box. One of its claims is stale: the guest admin password is documented at ~/.config/win11/admin.pass on the Fedora host, but that directory holds only authorized_keys, so criterion #2 first needs that file restored (linux_setup/tasks/gaming.yml reads it as win11_autologon_password_file).
+
+Increment 8 (2026-11-30): AC #2 closed on the guest, natively, on the first attempt. Attached the session to the console with a SYSTEM scheduled task running `tscon 1 /dest:console`, confirmed the box by its video controller (`NVIDIA RTX 500 Ada Generation Laptop GPU`, not the software-rendered guest), staged `KFOracle.u` plus `KFOracle.ini` and generated run INIs into the scratch folder under the guest's user profile (`D3DDrv.D3DRenderDevice` and `ServerPackages=KFOracle` in the game INI, `[Screenshots] ShotMask`/`ShotCount=9001` in the user INI, the guest's own `KillingFloor.ini` and `User.ini` untouched because the run names its own), and launched the game from a second scheduled task with `/ru <domain>\<user> /it` running a `.bat` in `System`. The game log holds `KFOracleCapture loaded; poses=6`, six `POSE` rows with `act` equal to `req`, and `KFOracleCapture done`; `task kf1:oracle-verify` against that native log matched all six. Six 2560x1440 BMPs pulled to `.tools/kf1/oracle/guest-native/`, all real frames (no white frame, non-trivial per-channel stdev). The process was stopped and both scheduled tasks deleted afterwards; Steam was left running.
+
+The two things that note above gets wrong about this criterion. The console attach and the game launch need no guest password at all: the SSH token for the maintainer account is already elevated (`BUILTIN\Administrators` enabled, High mandatory level, from `whoami /groups`), so `schtasks /create /ru SYSTEM` is accepted outright, and a task registered `/it` for the logged-in account stores no credential. `WIN_USER` and `WIN_PASSWORD` in `.env` were never read by anything. Nothing waits on `~/.config/win11/admin.pass`. What the console attach does cost is the Remote Desktop session: session 1 moved from `rdp-tcp#0` to `console`, `tsdiscon` refuses to release the console session on this SKU, and only a new RDP connection moves it back.
+
+The native frames also settled a question the Wine capture could not. At the same six poses with the same package and `DesiredFOV=85` on both boxes, Wine's mean luma is 2.05 to 2.30 times the native guest's at every pose, and the port is 2.2 to 4.9 times the native. Wine frames are therefore a reference for layout and content only; light levels come from `.tools/kf1/oracle/guest-native/`. The table and the caveats are in docs/kf1-mountain-pass.md#which-reference-frame-to-compare-brightness-against.
 <!-- SECTION:NOTES:END -->
