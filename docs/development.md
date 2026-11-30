@@ -335,6 +335,16 @@ DXVK does not help here. The pinned Gcenx DXVK-macOS archive holds only `d3d10co
 
 Driving the game from outside needs care. `screencapture -x` works from a LaunchAgent in the GUI session and captures the main display only. Keystrokes through `System Events` need Accessibility granted to `sh`, go to whatever process is frontmost, and reach the user's terminal when the game window is not on the current Space; a script must read `name of first process whose frontmost is true` and send nothing unless it contains `wine`.
 
+### Scripted pose capture under Wine
+
+`task kf1:oracle-build` and `task kf1:oracle-capture` compile and run the `KFOracleCapture` mutator, which sets the player pose from coordinates, hides the HUD and writes a screenshot per pose from inside the game, so a pose list replays with no key injection at all. The mutator, the harness and the pose schema are documented in [Scripted pose capture with a mutator](kf1-mountain-pass.md#scripted-pose-capture-with-a-mutator).
+
+Three things about launching it from a script took time to learn:
+
+- A game killed at a timeout leaves orphaned `wineserver` and `winedevice.exe` processes, and the next launch then hangs at window creation with `KillingFloor.log` at 0 bytes. Tear the prefix fully down between attempts (`pkill -9` on `KillingFloor.exe`, `wine`, `wineserver` and `winedevice.exe`, then wait until none remain) rather than killing only the game.
+- Distinguish the two failure shapes: an empty `KillingFloor.log` after about 35 seconds means wined3d stalled at D3D device creation and nothing the mutator does is involved, while a log that opened but never prints `KFOracleCapture loaded` is a package or `ServerPackages` problem. `capture.sh` fails fast on the first and retries, which costs about 35 seconds per bad attempt instead of a full timeout.
+- The engine writes its own `System/KillingFloor.log`, not the LaunchAgent's stdout: under `WINEDEBUG=-all` the stdout file holds only the MoltenVK banner. Read the mutator's `LogKFOracle` lines from the game's log.
+
 ### Exporting textures on the asset box
 
 `umodel-kf1.sh` runs `umodel` in a container, so everything it writes under `.tools/kf1/out` is owned by root. Run `docker run --rm -v "$PWD/out:/out" ubuntu:24.04 chmod -R a+rX /out/<package>` on that box before copying the folder off it.

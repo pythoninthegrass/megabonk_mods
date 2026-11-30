@@ -50,3 +50,58 @@ tasks:
     cmds:
       - task: :pack:install
         vars: {PACK: kf1}
+
+  oracle-build:
+    desc: "Compile the KFOracleCapture mutator with the SDK's UCC.exe under Wine"
+    summary: |
+      Usage: task kf1:oracle-build
+
+      Builds scripts/kf1_oracle/Classes/KFOracleCapture.uc into System/KFOracle.u with the staged
+      SDK's UCC.exe under Wine (package version 128/29), then copies the package to
+      .tools/kf1/oracle/KFOracle.u. It registers EditPackages=KFOracle and ServerPackages=KFOracle in
+      the game's KillingFloor.ini (backing it up first) and deletes any existing KFOracle.u before
+      "UCC.exe make", because make silently reuses an existing .u and would otherwise ship stale
+      bytecode. The game tree, Wine binary and prefix are host settings; override them with KF1_GAME,
+      MEGABONK_WINE and KF1_PREFIX in .env. Needs the staged Killing Floor install on this box. See
+      docs/kf1-mountain-pass.md.
+
+  oracle-capture:
+    desc: "Replay a pose list in the game and write per-pose screenshots via the KFOracle mutator"
+    summary: |
+      Usage: task kf1:oracle-capture -- [poses.json]
+
+      Runs the KFOracleCapture mutator headlessly against the staged game under Wine: it renders the
+      pose list (default .tools/kf1/oracle/poses.json) into System/KFOracle.ini, launches
+      KillingFloor.exe "KF-MountainPass.rom?Game=KFMod.KFGameType?Mutator=KFOracle.KFOracleCapture"
+      from a gui launchd agent, waits for the mutator to log each pose, and converts the BMPs it wrote
+      to .tools/kf1/oracle/shots as PNG. No keystroke injection: the mutator hides the HUD, places the
+      pawn and issues the console "shot" itself. It retries the launch because wined3d+MoltenVK stalls
+      at D3D init intermittently on Apple Silicon; KF1_ORACLE_ATTEMPTS, KF1_ORACLE_PRELOG_TIMEOUT,
+      KF1_ORACLE_LOAD_TIMEOUT and KF1_ORACLE_DONE_TIMEOUT tune the retry windows. Each pose logs a
+      "LogKFOracle: POSE id=... shot=... req=... act=..." line for scripts/kf1_oracle.py to parse.
+      Build the package with task kf1:oracle-build first. See docs/kf1-mountain-pass.md.
+    cmds:
+      - bash scripts/kf1_oracle/capture.sh "{{.CLI_ARGS | default "./.tools/kf1/oracle/poses.json"}}"
+
+  oracle-verify:
+    desc: "Check a captured pose log against its pose list and print the port transforms"
+    summary: |
+      Usage: task kf1:oracle-verify -- [log]
+
+      Pairs each pose in .tools/kf1/oracle/poses.json (KF1_ORACLE_POSES overrides it) with the
+      "LogKFOracle: POSE id=... req=... act=..." line the mutator logged, prints one JSON row per
+      pose with the requested and read-back values and the port position, forward and up from
+      kf1_mountain_pass.world_point, and exits nonzero when a pose never logged or drifted past the
+      read-back tolerance (1 unit and 1 rotation unit, --pos-tol and --rot-tol on the script). The
+      log defaults to the game's System/KillingFloor.log; pass another path after -- to check an
+      archived capture. See docs/kf1-mountain-pass.md.
+    vars:
+      POSES: '{{.KF1_ORACLE_POSES | default "./.tools/kf1/oracle/poses.json"}}'
+      LOG: '{{.CLI_ARGS | default "$HOME/steamapps/common/KillingFloor/System/KillingFloor.log"}}'
+    cmds:
+      - uv run python scripts/kf1_oracle.py verify --poses "{{.POSES}}" --log "{{.LOG}}"
+
+  oracle-test:
+    desc: "Run the KF1 oracle pose/parse/conversion tests"
+    cmds:
+      - uv run pytest tests/test_kf1_oracle.py -q

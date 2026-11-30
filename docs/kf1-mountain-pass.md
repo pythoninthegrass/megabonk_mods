@@ -48,7 +48,46 @@ A frame taken by typing `shot` carries the open console panel and the HUD, becau
 
 To record a pose, stand still with `set HUD bHideHUD True` applied, run `showdebug`, close the console and press `F9` for a coordinates frame, run `showdebug` again to turn it off, and press `F9` for a clean frame at the same spot. The two BMPs are consecutive `ShotNNNNN` files.
 
-No command that stops further waves from spawning has been found. Enemies begin to spawn within about a minute of the player entering the map, and `killzeds` clears them only until the next spawn, so a shot of an empty map has to be taken right after `killzeds`. A player without `god` is killed within seconds when standing near the crashed helicopter. Whether a mutator or a game setting can hold the map empty is an open question.
+No command that stops further waves from spawning has been found. Enemies begin to spawn within about a minute of the player entering the map, and `killzeds` clears them only until the next spawn, so a shot of an empty map has to be taken right after `killzeds`. A player without `god` is killed within seconds when standing near the crashed helicopter. Whether a mutator or a game setting can hold the map empty is an open question; see [Scripted pose capture with a mutator](#scripted-pose-capture-with-a-mutator) for the mutator attempt.
+
+## Scripted pose capture with a mutator
+
+Reading a pose off `showdebug` and pressing `F9` needs someone at the keyboard, and injecting those keystrokes into the Wine window is fragile: a `System Events` script that mistimes the frontmost app types into whatever else is focused. `KFOracleCapture` is a UE2 mutator that does the same work inside the game, so a pose list replays with no OS-level input at all: it hides the HUD, places the pawn, issues the console `shot` itself and logs what the engine ended up with.
+
+| Piece | Role |
+| --- | --- |
+| `scripts/kf1_oracle/Classes/KFOracleCapture.uc` | the mutator (canonical source) |
+| `scripts/kf1_oracle/build.sh` (`task kf1:oracle-build`) | compiles it with the SDK's `UCC.exe make` under Wine into `System/KFOracle.u` |
+| `scripts/kf1_oracle/capture.sh` (`task kf1:oracle-capture`) | renders the ini, launches the game, waits for the run, converts BMP to PNG |
+| `scripts/kf1_oracle.py` | the offline half: pose schema and loader, log parser, verified pose table, BMP to PNG, ini renderer, Unreal-to-port conversion |
+| `tests/test_kf1_oracle.py` (`task kf1:oracle-test`) | tests for the offline half |
+| `.tools/kf1/oracle/poses.json` | the pose list, gitignored because the coordinates come from the game |
+
+It loads as `?Mutator=KFOracle.KFOracleCapture` on the map URL, with `EditPackages=KFOracle` for the compile and `ServerPackages=KFOracle` under `[Engine.Engine]` so the server loads the package; `build.sh` and `capture.sh` add each entry to `KillingFloor.ini`, backing the file up first. Poses arrive through the class's `config(KFOracle)`: one `Poses=(Id="spawn",Loc=(X=..,Y=..,Z=..),Yaw=..,ViewPitch=..)` line per pose in `System/KFOracle.ini`, which `scripts/kf1_oracle.py:render_config_ini` writes from `poses.json`.
+
+Per pose the mutator runs `enablecheats` and `god`, applies `set HUD bHideHUD True`, sets the pawn's location and rotation and the controller's rotation, calls `shot`, and logs one line:
+
+```text
+LogKFOracle: POSE id=spawn shot=Shot00000.bmp req=1208.55,-1708.98,974.5,-40944,0 act=1208.55,-1708.98,974.5,-40944,0
+```
+
+`req` is what the pose list asked for and `act` is what the engine reports after the placement, so a pose is verified against its request without reading `showdebug` off a frame; the two have to agree within a unit and a rotation unit for the pose to be usable.
+
+`task kf1:oracle-verify` turns a game log and a pose list into that check: one JSON row per requested pose with `req`, `act`, whether the pose logged at all, and the port position, forward and up from `kf1_mountain_pass.world_point` computed from what the engine actually had rather than what was asked. A pose that never logged is reported, not dropped, and the command exits nonzero if any pose is missing or outside tolerance, so it works as a gate on a capture run.
+
+What cost time to find:
+
+- A server-side mutator has no local player. `Level.GetLocalPlayerController()` is `simulated`, so it answers `None` from the server, and on a listen server the human's server-side controller also has `Player == None` because `Player` is set client-side only. The working test while walking `Level.ControllerList` is `PlayerController(C) != None && C.Pawn != None`: bots are `AIController` and spectators have no pawn.
+- `ucc make` silently skips a package whose `.u` already exists, so an edited `.uc` looks like it did not compile. `build.sh` deletes `System/KFOracle.u` before running make.
+- UE2 has no `Actor.GetClass()`; concatenating an object into a string yields `Class.Instance`.
+- `foreach DynamicActors(class'Actor', A)` with `A.Destroy()` inside the loop silently killed the entire `Timer` body: the ticks stopped logging and the mutator looked dead while the game ran fine. Actor removal belongs in `CheckReplacement`, where returning `false` makes the engine remove the actor.
+- `shot` names each BMP with the next free number, so `ScreenShots/` has to be cleared before a run for pose *i* to land as `Shot{i:05d}.bmp`; `capture.sh` moves the previous frames aside.
+
+`CheckReplacement` returns `false` for `ZombieVolume` and `KFMonster`, which is the AC-level attempt at holding the map empty. It removes those actors on the engine's relevance pass, but whether it catches monsters spawned mid-wave has not been observed, so treat spawn suppression as unconfirmed until a captured frame shows an empty map.
+
+The launch is retried, because wined3d plus MoltenVK on Apple Silicon intermittently stalls at D3D device creation before UE2 opens `KillingFloor.log`: an empty log after about 35 seconds is that stall and not a mutator failure, and the same command launches and renders normally on another attempt. `KF1_ORACLE_ATTEMPTS`, `KF1_ORACLE_PRELOG_TIMEOUT`, `KF1_ORACLE_LOAD_TIMEOUT` and `KF1_ORACLE_DONE_TIMEOUT` tune the retry windows; `KF1_GAME`, `MEGABONK_WINE` and `KF1_PREFIX` name the game tree, Wine binary and prefix.
+
+Proven against the running game from its own log: the package loads (`LogKFOracle: KFOracleCapture loaded; poses=1`) and the `Timer` state machine runs (`tick N phase=N` lines). Not yet captured: the BMPs themselves, the six-pose table, and the port rendered at the same poses, all blocked on that launch stall.
 
 ## Contents of the map
 

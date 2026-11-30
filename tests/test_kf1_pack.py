@@ -24,6 +24,9 @@ PACK_SOURCES = [
 ]
 PACK_GENERATES = [".tools/bundles/windows/kf1", ".tools/bundles/linux/kf1"]
 
+# The oracle tasks drive the pose-capture mutator; they add no pack build leg.
+ORACLE_TASKS = ("oracle-build", "oracle-capture", "oracle-verify", "oracle-test")
+
 
 def write_mesh(work: Path, materials: list[dict]) -> None:
     mesh = {"meshes": [], "materials": materials, "collision": {"positions": [], "indices": []}, "perimeter": []}
@@ -124,7 +127,7 @@ def test_pack_rebuilds_only_when_a_pack_input_changes():
 def test_the_pack_builds_on_the_box_that_runs_it():
     """Both build boxes keep their own KF1 assets current, so there is no remote build leg."""
     tasks = yaml.safe_load(TASKFILE.read_text())["tasks"]
-    assert set(tasks) == {"pack", "install"}
+    assert set(tasks) == {"pack", "install", *ORACLE_TASKS}
     text = TASKFILE.read_text()
     for gone in ("KF1_UNITY_HOST", "KF1_UNITY_BIN", "REMOTE_REPO", "rsync", "/usr/bin/ssh"):
         assert gone not in text, gone
