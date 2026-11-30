@@ -41,7 +41,7 @@ tasks:
 
       Runs extract, level, pack and install. Every step skips itself when its inputs are
       unchanged, so rerunning is cheap. Needs the disc image in tools/thps1/disc/, the soundtrack
-      mp3s in tools/thps1/ost/ and Unity 2023.2.22f1; see docs/development.md. A running game only
+      mp3s in tools/thps1/ost/ and Unity {{.UNITY_VERSION}}; see docs/development.md. A running game only
       sees the pack and level after a relaunch.
     cmds:
       - task: extract

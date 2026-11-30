@@ -23,6 +23,78 @@ PACK_SOURCES = [
     ".tools/kf1/out/**/*.tga",
 ]
 PACK_GENERATES = [".tools/bundles/windows/kf1", ".tools/bundles/linux/kf1"]
+ROOT_TASKFILE = ROOT / "taskfile.yml"
+
+
+def resolve_unity_bin(env: dict, version: str = "2023.2.22f1") -> str:
+    """Run the Taskfile's own UNITY_BIN resolver with a controlled environment.
+
+    Uses the root Taskfile's set: ["e", "u", "pipefail"], so a resolver that aborts when no
+    editor is found fails here rather than only in task check.
+    """
+    script = yaml.safe_load(ROOT_TASKFILE.read_text())["vars"]["UNITY_BIN"]["sh"]
+    script = script.replace("{{.UNITY_VERSION}}", version)
+    base = {"HOME": str(env.pop("HOME", ROOT)), "PATH": "/usr/bin:/bin"}
+    result = subprocess.run(
+        ["bash", "-e", "-u", "-o", "pipefail", "-c", script],
+        env=base | env,
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout.strip()
+
+
+def fake_executable(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\nexit 0\n")
+    path.chmod(0o755)
+    return path
+
+
+def test_unity_bin_prefers_an_explicit_unity_bin_over_the_editor(tmp_path):
+    want = fake_executable(tmp_path / "custom/Unity")
+    assert resolve_unity_bin({"UNITY_BIN": str(want), "UNITY_EDITOR": str(fake_executable(tmp_path / "other/Unity"))}) == str(
+        want
+    )
+
+
+def test_unity_bin_honours_the_unity_editor_override(tmp_path):
+    want = fake_executable(tmp_path / "hub/Unity")
+    assert resolve_unity_bin({"UNITY_EDITOR": str(want)}) == str(want)
+
+
+def test_unity_bin_asks_the_hub_cli_before_guessing_a_path(tmp_path):
+    location = tmp_path / "Applications/Unity/Hub/Editor/2023.2.22f1/Unity.app"
+    want = fake_executable(location / "Contents/MacOS/Unity")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    cli = bin_dir / "unity"
+    cli.write_text(f"#!/bin/sh\nprintf '%s' '{{\"data\":[{{\"version\":\"2023.2.22f1\",\"location\":\"{location}\"}}]}}'\n")
+    cli.chmod(0o755)
+    jq = shutil.which("jq")
+    if jq is None:
+        pytest.skip("the resolver's Hub lookup needs jq")
+    (bin_dir / "jq").symlink_to(jq)
+    assert resolve_unity_bin({"PATH": f"{bin_dir}:/usr/bin:/bin", "UNITY_HUB_EDITOR_DIR": str(tmp_path / "empty")}) == str(want)
+
+
+def test_unity_bin_reports_nothing_when_no_editor_matches(tmp_path):
+    assert resolve_unity_bin({"PATH": "/usr/bin:/bin", "UNITY_HUB_EDITOR_DIR": str(tmp_path / "empty")}, "9999.99.99f1") == ""
+
+
+def test_no_taskfile_bakes_a_host_or_versioned_unity_path():
+    pack_builders = [ROOT_TASKFILE, ROOT / "taskfiles/pack.yml", ROOT / "taskfiles/kf1.yml", ROOT / "taskfiles/thps.yml"]
+    for path in pack_builders:
+        text = path.read_text()
+        for gone in ("/Users/", "/home/", "Unity.app/Contents/MacOS/Unity", "Editor/Unity.exe"):
+            assert gone not in text, f"{path.name} hardcodes {gone}"
+        assert "2023.2.22f1" not in text.replace('{{.UNITY_VERSION | default "2023.2.22f1"}}', ""), (
+            f"{path.name} bakes the editor version outside the UNITY_VERSION default"
+        )
+
 
 # The oracle tasks drive the pose-capture mutator; they add no pack build leg.
 ORACLE_TASKS = ("oracle-build", "oracle-capture", "oracle-verify", "oracle-test")

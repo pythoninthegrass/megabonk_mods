@@ -57,7 +57,7 @@ Run `task thps:verify-disc` (or set `DISC="path/to/disc.bin"`) to check your ima
 
 - **`thps2-tools not found`.** The repo was cloned without its submodules. Run `git submodule update --init` inside it.
 - **The disc check fails.** The image's sha256 does not match the pin above. Re-rip as a raw MODE2/2352 `.bin` of the USA release; other revisions and dump formats are not supported.
-- **Unity is not found.** The build looks for the Hub's default macOS install path. On Windows or Linux, set `UNITY_EDITOR` in `.env` to the editor executable.
+- **Unity is not found.** `pack:build` resolves the editor for `UNITY_VERSION` from `UNITY_BIN` or `UNITY_EDITOR`, then the Unity Hub CLI, then the Hub's install folders, on any OS. Point `UNITY_EDITOR` at the executable when it lives somewhere those do not reach. See [asset bundles](asset-bundles.md).
 - **The build stops with `No valid Unity Editor license found`.** Sign in to Unity Hub, keep a Personal license active and open any project once, which writes the license file the command line needs.
 - **The pack installs into the wrong folder, or nowhere.** Run `uv run scripts/game_paths.py` to see which Megabonk folder the tasks resolved, and set `MEGABONK_GAME_DIR` in `.env` if it is wrong. The pack lands in `UserData/LevelPacks/thps` and the level in `UserData/Levels`.
 - **The Warehouse is a placeholder box, or `pack 'thps' is not installed` is in the log.** The pack loads once per session, so quit Megabonk completely and launch it again after installing.

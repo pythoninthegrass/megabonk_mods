@@ -9,20 +9,27 @@ vars:
 
 tasks:
   build:
-    desc: "Build the test AssetBundle for Windows and Linux with Unity 2023.2.22f1 into .tools/bundles"
+    desc: "Build the test AssetBundle for Windows and Linux with Unity {{.UNITY_VERSION}} into .tools/bundles"
     summary: |
       Usage: task pack:build
 
-      Runs Assets/Editor/PackBuilder.cs in batch mode. Set UNITY_EDITOR in
-      .env to override the default Hub install path. See docs/asset-bundles.md.
+      Runs Assets/Editor/PackBuilder.cs in batch mode. The editor comes from the resolved
+      UNITY_BIN: UNITY_BIN or UNITY_EDITOR if one names an executable, then the Unity Hub CLI,
+      then the Hub's install folders for {{.UNITY_VERSION}}. Nothing is installed by this repo;
+      a box without the editor is told the version it is missing. See docs/asset-bundles.md.
     cmds:
-      - >-
-        "${UNITY_EDITOR:-/Applications/Unity/Hub/Editor/2023.2.22f1/Unity.app/Contents/MacOS/Unity}"
-        -batchmode -nographics -quit
-        -projectPath {{.PACK_PROJECT}}
-        -executeMethod {{.PACK_METHOD}}
-        -packOutput "$PWD/{{.PACK_OUTPUT}}"
-        -logFile -
+      - |
+        bin="{{.UNITY_BIN}}"
+        if [ ! -x "$bin" ]; then
+          echo "pack:build: Unity {{.UNITY_VERSION}} was not found." >&2
+          echo "  Set UNITY_BIN or UNITY_EDITOR in .env to the editor executable, or install it with 'unity install {{.UNITY_VERSION}}'." >&2
+          exit 1
+        fi
+        "$bin" -batchmode -nographics -quit \
+          -projectPath {{.PACK_PROJECT}} \
+          -executeMethod {{.PACK_METHOD}} \
+          -packOutput "$PWD/{{.PACK_OUTPUT}}" \
+          -logFile -
 
   install:
     desc: "Copy a built pack and its manifest into the game's UserData/LevelPacks (PACK=thps by default)"

@@ -2,17 +2,15 @@
 
 version: "3.0"
 
-vars:
-  UNITY_BIN: '{{.UNITY_EDITOR | default "/Applications/Unity/Hub/Editor/2023.2.22f1/Unity.app/Contents/MacOS/Unity"}}'
-
 tasks:
   pack:
     desc: "Build the kf1 Mountain Pass bundles for Windows and Linux with Unity"
     summary: |
       Usage: task kf1:pack
 
-      Run it on a box that has Unity 2023.2.22f1; UNITY_EDITOR in .env overrides the default Hub path
-      and the task names the editor it looked for when there is none. It builds the bundle from the
+      Run it on a box that has Unity {{.UNITY_VERSION}}; pack:build resolves the editor from UNITY_BIN
+      or UNITY_EDITOR, then the Unity Hub CLI, then the Hub's install folders, and names the version it
+      could not find. It builds the bundle from the
       converter outputs under .tools/kf1, mesh.json plus out/**/*.tga, so those have to be present and
       current on the building box. verify-pack runs first and names the material whose texture is
       missing instead of building a pack with holes in it. The build is incremental: a repeat run
@@ -32,9 +30,6 @@ tasks:
       - .tools/bundles/linux/kf1
     cmds:
       - uv run scripts/kf1_mountain_pass.py verify-pack
-      - |
-        bin="{{.UNITY_BIN}}"
-        [ -x "$bin" ] || { echo "task kf1:pack: Unity 2023.2.22f1 is not at $bin; install it (unity install 2023.2.22f1 or the Hub), point UNITY_EDITOR in .env at the editor, or build on the box that has it and bring .tools/bundles/<platform>/kf1 back" >&2; exit 1; }
       - task: :pack:build
         vars: {PACK_METHOD: Kf1MountainPassPack.Build}
 
