@@ -8,19 +8,21 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 GAME="${KF1_GAME:-$HOME/steamapps/common/KillingFloor}"
 WINE="${MEGABONK_WINE:-$HOME/Applications/wine11/Wine Devel.app/Contents/Resources/wine/bin/wine}"
+WINESERVER="$(dirname "$WINE")/wineserver"
 export WINEPREFIX="${KF1_PREFIX:-$HOME/Library/Application Support/CrossOver/Bottles/Steam}"
 export USER="${KF1_USER:-crossover}"
 export LOGNAME="$USER"
 export WINEDEBUG="${WINEDEBUG:--all}"
 OUT="${KF1_ORACLE_OUT:-$REPO/.tools/kf1/oracle}"
 POSES="${1:-$OUT/poses.json}"
-LOG="/tmp/kf1-wine.log"
+LOG="$OUT/wine.log"
 U="$(id -u)"
 LABEL="kf1.capture"
 PLIST="$HOME/Library/Application Support/Megabonk/launchd/$LABEL.plist"
 
 command -v launchctl >/dev/null || { echo "kf1:oracle:capture: launchctl not found" >&2; exit 1; }
 [ -x "$WINE" ] || { echo "kf1:oracle:capture: no Wine at $WINE" >&2; exit 1; }
+[ -x "$WINESERVER" ] || { echo "kf1:oracle:capture: no wineserver at $WINESERVER" >&2; exit 1; }
 [ -f "$GAME/System/KFOracle.u" ] || { echo "kf1:oracle:capture: build KFOracle.u first (build.sh)" >&2; exit 1; }
 [ -f "$POSES" ] || { echo "kf1:oracle:capture: no pose list at $POSES" >&2; exit 1; }
 
@@ -59,6 +61,7 @@ if compgen -G "$SHOTS/*.bmp" >/dev/null; then
     mkdir -p "$BK" && mv "$SHOTS"/*.bmp "$BK"/ 2>/dev/null || true
 fi
 
+mkdir -p "$OUT"
 : > "$LOG"
 rm -f "$GAME/System/KillingFloor.log"
 
@@ -90,20 +93,10 @@ cat > "$PLIST" <<PL
 </plist>
 PL
 
-# A game killed at a timeout leaves orphaned wineserver/winedevice processes, and the next
-# launch then hangs at D3D window creation with an empty KillingFloor.log, so take the whole
-# prefix down between attempts rather than killing only the game.
+# Stop the capture prefix so orphaned Wine processes cannot affect the next launch.
 wipe_wine() {
-    pkill -9 -f "KillingFloor.exe" 2>/dev/null || true
-    pkill -9 -f "start.exe /exec KillingFloor" 2>/dev/null || true
-    pkill -9 -x wine 2>/dev/null || true
-    pkill -9 -x wine64 2>/dev/null || true
-    pkill -9 -f "wineserver" 2>/dev/null || true
-    pkill -9 -f "winedevice.exe" 2>/dev/null || true
-    for _ in $(seq 1 10); do
-        ps -ax -o comm 2>/dev/null | grep -qiE "wineserver|KillingFloor.exe$" || return 0
-        sleep 1
-    done
+    "$WINESERVER" -k 2>/dev/null || true
+    "$WINESERVER" -w
 }
 
 wait_for() { # pattern deadline_seconds -> 0 found, 1 timeout

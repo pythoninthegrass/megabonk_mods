@@ -4,7 +4,7 @@ title: Script Killing Floor 1 pose and screenshot capture with a mutator
 status: In Progress
 assignee: []
 created_date: '2026-11-29 04:21'
-updated_date: '2026-11-30T01:45:00Z'
+updated_date: '2026-11-30T01:59:00Z'
 labels:
   - level
   - kf1
@@ -36,15 +36,15 @@ Context for a fresh session: the game is run from its Steam install on the Windo
 - [ ] #4 Whether the mutator can keep the map free of enemies is recorded: either it does, with the evidence, or the specific blocker is written down
 - [ ] #5 The six reference poses (spawn, a road, a building exterior, a building interior, a trader pod, the lake) are stored as a pose list and replayed to produce the oracle frames under the gitignored .tools tree
 - [ ] #6 A conversion from the logged Unreal pose to the port's coordinates is checked against `world_point` in scripts/level_geometry.py and the port is rendered at the same poses for comparison
-- [ ] #7 Docs are updated, including the mutator's build and run commands, and task check passes
+- [x] #7 Docs are updated, including the mutator's build and run commands, and task check passes
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -99,6 +99,8 @@ D. AC#6 uses world_point from scripts/kf1_mountain_pass.py:156 (the AC's level_g
 5. AC#6 port render at same poses via megabonk MCP; pose table + conversion in docs.
 6. AC#1 guest load-confirm (needs route C).
 7. Docs + taskfile kf1:oracle targets; conventional commit no attribution.
+
+Before bounded Wine capture, scope teardown to the configured KF1 Wine prefix. Inspection found active Steam in a separate prefix, and the existing global process matches can stop its Wine server. Verify scoped cleanup with a regression test and keep Steam running.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -141,4 +143,10 @@ AC STATUS:
 BLOCKER unchanged: the live Wine game stalls at wined3d/MoltenVK D3D device creation before UE2 opens KillingFloor.log (0-byte log), intermittent but currently ~100%; a plain no-mutator launch stalls too, so it is not mutator-side. docs/development.md records the two failure shapes and that DXVK was already ruled out (docs/development.md#plain-wine-on-the-authoring-mac: 32-bit d3d9 reaches 'DxvkAdapter: Failed to create device'), so the prefix was left untouched.
 
 RESUME BY: get one good launch (a good stretch makes capture.sh's retry loop land it), then read the DescribeControllers tick dump to confirm GetMyPC finds the pawn, capture Shot00000 at spawn, run task kf1:oracle-verify for AC#2, expand .tools/kf1/oracle/poses.json to the six poses, and render the port at those poses via the megabonk MCP. Two SSH sessions under the console user (100.77.144.19) were checked: one plain bash, one opencode -- benign, no GPU contention.
+
+Increment 4 (2026-11-29): Prefix-scoped cleanup and bounded live attempt. The existing global process-name kills could stop Steam in a different Wine prefix. capture.sh now uses the launch Wine binary's companion wineserver -k/-w with the configured KF1_PREFIX. A stubbed launch test failed on the old global kills and passed after the fix (28 focused tests). Both active Steam processes remained running across the attempt. No DLL changes, key injection, or mutator rebuild; the archived and installed KFOracle.u compared byte-for-byte equal.
+
+Live result: KF1_ORACLE_ATTEMPTS=3 task kf1:oracle-capture rendered the single spawn config, then all three GUI launches timed out before game logging. The final System/KillingFloor.log was 0 bytes, with no DescribeControllers, POSE line, or new BMP. task kf1:oracle-verify exited nonzero with found=false and matched=false. This is the documented pre-logging stall, so there is no player-controller evidence yet and no frame to assess whether mid-wave spawns are suppressed. The KF2 footage can guide layout only; candidate KF1 road, interior, and lake locations need the KF1 export and actual captured frames. Six-pose replay, port render comparison, and Windows guest package load remain open; confirm the live route before contacting the guest.
+
+Verification for increment 4: task check passed after the documentation updates (3,106 Python tests passed, one skipped and one expected failure; 2,874 mod tests passed; installer checks and lint passed). The build/run documentation criterion is complete. The controller, capture, spawn-suppression, pose replay, port comparison, and guest-load evidence is still pending; retain In Progress.
 <!-- SECTION:NOTES:END -->

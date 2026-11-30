@@ -1,17 +1,65 @@
 """Tests for the KF1 oracle pose/screenshot helper.
 
-Covers the pure logic only: pose-list loading, the Unreal-pose to port
+Covers pose-list loading, the Unreal-pose to port
 conversion checked against kf1_mountain_pass.world_point, mutator log parsing,
 the verified pose table built from a captured log, and BMP to PNG conversion.
-Game launching and the mutator itself live in docs.
+Capture cleanup is checked with stubbed Wine and launchctl commands.
 """
 
 import json
 import kf1_mountain_pass as kf1
 import kf1_oracle as oracle
 import math
+import os
 import pytest
+import subprocess
+from pathlib import Path
 from PIL import Image
+
+
+def test_capture_cleanup_only_stops_the_configured_wine_prefix(tmp_path, monkeypatch):
+    script = Path(__file__).resolve().parents[1] / "scripts/kf1_oracle/capture.sh"
+    system = tmp_path / "game/System"
+    system.mkdir(parents=True)
+    (system / "KFOracle.u").touch()
+    (system / "KillingFloor.ini").write_text("[Engine.Engine]\n")
+    (tmp_path / "Library/Application Support/Megabonk/launchd").mkdir(parents=True)
+    poses = tmp_path / "poses.json"
+    poses.write_text('[{"id":"spawn","location":[0,0,0],"yaw":0}]')
+    prefix = tmp_path / "KF1 prefix"
+    calls = tmp_path / "cleanup"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    commands = {
+        "wine": "exit 0",
+        "wineserver": 'printf "%s|%s\\n" "$WINEPREFIX" "$*" >> "$CLEANUP_LOG"',
+        "pkill": 'printf "global|%s\\n" "$*" >> "$CLEANUP_LOG"',
+        "launchctl": (
+            'if [ "$1" = bootstrap ]; then printf "%s\\n" "Log file open" '
+            '"KFOracleCapture loaded" "KFOracleCapture done" > "$KF1_GAME/System/KillingFloor.log"; fi'
+        ),
+        "sleep": "exit 0",
+        "uv": "exit 0",
+    }
+    for name, command in commands.items():
+        executable = bin_dir / name
+        executable.write_text(f"#!/bin/sh\n{command}\n")
+        executable.chmod(0o755)
+
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("MEGABONK_WINE", str(bin_dir / "wine"))
+    monkeypatch.setenv("KF1_GAME", str(system.parent))
+    monkeypatch.setenv("KF1_PREFIX", str(prefix))
+    monkeypatch.setenv("KF1_ORACLE_OUT", str(tmp_path / "oracle"))
+    monkeypatch.setenv("KF1_ORACLE_ATTEMPTS", "1")
+    monkeypatch.setenv("CLEANUP_LOG", str(calls))
+    result = subprocess.run(
+        ["bash", str(script), str(poses)], capture_output=True, text=True, timeout=10
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert calls.read_text().splitlines() == [f"{prefix}|-k", f"{prefix}|-w"] * 2
 
 
 def test_pose_from_dict_reads_all_fields():

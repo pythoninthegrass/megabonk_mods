@@ -341,9 +341,9 @@ Driving the game from outside needs care. `screencapture -x` works from a Launch
 
 Three things about launching it from a script took time to learn:
 
-- A game killed at a timeout leaves orphaned `wineserver` and `winedevice.exe` processes, and the next launch then hangs at window creation with `KillingFloor.log` at 0 bytes. Tear the prefix fully down between attempts (`pkill -9` on `KillingFloor.exe`, `wine`, `wineserver` and `winedevice.exe`, then wait until none remain) rather than killing only the game.
+- A game killed at a timeout can leave orphaned Wine processes and interfere with the next launch. The capture script uses the `wineserver` next to the configured Wine binary to stop and wait for the server for `KF1_PREFIX` only. Use a prefix without Steam or other apps running in it. Process-name matches can also stop Wine clients in other prefixes.
 - Distinguish the two failure shapes: an empty `KillingFloor.log` after about 35 seconds means wined3d stalled at D3D device creation and nothing the mutator does is involved, while a log that opened but never prints `KFOracleCapture loaded` is a package or `ServerPackages` problem. `capture.sh` fails fast on the first and retries, which costs about 35 seconds per bad attempt instead of a full timeout.
-- The engine writes its own `System/KillingFloor.log`, not the LaunchAgent's stdout: under `WINEDEBUG=-all` the stdout file holds only the MoltenVK banner. Read the mutator's `LogKFOracle` lines from the game's log.
+- Read the mutator's `LogKFOracle` lines from the game's own `System/KillingFloor.log`. The LaunchAgent writes to `.tools/kf1/oracle/wine.log`, which usually holds only the MoltenVK banner under `WINEDEBUG=-all`.
 
 ### Exporting textures on the asset box
 
