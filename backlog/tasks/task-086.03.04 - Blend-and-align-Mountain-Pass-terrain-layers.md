@@ -1,10 +1,10 @@
 ---
 id: TASK-086.03.04
 title: Blend and align Mountain Pass terrain layers
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-27 21:46'
-updated_date: '2026-11-30T07:52:00Z'
+updated_date: '2026-11-30T07:53:00Z'
 labels:
   - kf1
   - level
@@ -36,10 +36,10 @@ Consume the preceding layer inventory. terrain_primitive currently emits solid v
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
+- [x] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -80,3 +80,15 @@ Two things the captures leave open, both recorded in `docs/kf1-mountain-pass.md`
 
 `task kf1:pack` could not find Unity 2023.2.22f1 in `/Applications/Unity/Hub/Editor/2023.2.22f1` because the resolver's `probe()` never tried the Mac app-bundle layout; it looked for `<root>/Contents/MacOS/Unity`, `<root>/Unity` and `<root>/Unity.exe`, not `<root>/Unity.app/Contents/MacOS/Unity`. Fixed in the root Taskfile with a `<root>/*.app/Contents/MacOS/Unity` candidate, which keeps `tests/test_kf1_pack.py::test_no_taskfile_bakes_a_host_or_versioned_unity_path` honest because no literal host path appears.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The Mountain Pass terrain renders its painted layers instead of one flat vertex color. `prepare` emits one submesh per paintable slot, lowest first: the base keeps the whole 256x256 vertex table (so samples, collision and grounded anchors are untouched) and each later layer welds only the cells any corner of which it paints. A layer's renormalized weight rides in its own vertices as `rgba = [w,w,w,255]` so the existing `MegabonkLevels/Colors Vertex Tint` fragment scales its diffuse; the base pass is OPAQUE and the layers are `alphaMode: ADD`, which the pack importer maps to `Blend One One` with depth write left on. Order independent, no splat shader, no atlas.
+
+Mask orientation is identity, settled by correlating each mask with the heightmap's slope under all eight dihedral transforms (rock reads 2.57x the mean slope at identity, never above 1.45x elsewhere) and pinned by `test_the_exported_masks_share_the_heightmaps_row_and_column_order`. A layer whose diffuse names another layer's mask is decoration, which drops the flat 127 gray slot 7. `unpack_map` takes the parsed layers as a required keyword argument; `terrain_primitive` and `TERRAIN_RGBA` are gone.
+
+AC#2 parity held: collision positions and indices, the perimeter, and the base primitive's positions and indices are equal to a baseline regenerated from `git show HEAD:scripts/kf1_mountain_pass.py`, and all 2155 brush meshes are identical compared by material name. Terrain went 1 to 6 primitives, materials 214 to 220. AC#3 matched views are in `.tools/kf1/oracle/replay-terrain/` (`CAPTURE.md`, `verified-poses.json`, `port/`, `pairs/`, `crops/`): rock on the cliff with gravel and dirt at the `road` shoulder, and dirt path, gravel band, grass shoulders and rock boulder at `trader`, with the flat mid-green ground gone at all six poses.
+
+3142 Python tests pass (11 new), `task check` is green, and `docs/kf1-mountain-pass.md` gained the blend, the orientation, the mask-as-diffuse rule and the new capture directory. Two follow-ups are left open and documented: whether the port's darker, cooler ground is a defect needs one native-guest frame at `trader` (Wine reads 2.05 to 2.30x the guest's mean luma), and whether slot 7 really tints the 19% `Main_DecoFoliage` covers needs one native frame at such a spot. `task kf1:pack` also needed the Taskfile fix in 9cfa57f: the Unity resolver never probed the Mac `Unity.app` bundle layout.
+<!-- SECTION:FINAL_SUMMARY:END -->
