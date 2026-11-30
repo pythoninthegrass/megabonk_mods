@@ -4,7 +4,7 @@ title: Script Killing Floor 1 pose and screenshot capture with a mutator
 status: In Progress
 assignee: []
 created_date: '2026-11-29 04:21'
-updated_date: '2026-11-30T05:54:00Z'
+updated_date: '2026-11-30T05:59:00Z'
 labels:
   - level
   - kf1
@@ -30,7 +30,7 @@ Context for a fresh session: the game is run from its Steam install on the Windo
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [x] #1 The mutator package compiles on the Windows guest with the UCC.exe shipped in the game's System folder, confirmed from UCC's own output, and the package it produces matches the Wine-built one apart from the package GUID
+- [ ] #1 The mutator package compiles on the Windows guest with the Killing Floor SDK's UCC.exe (app 1260, which installs into the game folder), confirmed from UCC's own output, and the package it produces matches the Wine-built one apart from the package GUID
 - [ ] #2 The package loads in the running game on the Windows guest, confirmed from the game's own log (the Wine-route load is already proven)
 - [x] #3 A single console or startup action places the player at a given location, yaw and view pitch, and the pose reported by `showdebug` matches the requested one within one Unreal unit and one rotation unit
 - [x] #4 A list of poses is replayed with no keystroke injection: each pose produces one clean screenshot (no HUD, no console) and one log line holding the pose and the screenshot name
@@ -78,7 +78,7 @@ Approach (researched 2026-11-30, pre-implementation; pending Lance approval on t
 ## Open decisions to confirm before implementing
 A. Dependency: 086.03.11 is still In Progress (AC#1,3,4,5,6,7 open). Its pose/screenshot ACs are essentially what this mutator delivers, so 086.03.12 unblocks 086.03.11, not the reverse. OK to build 086.03.12 now with that overlap, or close/sequence 086.03.11 first?
 B. Build host: compile under Wine on this Mac (fast, self-contained, same UCC.exe+Classes) and use the guest only to confirm it loads (recommended), vs. literally compiling on the guest as AC#1 states.
-C. Guest access: the GPU guest is fedora's win11-ltsc (RTX 500 Ada passthrough). Which SSH route is live right now (086.03.10 used `ssh lance@100.98.43.12`, not in CLAUDE.local.md)? Is it up / on console?
+C. Guest access: the GPU guest is the `win11-ltsc` domain on the Fedora host (RTX 500 Ada passthrough). RESOLVED: SSH to its tailnet address, recorded under "Windows 11 VM on fedora" in `CLAUDE.local.md`, works from the authoring Mac in BatchMode with host keys already verified there. `query user` reads `Disc`, so a GUI launch needs the console-session attach; a console build like `UCC.exe make` does not.
 D. AC#6: confirm `scripts/kf1_mountain_pass.py` (not level_geometry.py) is the intended world_point reference.
 
 ## Decisions approved by Lance (2026-11-29)
@@ -149,7 +149,7 @@ AC STATUS:
 
 BLOCKER unchanged: the live Wine game stalls at wined3d/MoltenVK D3D device creation before UE2 opens KillingFloor.log (0-byte log), intermittent but currently ~100%; a plain no-mutator launch stalls too, so it is not mutator-side. docs/development.md records the two failure shapes and that DXVK was already ruled out (docs/development.md#plain-wine-on-the-authoring-mac: 32-bit d3d9 reaches 'DxvkAdapter: Failed to create device'), so the prefix was left untouched.
 
-RESUME BY: get one good launch (a good stretch makes capture.sh's retry loop land it), then read the DescribeControllers tick dump to confirm GetMyPC finds the pawn, capture Shot00000 at spawn, run task kf1:oracle-verify for AC#2, expand .tools/kf1/oracle/poses.json to the six poses, and render the port at those poses via the megabonk MCP. Two SSH sessions under the console user (100.77.144.19) were checked: one plain bash, one opencode -- benign, no GPU contention.
+RESUME BY: get one good launch (a good stretch makes capture.sh's retry loop land it), then read the DescribeControllers tick dump to confirm GetMyPC finds the pawn, capture Shot00000 at spawn, run task kf1:oracle-verify for AC#2, expand .tools/kf1/oracle/poses.json to the six poses, and render the port at those poses via the megabonk MCP. Two SSH sessions under the console user on the CrossOver box were checked: one plain bash, one opencode -- benign, no GPU contention.
 
 Increment 4 (2026-11-29): Prefix-scoped cleanup and bounded live attempt. The existing global process-name kills could stop Steam in a different Wine prefix. capture.sh now uses the launch Wine binary's companion wineserver -k/-w with the configured KF1_PREFIX. A stubbed launch test failed on the old global kills and passed after the fix (28 focused tests). Both active Steam processes remained running across the attempt. No DLL changes, key injection, or mutator rebuild; the archived and installed KFOracle.u compared byte-for-byte equal.
 
@@ -200,4 +200,6 @@ Two corrections. The earlier note that the guest's recorded address had gone sta
 AC wording: the original AC #1 said "the SDK's UCC". Neither route has ever used the standalone SDK; both use the UCC.exe that ships in the game's System folder, which is what the split criterion now says.
 
 Still open on #2: the guest's session reads Disc, so a GUI launch needs the console-session attach through an admin scheduled task, and launching the game starts a Steam play session that can disconnect another box.
+
+Correction to the increment-6 note (2026-11-30): its claim that neither route uses the standalone SDK is wrong, and criterion #1 has been restored to say the SDK's UCC.exe. The SDK (app 1260) installs into the game folder and is what adds KFEd.exe and UCC.exe to System/, so the base game (app 1250) ships no UCC.exe at all. Evidence: the guest's steamapps holds appmanifest_1260.acf (name "Killing Floor SDK", installdir "KillingFloor"), and System/UCC.exe plus System/KFEd.exe hash identically on the guest and in the staged tree on the authoring Mac (UCC.exe sha256 6945f4be...d82a5f on both). Both the native guest compile and the Wine compile therefore used the SDK's UCC.exe, which is what the criterion always asked for.
 <!-- SECTION:NOTES:END -->
