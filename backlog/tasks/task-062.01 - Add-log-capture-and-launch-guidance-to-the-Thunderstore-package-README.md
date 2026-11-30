@@ -4,7 +4,7 @@ title: Add log-capture and launch guidance to the Thunderstore package README
 status: In Progress
 assignee: []
 created_date: '2026-11-09T23:55:00Z'
-updated_date: '2026-11-14 23:33'
+updated_date: '2026-11-14 23:34'
 labels:
   - docs
   - thunderstore
@@ -64,6 +64,8 @@ AC #6 blocked: PATCH /api/cyberstorm/package/pythoninthegrass/Megabonk_Level_Edi
 Nothing changed on the live page: readme GET returned 200 and matched git HEAD before the attempt, and latest remains 0.2.0 with an unchanged date_created. Remaining step for AC #6: apply pkg/README.md through the site's README editor signed in as the pythoninthegrass owner (or Session auth), then re-verify with GET /api/experimental/package/pythoninthegrass/Megabonk_Level_Editor/0.2.0/readme/ and confirm version_number stays 0.2.0.
 
 Committed as 032e5c4 docs(thunderstore): add manager launch and log-capture guidance to the package README
+
+DoD #2 recorded as not applicable: the change is player-facing prose in pkg/README.md plus documentation corrections, so no new testable logic was introduced. Existing coverage still applies and ran green - the Thunderstore package tests assert README.md in the built ZIP, and markdownlint covers the markdown. DoD #4 is the pair of conventional commits 032e5c4 and the backlog record commit, both without attribution.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
@@ -86,7 +88,7 @@ Related: TASK-068 tracks the megabonkmod.party Cross-Origin-Resource-Policy: sam
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [x] #1 task check passes
-- [ ] #2 Tests written first for testable logic
+- [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
