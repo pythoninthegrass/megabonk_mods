@@ -339,10 +339,23 @@ Driving the game from outside needs care. `screencapture -x` works from a Launch
 
 `task kf1:oracle-build` and `task kf1:oracle-capture` compile and run the `KFOracleCapture` mutator, which sets the player pose from coordinates, hides the HUD and writes a screenshot per pose from inside the game, so a pose list replays with no key injection at all. The mutator, the harness and the pose schema are documented in [Scripted pose capture with a mutator](kf1-mountain-pass.md#scripted-pose-capture-with-a-mutator).
 
-Three things about launching it from a script took time to learn:
+The successful unattended Mountain Pass capture used Wine 11.18 with a fresh KF1-only prefix (`.tools/kf1/oracle/fresh11` on the authoring Mac). Plain D3D9 rendered the lobby in that prefix but crashed in `CreateDirect3D` in the old CrossOver bottle. D3D9 also failed to reach capture in the fresh prefix. The specific cause of the D3D9 failure is unknown.
+
+To reproduce the successful launch, keep the GUI LaunchAgent and `System` working directory described above. Copy `KillingFloor.ini` to `KFOracleD3D.ini` beside it and set `RenderDevice=D3DDrv.D3DRenderDevice` under `[Engine.Engine]` in the copy. With the mutator installed and `KFOracle.ini` populated, pass these arguments after `KillingFloor.exe`, using one map URL:
+
+```text
+KF-MountainPass.rom?Game=KFMod.KFGameType?Mutator=KFOracle.KFOracleCapture?QuickStart=1
+-windowed
+-nosplash
+-log=KFOracleQuick.log
+-FORCEFLUSH
+ini=KFOracleD3D.ini
+```
+
+`QuickStart=1` bypassed Ready: the mutator found a player pawn on its first tick, captured the helicopter view, and quit normally. This was a separate LaunchAgent run, not a successful run of the stock capture task. Check the `POSE` line in `System/KFOracleQuick.log` against the newly written BMP. For `spawn`, X, Y, yaw, and view pitch matched, but actual Z was 983.50 versus the requested 974.50. The log predicted `Shot00000.bmp`; the file was `Shot00004.bmp`. The image exists, but the pose did not pass verification.
 
 - A game killed at a timeout can leave orphaned Wine processes and interfere with the next launch. The capture script uses the `wineserver` next to the configured Wine binary to stop and wait for the server for `KF1_PREFIX` only. Use a prefix without Steam or other apps running in it. Process-name matches can also stop Wine clients in other prefixes.
-- Distinguish the two failure shapes: an empty `KillingFloor.log` after about 35 seconds means wined3d stalled at D3D device creation and nothing the mutator does is involved, while a log that opened but never prints `KFOracleCapture loaded` is a package or `ServerPackages` problem. `capture.sh` fails fast on the first and retries, which costs about 35 seconds per bad attempt instead of a full timeout.
+- The stock capture script retries if the engine log stays empty for about 35 seconds. An empty log has been observed both at a visibly rendering lobby and at a `Critical Error` dialog. Inspect the game window and Wine FPS output before diagnosing a renderer stall. If the map is up but the mutator never logs `KFOracleCapture loaded`, check the map URL and package installation.
 - Read the mutator's `LogKFOracle` lines from the game's own `System/KillingFloor.log`. The LaunchAgent writes to `.tools/kf1/oracle/wine.log`, which usually holds only the MoltenVK banner under `WINEDEBUG=-all`.
 
 ### Exporting textures on the asset box
