@@ -1,10 +1,10 @@
 ---
 id: TASK-086.03.08
 title: Match Mountain Pass lighting and validate against original KF1 views
-status: Done
+status: In Progress
 assignee: []
 created_date: '2026-11-27 21:46'
-updated_date: '2026-11-30T21:35:00Z'
+updated_date: '2026-11-30T21:49:00Z'
 labels:
   - kf1
   - level
@@ -16,19 +16,14 @@ references:
   - tests/test_kf1_mountain_pass.py
   - scripts/kf1_lighting.py
   - tests/test_kf1_lighting.py
+  - src/MegabonkLevels.Mod/shader_remap.cs
+  - tests/MegabonkLevels.Tests/shader_remap_tests.cs
 documentation:
   - docs/kf1-mountain-pass.md
   - docs/asset-bundles.md
 modified_files:
-  - scripts/kf1_lighting.py
-  - tests/test_kf1_lighting.py
-  - scripts/kf1_mountain_pass.py
-  - tests/test_kf1_mountain_pass.py
-  - tests/test_kf1_pack.py
-  - unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs
-  - unity/pack-authoring/Assets/Kf1Surface.shader
-  - taskfiles/kf1.yml
-  - docs/kf1-mountain-pass.md
+  - src/MegabonkLevels.Mod/shader_remap.cs
+  - tests/MegabonkLevels.Tests/shader_remap_tests.cs
 parent_task_id: TASK-086.03
 priority: medium
 ordinal: 311000
@@ -80,6 +75,8 @@ Lighting implemented and calibrated (2026-11-30). scripts/kf1_lighting.py now re
 Black-masked translucent cards: root cause and fix (2026-11-30). The user's report that "some of the trees have a black mask that should be translucent", with the lake view as the example, was neither lighting nor blend mode. Unity's TextureImporter leaves alphaSource at None, so an imported texture samples a constant 1 for alpha, the KF1 shader's clip(result.a - _Cutoff) never discarded a texel, and umodel's keyed background - which it leaves in the RGB of those sheets - painted over the world as a black card. Adding a clip to the shader changes nothing while the import is broken, which is where the first attempt went wrong. LoadTexture now imports FromInput with alphaIsTransparency for every surface that cuts with its alpha, masked or blended, decided by the new UsesAlpha, with _UseAlpha on the same rule. Three sheets (woodlogpile, High_Voltage, Grunge_Decal_2) carry the key in the RGB behind an all-opaque alpha channel, so color_key() and keyed_texture() bake a transparent PNG under .tools/kf1/keyed/ in Python, because the batch pack build has no postprocessor hook that can decode umodel's run-length TGAs. A MODULATE sheet has no SrcAlpha to thin its black texels, so the converter reports alpha_coverage for the two blended sheets whose alpha does cut (FBGlass, Grunge_2_SHDR) and the builder gives those a 0.5 cut. Attribution came from .tools/kf1/lighting/small/rasterize.py extended to keep a nearest-surface depth test and sample the covering texel: it named Tree_C_BranchVariant, GUP-TW-FirBranchDead, Tree_J_Branch and WireMeshFence as the black surfaces and showed the sampled texels as RGB 1,1,1 alpha 0, which no shading model turns into black. Measured effect over the matched poses: pixels within 10 luma of black fell from 18.9% to 5.6% of the interior middle region, 7.0% to 3.9% at lake, 6.8% to 4.0% at trader. Six masked textures still keep over 10% of their texels opaque and near black (MerlinHC3DestroyedExteriorDiffuse 46%, CivCarTex and KFTWBusTex about 21%, MudGround, Woodboxes and GUP-GravelRocksScattered 13-15%); those are painted shading, the border test correctly refuses them, and they are documented rather than keyed.
 
 Non-recolor verification and the superseded exposure claims (2026-11-30). Two earlier notes here are wrong and should not be acted on: Wine does not read 2.05 to 2.30 times the native guest, and the port is not 2.2 to 4.9 times the native exposure. Both came from whole-file means over native BMPs whose pixels past x=2083, y=774 are black padding; measured inside each side's real viewport at matched regions, Wine tracks native within 3%. The port's own numbers are the 18-region table in docs/kf1-mountain-pass.md#which-reference-frame-to-compare-brightness-against. That the lighting cannot recolor anything else is verified rather than argued: the shader, materials and uniforms ship inside the kf1 AssetBundle, no mod code writes RenderSettings.fog, fogColor or skybox (the only writer in the mod is prefab_thumbnails.cs, which restores what it saved), and neither commit touches src/, so the running mod is byte-identical to before the work. uv run scripts/run.py shader-report on a stock Forest level lists no MegabonkLevels/KF1 Surface material among the scene's shaders. Shipped as 5e01283 (lighting: kf1_lighting.py, its tests, the shader, the taskfile leg, the builder's BindLighting and RecalculateNormals) and 6aee8ae (keyed masks and the alpha import: converter, its tests, LoadTexture and UsesAlpha); task check, 3201 passed, and no ripped asset, package or frame is committed.
+
+CORRECTION to the two notes above, and the task reopens (2026-11-30 evening). The lighting was never reaching the GPU. The mod's ShaderRemap rewrites a pack material's shader to the game's toon surface unless the authoring name is one it leaves alone, and MegabonkLevels/KF1 Surface was not on that list, so all 219 KF1 materials reached the frame as "MK/Toon/Built-in/Standard/Simple + Outline" with their _Kf1* uniforms dropped. Evidence: uv run scripts/run.py material-dump MountainPass reported shaders {"MK/Toon/Built-in/Standard/Simple + Outline": 219} and no material carried _Kf1Lighting; after adding the shader to ShaderRemap.PackShaderNames the same call reports {"MegabonkLevels/KF1 Surface": 219}. Consequences: (1) the rmse 0.369 to 0.321 improvement in the earlier note is real but attributed wrongly - those frames were toon-rendered, so it came from RecalculateNormals and the keyed-alpha import, not from the bound sun, ambient or fog; (2) the whole per-setting table in docs/kf1-mountain-pass.md was describing uniforms that were discarded, and the doc now says so where the table sits; (3) the calibration constants ambient 0.50, sun scale 0.40 and fill 0.5 are a fit to toon-shader frames and are provisional until refitted against frames the KF1 shader actually renders. What is unaffected and still holds: the keyed-alpha fix (the toon shader clips on alpha too, and the black cards are measurably gone), the T3D reader, and the AC #2 verification that no other map moves. Two fixes landed with this correction, both test-first: ShaderRemap keeps MegabonkLevels/KF1 Surface (KeepsKf1SurfaceShader), and Kf1MountainPassPack now binds the lighting onto the terrain's ADD layers as well, because their splat weights sum to one so one scalar on every additive pass is that scalar applied once - measured, the second change alone moves nothing while the remap is in force, which is what the frames being pixel-identical showed. Remaining for this task: recapture the six poses under the real shader, refit AMBIENT_FLOOR, SUN_SCALE and SUN_FILL against the guest-native luma, and settle the one new symptom the first real-shader frame shows (the open ground washes toward the fog color at ranges where the toon frames did not, so the fog band or the distance term needs checking); the sky dome and the DecoLayers gaps stand as documented limits.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
