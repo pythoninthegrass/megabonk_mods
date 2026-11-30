@@ -4,7 +4,7 @@ title: Script Killing Floor 1 pose and screenshot capture with a mutator
 status: In Progress
 assignee: []
 created_date: '2026-11-29 04:21'
-updated_date: '2026-11-30T05:17:00Z'
+updated_date: '2026-11-30T05:54:00Z'
 labels:
   - level
   - kf1
@@ -30,13 +30,14 @@ Context for a fresh session: the game is run from its Steam install on the Windo
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A mutator package compiles with the SDK's UCC on the Windows guest and loads in the game on both the Windows guest and the authoring Mac's Wine route, confirmed from the game's own log
-- [x] #2 A single console or startup action places the player at a given location, yaw and view pitch, and the pose reported by `showdebug` matches the requested one within one Unreal unit and one rotation unit
-- [x] #3 A list of poses is replayed with no keystroke injection: each pose produces one clean screenshot (no HUD, no console) and one log line holding the pose and the screenshot name
-- [x] #4 Whether the mutator can keep the map free of enemies is recorded: either it does, with the evidence, or the specific blocker is written down
-- [x] #5 The six reference poses (spawn, a road, a building exterior, a building interior, a trader pod, the lake) are stored as a pose list and replayed to produce the oracle frames under the gitignored .tools tree
-- [x] #6 A conversion from the logged Unreal pose to the port's coordinates is checked against `world_point` in scripts/level_geometry.py and the port is rendered at the same poses for comparison
-- [x] #7 Docs are updated, including the mutator's build and run commands, and task check passes
+- [x] #1 The mutator package compiles on the Windows guest with the UCC.exe shipped in the game's System folder, confirmed from UCC's own output, and the package it produces matches the Wine-built one apart from the package GUID
+- [ ] #2 The package loads in the running game on the Windows guest, confirmed from the game's own log (the Wine-route load is already proven)
+- [x] #3 A single console or startup action places the player at a given location, yaw and view pitch, and the pose reported by `showdebug` matches the requested one within one Unreal unit and one rotation unit
+- [x] #4 A list of poses is replayed with no keystroke injection: each pose produces one clean screenshot (no HUD, no console) and one log line holding the pose and the screenshot name
+- [x] #5 Whether the mutator can keep the map free of enemies is recorded: either it does, with the evidence, or the specific blocker is written down
+- [x] #6 The six reference poses (spawn, a road, a building exterior, a building interior, a trader pod, the lake) are stored as a pose list and replayed to produce the oracle frames under the gitignored .tools tree
+- [x] #7 A conversion from the logged Unreal pose to the port's coordinates is checked against `world_point` in scripts/level_geometry.py and the port is rendered at the same poses for comparison
+- [x] #8 Docs are updated, including the mutator's build and run commands, and task check passes
 <!-- AC:END -->
 
 ## Definition of Done
@@ -189,4 +190,14 @@ Increment 5 complete (2026-11-30): AC #5 closed. The scout-camera recipe worked:
 The lake landmark is settled from the export: no bWaterZone on any of the 11 ZoneInfo actors, no water texture beyond 25Tex.Common.WaterSplash, one GUP-Stream at (-2580,-228,-8), and one GUP-ViewpointPlatform at (-3504,4656,-64) with its StreeLamp at (-3970,4309), GUP-PicnicBench at (-3236,4328) and GUP-CamperTrailer at (-3176,3720). KF1 Mountain Pass has no lake; the hazy water under the boardwalk in the KF2 footage is a KF2 addition, so the sixth pose frames the KF1 viewpoint boardwalk and keeps the id "lake".
 
 Two port-side findings for the camera work: while editor mode is open, EditorMode.Fly re-applies its own pose every frame so the harness camera command appears to do nothing, and hud off does not hide the editor palette, so port renders are taken with editor off after teleporting the pawn out of frame (teleport refuses y below the kill floor at -72). docs/kf1-mountain-pass.md gains the six-pose table, the per-pose alignment notes, the port-render procedure, the no-lake finding replacing the KF2-vs-KF1 open question, and the ShotCount and unsigned-viewpitch (requested -1274 logs 64262) gotchas; docs/development.md gains the reused-prefix wglSwapBuffers page-fault shape and the GPU-contention rule. AC #1 remains open for the Windows guest load confirmation, which stays deferred by scope. task check passed (3,110 Python tests, one skip, one expected failure); focused oracle tests 32 passed; markdownlint clean on both docs.
+
+Increment 6 (2026-11-30): AC #1 split into the compile leg (#1) and the guest load leg (#2); the compile leg is done. Compiled on the Windows GPU guest over SSH as a console build only: no GUI launch, no console-session attach, no Steam. Identity confirmed first (the GPU-passthrough guest, RTX 500 Ada present; host keys already verified, connected under strict host key checking). Staged KFOracle/Classes/KFOracleCapture.uc with its sha256 checked against the repository file, backed up System/KillingFloor.ini as KillingFloor.ini.bak-kforacle, registered EditPackages=KFOracle after the EditPackages=FrightScript anchor, then ran UCC.exe make from System. UCC reported "Mutator exported successfully: KFOracle.KFOracleCapture" and exited 0; KFOracle.u is 10652 bytes. All 30 shipped .u files hash identical to the pre-run snapshot, so the only change under System is the new KFOracle.u; ServerPackages was not touched, so the game does not load the package. Rollback copies of System/*.u, the pre-run hash list, the build script and the UCC log live in a scratch directory under the guest's user profile.
+
+Parity: rebuilding the same source under Wine on the authoring Mac produces the same length and differs from the guest package in exactly 16 bytes at offset 36, the package GUID Unreal randomizes per build. Bytecode and everything else are byte-identical, so the Wine-route artifact and a native Windows build are the same package.
+
+Two corrections. The earlier note that the guest's recorded address had gone stale was wrong: it conflated the two win11-ltsc guests, the software-rendered one on the asset box and the GPU-passthrough one; the GPU guest's tailnet node is online and its domain is running. And task kf1:oracle-build carries desc and summary but no cmds, so it exits 0 having compiled nothing; the path that works is "bash scripts/kf1_oracle/build.sh". Docs name the task, so that is a trap worth fixing.
+
+AC wording: the original AC #1 said "the SDK's UCC". Neither route has ever used the standalone SDK; both use the UCC.exe that ships in the game's System folder, which is what the split criterion now says.
+
+Still open on #2: the guest's session reads Disc, so a GUI launch needs the console-session attach through an admin scheduled task, and launching the game starts a Steam play session that can disconnect another box.
 <!-- SECTION:NOTES:END -->
