@@ -15,6 +15,7 @@ from build_thps_level import (
     SHRINE_COUNT,
     SHRINE_KINDS,
 )
+from collections import Counter
 from pathlib import Path
 from PIL import Image
 from warehouse_surface import UPRIGHT_PITCH
@@ -27,6 +28,9 @@ LEVEL_NAME = "kf1-mountain-pass.mblevel.json"
 PACK_ID = "kf1"
 PACK_ASSET = "MountainPass"
 PACK_VERSION = "1.0.0"
+UE2_MATERIAL_CLASS_FOLDERS = frozenset(
+    ("texture", "shader", "combiner", "finalblend", "texenvmap", "texoscillator", "texpanner", "texrotator", "texscaler")
+)
 T3D_SHA256 = "87acc038e2e67c6176ea2396b7ffa20ce4bc91f6f27bd99a6546013380c5b02c"
 TERRAIN_ACTOR = "TerrainInfo1"
 ORIGIN = (0, 0, 0)
@@ -500,8 +504,9 @@ def enlarge_vehicles(actors):
 
 
 def mesh_path(meshes, reference):
-    package, *_group, name = reference.split(".")
-    return meshes / package / "StaticMesh" / f"{name}.gltf"
+    package, *groups, name = reference.split(".")
+    grouped = meshes.joinpath(package, *groups, f"{name}.gltf")
+    return grouped if grouped.is_file() else meshes / package / "StaticMesh" / f"{name}.gltf"
 
 
 def render_primitive(gltf, data, primitive, rotation, scale3, location, origin, scale, material):
@@ -827,33 +832,44 @@ def append_compiled(meshes, compiled, sources, materials, rendered, positions, i
 
 def material_index(meshes):
     index = {}
-    for pattern in ("*/*/*.tga", "*/*/*.mat"):
+    for pattern in ("*/**/*.tga", "*/**/*.mat"):
         for path in meshes.glob(pattern):
             index.setdefault(path.stem.casefold(), []).append(path)
     return index
 
 
-def static_material(index, meshes, reference, source, explicit_skin=False):
-    package, *_, name = reference.split(".")
-    material = {"name": reference, "doubleSided": True, "alphaMode": "OPAQUE"}
+def static_material(index, meshes, reference, source, qualified=False):
+    material = {"name": reference or source.get("name", ""), "doubleSided": True, "alphaMode": "OPAQUE"}
     visited = set()
-    while name.casefold() not in visited:
-        visited.add(name.casefold())
-        candidates = index.get(name.casefold(), [])
-        local = [p for p in candidates if p.parents[1].name.casefold() == package.casefold()]
-        if not local and (explicit_skin or len(candidates) != 1):
+    while reference and reference.casefold() not in visited:
+        visited.add(reference.casefold())
+        package, *groups, name = reference.casefold().split(".")
+        candidates = index.get(name, [])
+        paths = [(p, [part.casefold() for part in p.relative_to(meshes).parts]) for p in candidates]
+        local = [(p, folders[1:-1]) for p, folders in paths if folders[0] == package]
+        grouped = [p for p, folders in local if folders == groups]
+        flattened = [p for p, folders in local if len(folders) == 1 and folders[0] in UE2_MATERIAL_CLASS_FOLDERS]
+        choices = grouped or (flattened if len(flattened) == len(local) else [])
+        if not choices and not qualified:
+            choices = [p for p, _ in local] or candidates
+        if len(choices) != 1:
             break
-        path = (local or candidates)[0]
+        path = choices[0]
         if path.suffix == ".tga":
             material.update(texture=str(path.relative_to(meshes.parent)), wrapS=10497, wrapT=10497)
             with Image.open(path) as image:
                 if "A" in image.getbands() and image.getextrema()[-1][0] < 128 <= image.getextrema()[-1][1]:
                     material.update(alphaMode="MASK", alphaCutoff=0.5)
             return material
-        diffuse = re.search(r"^Diffuse=(.+)$", path.read_text(errors="replace"), re.M)
+        properties = path.read_text(errors="replace")
+        if diffuse := re.search(r"^DiffuseSource=(.+)$", properties, re.M):
+            reference = diffuse[1].strip()
+            qualified = True
+            continue
+        diffuse = re.search(r"^Diffuse=(.+)$", properties, re.M)
         if not diffuse:
             break
-        package, name = path.parents[1].name, diffuse[1].strip()
+        reference = f"{path.relative_to(meshes).parts[0]}.{diffuse[1].strip()}"
     material["baseColor"] = source.get("pbrMetallicRoughness", {}).get("baseColorFactor", [0.3, 0.3, 0.3, 1])
     return material
 
@@ -865,6 +881,7 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
     materials = [{"alphaMode": "OPAQUE", "doubleSided": False}]
     index = material_index(meshes)
     lookup, loaded = {}, {}
+    slots = Counter()
     rendered = [{"name": "Terrain", "primitives": terrain_layer_primitives(meshes, heights, layers, materials)}]
     for actor in actors:
         if actor["mesh"] is None:
@@ -879,18 +896,29 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
             slot = primitive.get("material", 0)
             source = gltf.get("materials", [{}])[slot]
             skins = actor.get("skins", {})
-            reference = skins.get(slot, f"{path.parents[1].name}.{source.get('name', '')}")
-            key = path, slot, reference
+            extras = source.get("extras", {})
+            qualified = slot in skins or "ue2Material" in extras
+            legacy = f"{actor['mesh'].split('.')[0]}.{source.get('name', '')}"
+            reference = skins.get(slot, extras.get("ue2Material", legacy))
+            key = path, slot, reference, qualified
             if key not in lookup:
                 lookup[key] = len(materials)
-                materials.append(static_material(index, meshes, reference, source, explicit_skin=slot in skins))
+                materials.append(static_material(index, meshes, reference, source, qualified=qualified))
+            material = materials[lookup[key]]
+            if "texture" in material:
+                status = "textured"
+            elif reference is None:
+                status = "empty"
+            else:
+                status = "unresolved" if qualified else "legacy-fallback"
+            slots[actor["mesh"], slot, reference, status, material.get("texture")] += 1
             primitives.append(
                 render_primitive(
                     gltf, data, primitive, actor["rotation"], actor["scale"], actor["location"], ORIGIN, SCALE, lookup[key]
                 )
             )
             converted = primitives[-1]
-            color = materials[lookup[key]].get("baseColor")
+            color = material.get("baseColor")
             if color and not converted["rgba"]:
                 converted["rgba"] = [round(v * 255) for v in color] * (len(converted["positions"]) // 3)
         rendered.append({"name": actor["name"], "primitives": primitives})
@@ -903,6 +931,12 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
         "materials": materials,
         "perimeter": walls(terrain),
         "collision": {"positions": [round(n, 4) for n in positions], "indices": indices},
+        "staticMaterialSlots": [
+            {"mesh": mesh, "slot": slot, "source": source, "status": status, "texture": texture, "count": count}
+            for (mesh, slot, source, status, texture), count in sorted(
+                slots.items(), key=lambda entry: (entry[0][0], entry[0][1], entry[0][2] or "")
+            )
+        ],
     }
 
 
@@ -937,6 +971,12 @@ def prepare(source, meshes, output, csg=False):
     layers = parse_terrain_layers(text)["layers"]
     mesh = unpack_map(meshes, enlarge_vehicles(actors), heights, terrain, brushes, compiled=compiled, layers=layers)
     level = make_level(collision_triangles(mesh["collision"]), actors, skipped)
+    slots = mesh.pop("staticMaterialSlots")
+    (output / "static_material_slots.json").write_text(json.dumps(slots, indent=2) + "\n")
+    counts = Counter()
+    for row in slots:
+        counts[row["status"]] += row["count"]
+    print("Static mesh primitives: " + ", ".join(f"{count} {status}" for status, count in sorted(counts.items())))
     (output / MESH_NAME).write_text(json.dumps(mesh, separators=(",", ":")))
     (output / LEVEL_NAME).write_text(json.dumps(level, indent=2) + "\n")
     return level, skipped, compiled

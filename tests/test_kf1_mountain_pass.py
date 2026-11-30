@@ -71,6 +71,56 @@ def test_brush_material_finds_a_group_exported_texture(tmp_path):
     assert "baseColor" not in material
 
 
+def test_mountain_pass_brushes_use_the_exported_road_and_building_textures():
+    meshes = kf1.WORK / "out"
+    if not (meshes / "KillingFloorTextures/LondonCommon/LondonStreetTarmac.tga").is_file():
+        pytest.skip("needs the group-exported Mountain Pass brush textures")
+    references = (
+        "Architecture_T.Rooftops.concreteroof",
+        "Architecture_T2.Plaster.Stucco_1480_colored",
+        "KillingFloorLabTextures.LabCommon.Door_Inset",
+        "KillingFloorTextures.LondonCommon.ConcreteFloor",
+        "KillingFloorTextures.LondonCommon.LondonStreetTarmac",
+        "KillingFloorTextures.LondonCommon.PaintFleckedWindow",
+        "Landscape_T.Soil.earth_1051",
+    )
+    missing = []
+    for reference in references:
+        material, _ = kf1.brush_material(meshes, reference)
+        if material.get("texture") != "out/" + reference.replace(".", "/") + ".tga":
+            missing.append(reference)
+    assert not missing
+
+
+def test_two_brush_faces_share_a_non_square_texture_with_independent_origins(tmp_path):
+    meshes = tmp_path / "out"
+    path = meshes / "Test/Floors/Stone.tga"
+    path.parent.mkdir(parents=True)
+    Image.new("RGB", (8, 4)).save(path)
+    first = {
+        "texture": "Test.Floors.Stone",
+        "Origin": (10, 20, 0),
+        "TextureU": (1, 0, 0),
+        "TextureV": (0, 1, 0),
+        "Vertex": [(10, 20, 0), (26, 20, 0), (26, 24, 0)],
+    }
+    second = first | {
+        "Origin": (6, 8, 4),
+        "TextureU": (0, 1, 0),
+        "TextureV": (-1, 0, 0),
+        "Vertex": [(6, 8, 4), (6, 24, 4), (2, 24, 4)],
+    }
+    materials, rendered, positions, indices = [], [], [], []
+    brush = {"name": "Floor", "op": "CSG_Add", "offset": (3, 5, 12), "faces": [first, second]}
+    kf1.append_brushes(meshes, [brush], materials, rendered, positions, indices)
+    (material,) = materials
+    (primitive,) = rendered[0]["primitives"]
+    assert material["texture"] == "out/Test/Floors/Stone.tga"
+    assert primitive["uv"] == [0, 1, 2, 1, 2, 0] * 2
+    assert primitive["indices"] == indices == [0, 1, 2, 3, 4, 5]
+    assert primitive["positions"] == positions
+
+
 def test_hand_picked_colors_are_stored_linear_for_the_vertex_tint_shader(tmp_path):
     assert kf1.srgb_to_linear(0.5) == pytest.approx(0.214, abs=1e-3)
     material, _ = kf1.brush_material(tmp_path, "Pkg.Group.Missing")
@@ -194,9 +244,69 @@ def test_explicit_skin_does_not_borrow_a_same_named_texture_from_another_package
     texture.parent.mkdir(parents=True)
     Image.new("RGB", (1, 1)).save(texture)
     meshes = tmp_path / "out"
-    material = kf1.static_material(kf1.material_index(meshes), meshes, "Missing.Room.Floor", {}, explicit_skin=True)
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Missing.Room.Floor", {}, qualified=True)
     assert "texture" not in material
     assert material["baseColor"] == [0.3, 0.3, 0.3, 1]
+
+
+def test_source_slots_and_actor_skins_keep_materials_scoped(tmp_path):
+    meshes = tmp_path / "out"
+    write_unit_triangle(meshes, "Props", "Crate")
+    path = kf1.mesh_path(meshes, "Props.Crate")
+    gltf = json.loads(path.read_text())
+    gltf["materials"] = [
+        {"name": "Grain", "extras": {"ue2Material": "Red.Wood.Grain"}},
+        {"name": "dummy_material_1", "extras": {"ue2Material": None}},
+    ]
+    primitives = gltf["meshes"][0]["primitives"]
+    primitives.append(dict(primitives[0], material=1))
+    path.write_text(json.dumps(gltf))
+    references = ("Red.Wood.Grain", "Blue.Wood.Grain")
+    for package in ("Red", "Blue"):
+        texture = meshes / package / "Wood" / "Grain.tga"
+        texture.parent.mkdir(parents=True)
+        Image.new("RGB", (1, 1)).save(texture)
+    # A same-named diffuse outside the authored group must not win.
+    other = meshes / "Blue" / "Other" / "Grain.tga"
+    other.parent.mkdir()
+    Image.new("RGB", (1, 1)).save(other)
+    actors = [vehicle_actor(name, "Props.Crate") for name in ("Default", "Red", "Blue", "BlueAgain")]
+    for actor, reference in zip(actors[1:], (*references, references[1]), strict=True):
+        actor["skins"] = {0: reference}
+    heights = [[32768] * 2 for _ in range(2)]
+    mesh = kf1.unpack_map(
+        meshes,
+        actors,
+        heights,
+        kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE),
+        layers=terrain_layer_fixture(meshes),
+    )
+    assert all("texture" not in mesh["materials"][actor["primitives"][1]["material"]] for actor in mesh["meshes"][1:])
+    assert [mesh["materials"][actor["primitives"][0]["material"]]["texture"] for actor in mesh["meshes"][1:]] == [
+        "out/Red/Wood/Grain.tga",
+        "out/Red/Wood/Grain.tga",
+        "out/Blue/Wood/Grain.tga",
+        "out/Blue/Wood/Grain.tga",
+    ]
+    assert {
+        (row["slot"], row["source"], row["status"]): row["count"] for row in mesh["staticMaterialSlots"]
+    } == {
+        (1, None, "empty"): 4,
+        (0, references[0], "textured"): 2,
+        (0, references[1], "textured"): 2,
+    }
+
+
+def test_qualified_source_follows_a_cross_package_diffuse_chain(tmp_path):
+    meshes = tmp_path / "out"
+    shader = meshes / "Props" / "Shader" / "Paint.mat"
+    shader.parent.mkdir(parents=True)
+    shader.write_text("Diffuse=Coat\nDiffuseSource=Paints.Outdoors.Coat\n")
+    texture = meshes / "Paints" / "Outdoors" / "Coat.tga"
+    texture.parent.mkdir(parents=True)
+    Image.new("RGB", (1, 1)).save(texture)
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "Props.Paint", {}, qualified=True)
+    assert material["texture"] == "out/Paints/Outdoors/Coat.tga"
 
 
 SAMPLE = """Begin Map

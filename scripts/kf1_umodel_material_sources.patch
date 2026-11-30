@@ -1,0 +1,40 @@
+diff --git a/Exporters/ExportGLTF.cpp b/Exporters/ExportGLTF.cpp
+--- a/Exporters/ExportGLTF.cpp
++++ b/Exporters/ExportGLTF.cpp
+@@ -43,10 +43,19 @@ static void ExportMaterial(UUnrealMaterial* Mat, FArchive& Ar, int index, bool bLast)
+         "        \"baseColorFactor\" : [ %g, %g, %g, 1.0 ],\n"
+         "        \"metallicFactor\" : 0.1,\n"
+         "        \"roughnessFactor\" : 0.5\n"
+-		"      }\n"
+-		"    }%s\n",
++		"      },\n",
+         Mat ? Mat->Name : dummyName,
+-		Color[0], Color[1], Color[2],
+-		bLast ? "" : ","
++		Color[0], Color[1], Color[2]
+     );
++	if (Mat)
++	{
++		char objectPath[1024];
++		Mat->GetFullName(ARRAY_ARG(objectPath));
++		Ar.Printf("      \"extras\" : { \"ue2Material\" : \"%s.%s\" }\n", Mat->GetPackageName(), objectPath);
++	}
++	else
++	{
++		Ar.Printf("      \"extras\" : { \"ue2Material\" : null }\n");
++	}
++	Ar.Printf("    }%s\n", bLast ? "" : ",");
+ }
+diff --git a/Exporters/ExportMaterial.cpp b/Exporters/ExportMaterial.cpp
+--- a/Exporters/ExportMaterial.cpp
++++ b/Exporters/ExportMaterial.cpp
+@@ -51,3 +51,9 @@ void ExportMaterial(const UUnrealMaterial* Mat)
++	if (Params.Diffuse)
++	{
++		char objectPath[1024];
++		Params.Diffuse->GetFullName(ARRAY_ARG(objectPath));
++		Ar->Printf("DiffuseSource=%s.%s\n", Params.Diffuse->GetPackageName(), objectPath);
++	}
+     PROC(Diffuse);
+     PROC(Normal);
+     PROC(Specular);
