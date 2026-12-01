@@ -1,14 +1,20 @@
 ---
 id: TASK-086.04.01
 title: Ground the roofed Mountain Pass shrine so the player can reach it
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 02:55'
-updated_date: '2026-12-01T00:36:00Z'
+updated_date: '2026-12-01T07:07:00Z'
 labels:
   - level
   - kf1
 dependencies: []
+modified_files:
+  - scripts/level_geometry.py
+  - scripts/kf1_mountain_pass.py
+  - tests/test_kf1_mountain_pass.py
+  - tests/test_kf1_pack.py
+  - docs/kf1-mountain-pass.md
 parent_task_id: TASK-086.04
 priority: medium
 ordinal: 312000
@@ -25,7 +31,7 @@ The goal is that every shrine, chest and power-up anchor the converter writes re
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 The cause is identified and recorded: whether the surface at y 9.2 has no in-game collision, or the anchor is simply under a roof the player cannot get onto
-- [ ] #2 No shrine, chest or power-up anchor in the generated level rests on a surface that fails to hold a player dropped onto it in game
+- [x] #2 No shrine, chest or power-up anchor in the generated level rests on a surface that fails to hold a player dropped onto it in game
 - [x] #3 An anchor that cannot be grounded is skipped and reported by the converter, as with the existing no-floor skips
 - [x] #4 A test written first covers the grounding rule, and docs/kf1-mountain-pass.md describes it
 - [x] #5 In-game evidence screenshots show the formerly roofed shrine reachable on the ground, or show it skipped
@@ -33,10 +39,10 @@ The goal is that every shrine, chest and power-up anchor the converter writes re
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Notes
@@ -49,4 +55,22 @@ AC2 stays open on one anchor: the KFAmmoPickup spot [169.27, -2.99, -98.51] pass
 AC3 and AC4 were implemented under TASK-086.03.09 in commit dc234ad: geometry.walkable_reach in scripts/level_geometry.py filters shrine, power-up, chest, spawn and boss anchors, make_level rejects a spot over 1.0 unit under the generated terrain surface, prepare prints Skipped <class> <name>: <reason> for each, and 15 tests were written first for the fill and the filter. The grounding rule is described in docs/kf1-mountain-pass.md under Converting the export, Walkable spots and Buried spots, and the probe procedure under Checking spots in the running game.
 
 AC5 evidence: .tools/evidence/ShopVolume3-reachable-inside.png and -out.png show the formerly roofed pod from inside toward the opening and from outside, and prepare reports 'Skipped ShopVolume ShopVolume3: unreachable from the player spawn'. The same pair exists for ShopVolume0, ShopVolume1 and ShopVolume4.
+
+AC2 closed 2026-12-01. The KFAmmoPickup spot [169.27, -2.99, -98.51] is not a missing collider: the pack's Collision mesh does cover it, with exactly one upward face, and that face tilts 35.8 degrees (edges 2.8, 4.3 and 2.8 units) with its own height changing 0.73 units across the player's 1.2 unit footprint, against 0.53 at the steepest anchor that holds. Dropped there the player slid off and came to rest 17 units below the spot and 5 units east, on the valley floor. Nothing within 1.5 units of it is flatter, so the spot is skipped rather than nudged.
+
+What shipped is a supporting-face tilt rule, not the area-support rule considered earlier: geometry.floor_slope reports the tilt of the highest collision face below a point and make_level rejects an anchor whose face exceeds geometry.STAND_SLOPE_DEGREES (30), reported as 'the face it rests on is too steep to stand on'. A capsule-disc drop rule was measured and rejected: the failing anchor's worst drop within a 0.6 radius is 0.01, so it does not discriminate and it would have dropped anchors that hold in game. The threshold comes from dropping the player on 42 faces of known tilt: faces of 20 degrees or less always held him, 22 to 26 held him in most drops, and from 30 degrees most drops slid, the farthest 57 units downhill.
+
+In-game verification after the change, all 18 anchors the level now writes dropped from 20 units above their authored floor: every one ended grounded, none fell away. prepare reports 'Skipped KFAmmoPickup KFAmmoPickup4: the face it rests on is too steep to stand on', leaving 10 power-up spots. Two shrines, [60.4, 11.30, 40.2] and [-199.7, 16.91, -47.3], hold but land 8.6 and 6.9 units above the floor they were written from, with no drift: something above the authored floor supports the player there and its identity is unresolved, filed under TODO in docs/kf1-mountain-pass.md.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The last anchor that failed the drop test rested on a 35.8 degree brush face, not on nothing: the pack's Collision mesh covers [169.27, -2.99, -98.51] with a single upward face whose height changes 0.73 units across the player's 1.2 unit footprint. The player slides off it and settles 17 units below and 5 units east, on the valley floor. Nothing nearby is flatter, so the converter now skips it.
+
+scripts/level_geometry.py gains STAND_SLOPE_DEGREES (30) and floor_slope(), which shares one highest-face helper with floor_height so the two stay in step. scripts/kf1_mountain_pass.py adds a too_steep check to place_each and to the PathNode shrine loop, reporting 'the face it rests on is too steep to stand on' alongside the buried and unreachable skips. The 30 degree limit is measured: 42 in-game drops on faces of known tilt, where 20 degrees and under always held, 22 to 26 held in most drops and 30 and over was unreliable. A capsule-disc drop rule was measured and rejected because it does not discriminate between that anchor and the ones that hold.
+
+Tests were written first and failed on this anchor: floor_slope units against flat and ramped slabs, an end-to-end make_level skip with a 35 degree spot and a 17 degree control, and a shipped-data test asserting every anchor in the generated level rests on a face of 30 degrees or less. Verified in game after the change: all 18 written shrine and power-up anchors hold a drop from 20 units above their floor, grounded, none falling away, and prepare reports the one new skip. task check passes at 3258 tests.
+
+Commits 10c1ce8 (fix) and 37c1a7f (docs). docs/kf1-mountain-pass.md documents the rule under Converting the export as Steep spots, restates the drop probe results, and replaces the resolved anchor TODO with the two shrines that rest 8.6 and 6.9 units above the floor they were written from, which remains open.
+<!-- SECTION:FINAL_SUMMARY:END -->
