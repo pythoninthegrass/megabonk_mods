@@ -3,10 +3,10 @@ id: TASK-086.03.20
 title: >-
   Stop the Mountain Pass ground from painting flat black where another terrain
   layer covers it
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-01T18:04:00Z'
-updated_date: '2026-12-01T18:49:00Z'
+updated_date: '2026-12-01T18:51:00Z'
 labels:
   - level
   - kf1
@@ -28,7 +28,7 @@ Around the crashed helicopter the ground carries flat black quads and black pane
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A capture at the helicopter spawn contains no contiguous ground region darker than luma 32: nothing that reads as a black card lying in the grass
+- [x] #1 A capture at the helicopter spawn contains no contiguous ground region darker than luma 32: nothing that reads as a black card lying in the grass
 - [x] #2 A test pins the base layer's coverage weight so the base terrain pass can never be drawn from a near-black vertex colour
 - [x] #3 Layers that paint over the base still read as their own texture rather than as a brightened base, checked at the poses where they currently cover ground
 - [x] #4 The keyed foliage sheet that also draws black at the same pose, opaque in the export while its texture carries an alpha key, is recorded with its own follow-up work
@@ -38,10 +38,10 @@ Around the crashed helicopter the ground carries flat black quads and black pane
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -99,3 +99,25 @@ Around the crashed helicopter the ground carries flat black quads and black pane
 
 - The terrain now paints at full coverage map-wide, so the KF1 and KF2-referenced lighting tables in docs/kf1-mountain-pass.md, fitted under the old contract, need re-running before the fog decision.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+## What shipped
+
+- `terrain_layer_weights` no longer divides a sample by the total of its weights. The ground paints its own mask and fills whatever the later slots leave, `max(own, remaining)`; the later slots still consume `remaining` from the top down, so they cannot sum past one between themselves.
+- Base `Landscape_T.Soil.earth_1051` over the 256x256 grid: 41,016 of 65,536 vertices under weight 32, 9,206 exactly 0, p50 2, before. All 65,536 at 255 and none under 32, after. The five covering layers are identical before and after to the last digit, which is the check that a layer painting over the ground still paints with its own weight.
+- Five tests that pinned the sum-to-one contract were rewritten to the new one, and `test_terrain_layer_primitives_paint_the_base_opaque_and_the_rest_added` now expects the base's vertex color fully on. `task check` passes: build, installer tests, 3278 Python tests, markdownlint, ruff and the site checks.
+- Committed as fix(kf1): keep the terrain ground layer at its own coverage.
+
+## What the capture shows, and what it does not
+
+- At the verified spawn pose, ground-only viewport band: mean luma 48.7 to 56.3, p50 48.5 to 54.9, p95 66.4 to 84.4. Sub-luma-12 is 0.00% in both frames, and the longest horizontal run of sub-luma-32 pixels is 136 px in both with no run reaching 300 px, so the straight-edged card signature is not present in either frame.
+- Honest caveat: the sub-luma-32 share in that band did not move, 7.96% to 7.97%. Rasterizing the same pose attributes it to the wreck's `MerlinHC3DestroyedExteriorDiffuse` hull at texel rgb 23, 24, 20, the `Tree_C_BranchVariant` and foliage sheets at texel rgb near 20, `GUP-MountainGrass` blades, and `earth_1051`'s own dark texels, which now carry vertex rgba 255 255 255 instead of the starved tint. So the terrain no longer owns any of it, and the dark that remains is props and texture grain, which is the tone and fog work, not this fault.
+- `WyreTex.Statics.FoliageBTex` paints a standing black card at the same pose: OPAQUE in the export while its texture carries a real alpha key at mean 132. Recorded as a TODO in docs/kf1-mountain-pass.md, deliberately not folded into this fix.
+
+## Left open by this change
+
+- The KF1 and KF2-referenced lighting tables in docs/kf1-mountain-pass.md were fitted while the terrain painted at a median weight of 2. The terrain now paints at full coverage map-wide, so those tables need re-running before the fog decision, and TASK-086.03.19 stays open pending it.
+- Where a full-weight layer overlaps the ground, the weights now sum past one, so `_Kf1FogWeighted` charges those samples fog more than once. Documented; separating the fog weight from the albedo weight is the lever if it reads as haze rather than light.
+<!-- SECTION:FINAL_SUMMARY:END -->
