@@ -3,10 +3,10 @@ id: TASK-086.03.16
 title: >-
   Draw the Mountain Pass horizon haze rings and valley fog sheets as alpha
   gradients
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-30T23:20:00Z'
-updated_date: '2026-12-01T04:44:00Z'
+updated_date: '2026-12-01T05:14:00Z'
 labels:
   - kf1
   - level
