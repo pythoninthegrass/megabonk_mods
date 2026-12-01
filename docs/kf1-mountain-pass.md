@@ -157,6 +157,8 @@ The converter reads UE2 `.props.txt` alongside UEViewer's `.mat` and `.tga` expo
 
 UEViewer can export a texture's image without its `Texture` flags. To read those, first run `prepare` to list the used materials. Build the SDK commandlet with `task kf1:oracle-build`, then run the following from the repository root with `KF1_GAME`, `KF1_PREFIX`, and `MEGABONK_WINE` set to the same install, prefix, and executable used by the SDK build. The commandlet reads the source packages and takes qualified object names as arguments. Keep its output as `native-materials.log` beside `mesh.json` and run `prepare` again. Without metadata, the converter retains the legacy static-texture cutout heuristic.
 
+UCC wants the commandlet's class name, so the argument is `KFOracle.KFSurfaceAuditCommandlet`; the shorter `KFOracle.KFSurfaceAudit` answers `Commandlet ... not found`. Every class under `scripts/kf1_oracle/Classes/` compiles into one package, so a `KFOracle.u` built before a class was added silently lacks it and `task kf1:oracle-build` is the fix. The log reaches the level only when `prepare` reads it, so a `mesh.json` older than the log still carries the heuristic. `tests/test_kf1_pack.py::test_the_native_alpha_flags_reach_the_exported_materials` fails when the shipped materials disagree with the log.
+
 ```sh
 work="$PWD/.tools/kf1"
 {
@@ -164,15 +166,18 @@ work="$PWD/.tools/kf1"
   printf '%s\n' 'KillingFloorLabTextures.Statics.LightFlicker' 'WyreStatics.Forest.WyreMiddleFoliage'
 } | sort -u | (
   cd "$KF1_GAME/System"
-  WINEPREFIX="$KF1_PREFIX" xargs -n 10 "$MEGABONK_WINE" UCC.exe KFOracle.KFSurfaceAudit
+  WINEPREFIX="$KF1_PREFIX" xargs -n 10 "$MEGABONK_WINE" UCC.exe KFOracle.KFSurfaceAuditCommandlet
 ) > "$work/native-materials.log"
 uv run scripts/kf1_mountain_pass.py prepare --csg
 ```
+
+Each `TEXTURE` line carries the name then `bMasked`, `bAlphaTexture` and `bTwoSided` in that order. `bTwoSided` drives the cull mode, since `Kf1MountainPassPack` sets `_Cull` from the material's `doubleSided`: applying the log made 66 materials one-sided, the sky dome and the mountain rock among them. That is safe only because the exported winding is consistent, which the geometry itself confirms: the dome and the fog shells face their interior, where the viewer sits, and the rock and props face outward.
 
 | Surface | Original chain and expected behavior |
 | --- | --- |
 | Grass and trees | `GUP-GrassLOD` → `GUP-MountainGrass`, and the fir cards → `Tree_C_BranchVariant` or `GUP-TW-FirBranchDead`. Native flags: `bMasked=True`, `bAlphaTexture=False`, `bTwoSided=True`. The masked leaf edges should show the scene behind them from either side. The `WyreMiddleFoliage` terrain decoration has separate `WyreMiddleFoliage_shdr` and `FoliageB_shdr` slots; its density-map scatter is generated separately; see [Decoration layers](#decoration-layers). |
 | Fences and vehicle glass | `GUP-ChainLinkFence` and `GUP-GlassBloody` have `bMasked=False`, `bAlphaTexture=True`, `bTwoSided=True`. The chain-link openings and bloody glass use alpha blending. `WireMeshFence` has both alpha flags set and is one-sided; the preview uses the explicit mask. |
+| Horizon haze | `GUP-MountainFogRing2` has `bMasked=False`, `bAlphaTexture=True`, `bTwoSided=False`, so the sky-zone rings and the two in-world valley sheets blend their alpha with depth writes off. Read as a cutout instead, the sheets drew their whole quad opaque, and the sky-zone ring's opaque band hid the mountain range that sits behind the horizon. `GUP-GravelRocksScattered` blends for the same reason; `GUP-MountainFogring` and `GUP-MountainFogRing2` are the same texture under two names. |
 | Keyed cards | `LevelSpecificSMT.Outdoor_Items.woodlogpile`, `Foundry_T.Signs.High_Voltage` and `Foundry_T.Grunge.Grunge_Decal_2` carry a flat border color over most of the map (black, black and mid grey 127) while their exported alpha channel keeps almost every texel opaque. UE2 dropped those texels with the mask, so the port drops them too. See "Why keyed sheets drew black" for how the key is found and baked. |
 | Wreck and opaque props | `kf_generic_t.MerlinHC3DestroyedExteriorDiffuse` has texture alpha down to 40 out of 255; `KillingFloorTextures.Vehicles.KFTWBusTex` has alpha down to 0. Neither has an opacity flag, and both are one-sided. That alpha must leave the surfaces solid. |
 | Grunge decals | `Foundry_T.Grunge.Grunge_[123]_SHDR` → `Grunge_Decal_[123]`. `OB_Modulate`, `ZWrite=False`, `AlphaTest=False`, `TwoSided=False`: a decal modulates its backing surface rather than painting it gray. |
@@ -181,6 +186,8 @@ uv run scripts/kf1_mountain_pass.py prepare --csg
 | Lab light | `LabLightShader` uses `LabLightSelfIllum` as both self-illumination and its mask. The `LightFlicker` skin override on two `LabTubLight2` placements is a looping `MaterialSequence` with `LabLightShader` and `LabTubeLightOff`, each an `MSA_ShowMaterial` frame of 0.005 seconds. The preview has static self-illumination; it does not play that sequence. |
 
 The Unity 2023.2.22f1 material preview is under `.tools/kf1/material-preview/`. `pose-comparison.jpg` compares the six accepted camera poses; the wreck skin stays solid, the fir cards have cutout edges, and the chain-link openings show through. `frames-final/surface-cards.png` isolates the shipped grass, fence, lab glow, water, wreck, grunge, and glass textures on quads against a flat backdrop. The wreck atlas is solid across the quad, and the grunge modulates the backdrop. The two water phase frames use the same opacity input and show the texture shifting at the U oscillator's quarter cycle. The editor preview uses its own background and camera framing; it does not measure lighting parity.
+
+TODO: the horizon haze still falls short of the original in two measurable ways at `lake`. The band below the ridge averages RGB 54,49,37 against the original's 79,74,67, so the valley haze reads as a dark band rather than sunlit fog, and the port carries no sun-side warmth where the original measures r−g ≈ +23 against the port's +2. `Kf1Surface.shader` fogs each zone linearly in distance toward one color, so it cannot brighten toward the horizon or warm toward the sun. Open: whether the missing light is height fog, distance fog colored by the sky, or the sun's own halo, and which of those the shader should grow.
 
 ### Why keyed sheets drew black
 
