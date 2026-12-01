@@ -124,7 +124,7 @@ Reproduce the port side and the numbers with:
 
 ```sh
 # the pack, with the zone's fog, key sun and ambient floor bound on and keyed backgrounds baked
-uv run scripts/kf1_mountain_pass.py prepare
+uv run scripts/kf1_mountain_pass.py prepare --csg
 task kf1:pack && task kf1:install
 
 # the port side of the six poses; relaunch lands in editor mode, so the capture script turns it off first
@@ -166,7 +166,7 @@ work="$PWD/.tools/kf1"
   cd "$KF1_GAME/System"
   WINEPREFIX="$KF1_PREFIX" xargs -n 10 "$MEGABONK_WINE" UCC.exe KFOracle.KFSurfaceAudit
 ) > "$work/native-materials.log"
-uv run scripts/kf1_mountain_pass.py prepare
+uv run scripts/kf1_mountain_pass.py prepare --csg
 ```
 
 | Surface | Original chain and expected behavior |
@@ -528,7 +528,7 @@ These road and facade references are direct texture objects from the original `.
 | `KillingFloorTextures.utx` | `LondonCommon.PaintFleckedWindow` | 1024×1024 |
 | `Landscape_T.utx` | `Soil.earth_1051` | 1024×1024 |
 
-Export each with `umodel -path=<scratch> -export -groups -out=<dir> <package> <object-name> Texture`, where `<object-name>` is the final component of the object path. Copy the resulting group folders into `.tools/kf1/out/`, run `prepare`, then rebuild and install the pack. The two Architecture textures restore diffuse to 462 roof and 90 stucco faces on additive brushes. Tarmac and `Door_Inset` are non-square, so their horizontal and vertical texture coordinates must be divided by different dimensions.
+Export each with `umodel -path=<scratch> -export -groups -out=<dir> <package> <object-name> Texture`, where `<object-name>` is the final component of the object path. Copy the resulting group folders into `.tools/kf1/out/`, run `prepare --csg`, then rebuild and install the pack. The two Architecture textures restore diffuse to 462 roof and 90 stucco faces on additive brushes. Tarmac and `Door_Inset` are non-square, so their horizontal and vertical texture coordinates must be divided by different dimensions.
 
 The six matched views in `.tools/kf1/oracle/replay-brush-after/` show the asphalt grain between the road markings, the concrete under the roadside structure, and the recovered facade behind the boardwalk. `road-and-lake.jpg` puts the native game, the static-slot build and the brush-texture build side by side. The roof and stucco materials are the only changed brush bindings; brush indices, vertices, collision and generated placements compare exactly. The tarmac fins still obscure part of the road, and the remaining gray decal backgrounds require the original blend mode.
 
@@ -693,7 +693,7 @@ Open questions:
 
 ## Converting the export
 
-`uv run scripts/kf1_mountain_pass.py prepare` checks the T3D hash and writes `.tools/kf1/mesh.json` (terrain, static meshes, additive brush faces, perimeter walls and combined terrain/brush collision) and `.tools/kf1/kf1-mountain-pass.mblevel.json`, the level that loads the map as described in [Previewing the level in game](#previewing-the-level-in-game), in about five seconds. `verify-export` only checks the hash. `terrain-inventory` writes `.tools/kf1/terrain_layers.json` and prints the table in [Terrain layers](#terrain-layers). The walkable outline, perimeter walls, floor lookup, glTF accessor reader and the `object.place` edit builder live in `scripts/level_geometry.py`, shared with `scripts/conker_colors.py`; the Conker script keeps thin wrappers that bind its own kill floor, pit floor and anchors.
+`uv run scripts/kf1_mountain_pass.py prepare` checks the T3D hash and writes `.tools/kf1/mesh.json` (terrain, static meshes, additive brush faces, perimeter walls and combined terrain/brush collision) and `.tools/kf1/kf1-mountain-pass.mblevel.json`, the level that loads the map as described in [Previewing the level in game](#previewing-the-level-in-game), in about five seconds. `--csg` swaps the additive brush faces for the boolean skin of [Ordered subtraction](#ordered-subtraction) and takes about eight; that is the map the installed pack holds, so a box rebuilding the bundle runs it with the flag. `verify-export` only checks the hash. `terrain-inventory` writes `.tools/kf1/terrain_layers.json` and prints the table in [Terrain layers](#terrain-layers). The walkable outline, perimeter walls, floor lookup, glTF accessor reader and the `object.place` edit builder live in `scripts/level_geometry.py`, shared with `scripts/conker_colors.py`; the Conker script keeps thin wrappers that bind its own kill floor, pit floor and anchors.
 
 - **Coordinates.** `world_point()` maps Unreal X, Y, Z to Megabonk Z, X, Y without reversing winding. The [KF1 human pawn](https://github.com/InsultingPros/KillingFloor/blob/HEAD/KFMod/Classes/KFHumanPawn.uc) has a standing collision half-height of 50 Unreal units. Matching its full height to the [3.85-unit Megabonk player capsule](thps-warehouse-layout.md) gives 0.0385 Megabonk units per Unreal unit. At the center of the tarmac face on `Brush29` the road is 401 Unreal units above the heightmap, or four standing players high. This measures deck to terrain, not clear headroom under the deck.
 - **Rotation.** Rotators are 65536 units per turn, applied as roll about X, then pitch about Y, then yaw about Z. The roll sign is unverified; it only matters for the few tilted props.
@@ -746,7 +746,8 @@ What is expected to look unfinished once the map renders: the terrain is one fla
 ## TODO
 
 - Try the `linux` bundle against the native player build if that target ever matters; `kf1:pack` produces it as a byproduct and only the `windows` bundle has been played.
-- Apply ordered brush operations and check the five black solids and remaining ungrounded placements against the resulting collision. Two things it should settle, both measured: the stair and doorway brushes that would let the player into and out of the `ShopVolume0` and `ShopVolume3` pods, whose roofs are sealed from the walkable ground today, and the collider for the BSP face under the `KFAmmoPickup` spot at `[169.27, -2.99, -98.51]`, which the converter reads as a floor at `-2.99` while the player falls through it to feet `-24.62`.
+- Open the `ShopVolume0` and `ShopVolume3` pods. Their roofs are the only supported surface the compiled map gives them, and KF1's door movers are not in the T3D export, so nothing in the brush world makes a doorway walkable. Either reproduce the movers or leave both spots filtered.
+- Ground or filter the `KFAmmoPickup` spot at `[169.27, -2.99, -98.51]`. The walkability fill reads a BSP face as a floor at `-2.99` and a natural fall reaches feet `-24.62`, under the approximate and the compiled map alike, so ordered subtraction is not the fix. Work out which face the fill used and either give the spot a real collider or filter it under a documented rule.
 - Blend the terrain layer alpha maps into the terrain material: renormalize the weights, decide what to do with the slot that paints a mask as a surface, and confirm the mask row order against the heightmap.
 - Confirm the roll sign on tilted props.
 - Hide the stock sea planes on the KF1 level and draw the horizon haze rings and valley fog sheets as alpha gradients rather than hard cutouts; both are visible as a cyan band under the horizon in the six poses.
