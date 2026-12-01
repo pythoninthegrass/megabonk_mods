@@ -426,6 +426,69 @@ def test_the_shader_multiplies_sky_pieces_by_the_sky_tint():
     assert "result.rgb *= _Kf1SkyTint.rgb" in shader
 
 
+def test_the_sky_glow_faces_the_suns_azimuth_rather_than_the_beam():
+    """The original paints its warmth in the sun's bearing, not along the Sunlight beam.
+
+    Back-projecting the warmest sky pixels of the four open-sky poses puts them at azimuth -35 to -63,
+    which brackets the beam's -52.9, while the beam itself sits at elevation +29.1. A lobe aimed at the
+    beam warms high sky the original keeps neutral, so the glow takes the beam's bearing and leaves its
+    height to the band.
+    """
+    port = lighting.port_lighting(lighting.parse_lighting(T3D_HEAD))
+    beam = port["sun_direction"]
+
+    direction = port["sun_glow_direction"]
+    planar = math.hypot(beam[0], beam[2])
+    assert direction[1] == pytest.approx(0.0)
+    assert math.hypot(direction[0], direction[2]) == pytest.approx(1.0)
+    assert direction[0] * beam[0] / planar + direction[2] * beam[2] / planar == pytest.approx(1.0)
+    assert direction[1] < beam[1]
+
+
+def test_the_sky_glow_warms_a_band_of_sky_just_above_the_horizon():
+    """The warmth sits in a band of sky a few degrees tall, not on the horizon line and not at the beam.
+
+    Back-projecting the original's sky pixel by pixel, its added red-minus-green is strongest about two degrees
+    above the terrain line, falls to a third of that by nine degrees, and is gone by eighteen. A band peaked on the
+    horizon would warm the silhouettes the original leaves neutral, and one that followed the beam would warm high
+    sky the original keeps neutral.
+    """
+    azimuth_power, amplitude = lighting.SUN_GLOW_SHAPE
+    center, width = lighting.SUN_GLOW_BAND
+    port = lighting.port_lighting(lighting.parse_lighting(T3D_HEAD))
+
+    assert azimuth_power > 1.0 and amplitude > 0.0
+    assert 0.0 <= center < 0.15 and 0.0 < width < 0.4
+    assert port["sun_glow_shape"] == pytest.approx(list(lighting.SUN_GLOW_SHAPE))
+    assert port["sun_glow_band"] == pytest.approx([center, width])
+    red, green, blue = port["sun_glow_color"]
+    assert red > green > blue > 1.0  # every channel rises toward the original's halo, red most: that is the warmth
+
+
+def test_the_sky_glow_is_inert_for_a_level_that_has_no_sun():
+    port = lighting.port_lighting(lighting.parse_lighting("Begin Actor Class=LevelInfo Name=LevelInfo0\nEnd Actor\n"))
+
+    assert port["sun_glow_direction"] is None
+    assert port["sun_glow_color"] == pytest.approx([1.0, 1.0, 1.0])
+    assert port["sun_glow_shape"] == pytest.approx([0.0, 0.0])
+    assert port["sun_glow_band"] == pytest.approx([0.0, 0.0])
+
+
+def test_the_sky_glow_reaches_only_the_dome_and_is_an_identity_when_unbound():
+    """The dome never takes the lighting branch, so the glow lives in the sky branch and defaults to no-op."""
+    builder, shader = pack_sources()
+
+    sky_branch = shader.rsplit("if (_Kf1Sky)", 1)[1].split("if (_HasEmission)")[0]
+    assert "result.rgb *= _Kf1SkyTint.rgb" in sky_branch
+    for property_name in ("_Kf1SunGlow", "_Kf1SunGlowShape", "_Kf1SunGlowDirection", "_Kf1SunGlowBand"):
+        assert property_name in shader and property_name in builder
+    assert 'Vector) = (0, 0, 0, 0)' in shader and 'Color) = (1, 1, 1, 0)' in shader
+    assert "float3 ray = normalize(i.worldPos - _WorldSpaceCameraPos)" in sky_branch
+    assert "result.rgb *= 1 + glow * (_Kf1SunGlow.rgb - 1)" in sky_branch
+    assert "exp(" in sky_branch and "abs(ray.y)" in sky_branch
+    assert "saturate(1 - abs(ray.y)" not in sky_branch  # the band is a fitted curve, not a triangle on the horizon
+
+
 def test_port_lighting_has_no_sky_fog_when_the_level_has_no_sky_zone():
     port = lighting.port_lighting(lighting.parse_lighting("Begin Actor Class=LevelInfo Name=LevelInfo0\nEnd Actor\n"))
 
@@ -460,6 +523,10 @@ def test_port_lighting_is_what_the_pack_binder_writes_into_the_materials():
         "sky_fog_start",
         "sky_fog_end",
         "sky_tint",
+        "sun_glow_direction",
+        "sun_glow_color",
+        "sun_glow_shape",
+        "sun_glow_band",
     }
     builder = (REPO / "unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs").read_text()
     shader = (REPO / "unity/pack-authoring/Assets/Kf1Surface.shader").read_text()
@@ -512,6 +579,7 @@ def test_unity_material_settings_uses_the_names_the_builder_deserializes():
     assert set(port) == {
         "fogColor", "fogStart", "fogEnd", "sunDirection", "sunColor", "sunStrength", "ambient", "sunFill",
         "skyFogColor", "skyFogStart", "skyFogEnd", "skyTint",
+        "sunGlowDirection", "sunGlowColor", "sunGlowShape", "sunGlowBand",
     }
     assert port["fogColor"] == pytest.approx((67 / 255, 65 / 255, 62 / 255))
     assert port["sunStrength"] == pytest.approx(160 / 255 * lighting.SUN_SCALE)

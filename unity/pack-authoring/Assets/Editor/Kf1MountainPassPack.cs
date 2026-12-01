@@ -94,6 +94,14 @@ public static class Kf1MountainPassPack
                     BindFog(material, lighting.skyFogColor, lighting.skyFogStart, lighting.skyFogEnd);
                 if (lighting?.skyTint?.Length == 3)
                     material.SetColor("_Kf1SkyTint", new Color(lighting.skyTint[0], lighting.skyTint[1], lighting.skyTint[2]));
+                if (lighting?.sunGlowColor?.Length == 3 && lighting.sunGlowDirection?.Length == 3 && lighting.sunGlowShape?.Length == 2
+                    && lighting.sunGlowBand?.Length == 2)
+                {
+                    material.SetColor("_Kf1SunGlow", new Color(lighting.sunGlowColor[0], lighting.sunGlowColor[1], lighting.sunGlowColor[2]));
+                    material.SetVector("_Kf1SunGlowShape", new Vector4(lighting.sunGlowShape[0], lighting.sunGlowShape[1], 0, 0));
+                    material.SetVector("_Kf1SunGlowBand", new Vector4(lighting.sunGlowBand[0], lighting.sunGlowBand[1], 0, 0));
+                    material.SetVector("_Kf1SunGlowDirection", new Vector4(lighting.sunGlowDirection[0], lighting.sunGlowDirection[1], lighting.sunGlowDirection[2], 0));
+                }
             }
             // Overlays, water and the fog sheets draw what their texture says; only world surfaces take the zone's light.
             // The terrain's additive layers are the exception: their weights sum to one, so one scalar on every pass is
@@ -317,6 +325,10 @@ public static class Kf1MountainPassPack
         public float skyFogStart;
         public float skyFogEnd;
         public float[] skyTint;
+        public float[] sunGlowColor;
+        public float[] sunGlowDirection;
+        public float[] sunGlowShape;
+        public float[] sunGlowBand;
     }
 
     [Serializable]

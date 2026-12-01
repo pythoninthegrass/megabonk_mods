@@ -271,6 +271,9 @@ def parse_lighting(text):
 
 SKY_TINT_SHARE = 0.5  # How far the sky zone's orange ambient pulls the dome from white; its own saturation overshoots the native sky.
 SKY_TINT_SCALE = 0.90  # Brightness of the tinted dome, fitted to the upper region of the six poses.
+SUN_GLOW_WARM = (2.78, 1.62, 1.38)  # The original's sky where the glow lands over the dome's: the median linear color ratio, so red rises most.
+SUN_GLOW_SHAPE = (32.0, 2.61)  # Azimuth falloff and amplitude around the key light's bearing, fitted to the open poses' shared sky.
+SUN_GLOW_BAND = (0.03, 0.08)  # Center and width, in sine of elevation: the warmth peaks two degrees above the terrain line and is gone by eighteen.
 AMBIENT_FLOOR = 0.50  # Stands in for the baked outdoor light the port has no lightmap for; fitted to the measured poses.
 SUN_FILL = 0.5  # Share of the key light the shadowed hemisphere keeps, standing in for the bounce a lightmap carries.
 SUN_SCALE = 0.40  # The T3D sun arrives mostly baked in the original; at full strength the port's Lambert term doubles ground contrast.
@@ -285,11 +288,15 @@ def port_lighting(record):
     direction, which points where the light travels; the shader's Lambert term wants the way back to the sun.
     The key light's strength is scaled down and the ambient floor raised because the original delivers most of it
     through a lightmap the export does not carry, both fitted to the measured poses in `docs/kf1-mountain-pass.md`.
+    The dome's sun glow keeps that key light's bearing but sits in a low band of sky, which is where the original
+    paints its warmth; the band, the falloff and the amplitude are fitted to the shared sky of the four open poses.
     """
     zones = [zone for zone in record["zones"] if zone["fog"]["color"] is not None and zone["fog"]["end"] is not None]
     band = max(zones, key=lambda zone: zone["fog"]["end"])["fog"] if zones else record["level"]["fog"]
     suns = [sun for sun in record["suns"] if sun["strength"] > 0]
     key = max(suns, key=lambda sun: sun["strength"]) if suns else None
+    sun = [-component for component in key["direction"]] if key else None
+    planar = math.hypot(sun[0], sun[2]) if sun else 0.0
     sky_fog = record["sky"]["fog"]
     sky_ambient = record["sky"]["ambient"]
     sky_tint = None
@@ -300,7 +307,7 @@ def port_lighting(record):
         "fog_color": list(band["color"]) if band["color"] else None,
         "fog_start": band["start"],
         "fog_end": band["end"],
-        "sun_direction": [-component for component in key["direction"]] if key else None,
+        "sun_direction": sun,
         "sun_color": list(key["color"]) if key else None,
         "sun_strength": key["strength"] * SUN_SCALE if key else 0.0,
         "ambient": AMBIENT_FLOOR,
@@ -309,6 +316,10 @@ def port_lighting(record):
         "sky_fog_start": sky_fog["start"],
         "sky_fog_end": sky_fog["end"],
         "sky_tint": sky_tint,
+        "sun_glow_direction": [sun[0] / planar, 0.0, sun[2] / planar] if planar else None,
+        "sun_glow_color": list(SUN_GLOW_WARM) if planar else [1.0, 1.0, 1.0],
+        "sun_glow_shape": list(SUN_GLOW_SHAPE) if planar else [0.0, 0.0],
+        "sun_glow_band": list(SUN_GLOW_BAND) if planar else [0.0, 0.0],
     }
 
 
@@ -328,6 +339,10 @@ def unity_material_settings(record):
         "skyFogStart": port["sky_fog_start"],
         "skyFogEnd": port["sky_fog_end"],
         "skyTint": port["sky_tint"],
+        "sunGlowColor": port["sun_glow_color"],
+        "sunGlowDirection": port["sun_glow_direction"],
+        "sunGlowShape": port["sun_glow_shape"],
+        "sunGlowBand": port["sun_glow_band"],
     }
 
 

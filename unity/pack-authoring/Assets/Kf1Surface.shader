@@ -30,6 +30,10 @@ Shader "MegabonkLevels/KF1 Surface"
         _Kf1FogWeighted ("Scale fog by vertex weight", Float) = 0
         _Kf1Sky ("Camera-relative sky piece", Float) = 0
         _Kf1SkyTint ("Sky zone light", Color) = (1, 1, 1, 1)
+        _Kf1SunGlow ("Sun glow color at full weight", Color) = (1, 1, 1, 0)
+        _Kf1SunGlowShape ("Sun glow azimuth power, amplitude", Vector) = (1, 1, 0, 0)
+        _Kf1SunGlowBand ("Sun glow band center, width in sine of elevation", Vector) = (0, 1, 0, 0)
+        _Kf1SunGlowDirection ("Sun glow azimuth", Vector) = (0, 0, 0, 0)
     }
     SubShader
     {
@@ -61,7 +65,8 @@ Shader "MegabonkLevels/KF1 Surface"
             half _Cutoff, _UseAlpha, _SeparateOpacity, _HasEmission, _MaskedEmission, _CustomFog;
             fixed4 _BlendFog;
             fixed4 _Kf1FogColor, _Kf1SunColor, _Kf1SkyTint;
-            float4 _Kf1FogRange, _Kf1SunDir;
+            fixed4 _Kf1SunGlow;
+            float4 _Kf1FogRange, _Kf1SunDir, _Kf1SunGlowShape, _Kf1SunGlowBand, _Kf1SunGlowDirection;
             half _Kf1SunStrength, _Kf1Ambient, _Kf1Lighting, _Kf1Fill, _Kf1FogWeighted, _Kf1Sky;
 
             Varyings vert(appdata_full v)
@@ -110,7 +115,18 @@ Shader "MegabonkLevels/KF1 Surface"
                     result.rgb *= _Kf1Ambient + _Kf1SunColor.rgb * sun;
                 }
                 if (_Kf1Sky)
+                {
                     result.rgb *= _Kf1SkyTint.rgb;
+                    // UE2 paints the sun's warmth in a band of sky just above the terrain line, in the Sunlight beam's
+                    // bearing rather than along the beam, and multiplies it into the dome in linear light.
+                    float3 ray = normalize(i.worldPos - _WorldSpaceCameraPos);
+                    float planar = sqrt(max(dot(ray.xz, ray.xz), 1e-6));
+                    half facing = saturate(dot(ray.xz / planar, _Kf1SunGlowDirection.xz));
+                    float reach = (abs(ray.y) - _Kf1SunGlowBand.x) / max(_Kf1SunGlowBand.y, 1e-2);
+                    half band = exp(-0.5 * min(reach * reach, 40.0));
+                    half glow = band * pow((float)facing, _Kf1SunGlowShape.x) * _Kf1SunGlowShape.y;
+                    result.rgb *= 1 + glow * (_Kf1SunGlow.rgb - 1);
+                }
                 if (_HasEmission)
                 {
                     half mask = _MaskedEmission ? tex2D(_EmissionMask, i.uv.xy).a : 1;
