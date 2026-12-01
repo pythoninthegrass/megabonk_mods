@@ -110,6 +110,8 @@ public class ConsoleCommandRegistryTests
         new object[] { "debug.query_objects MapData eMap stages", HarnessCommandKind.QueryObjects },
         new object[] { "debug.material_dump", HarnessCommandKind.MaterialDump },
         new object[] { "debug.material_dump Warehouse", HarnessCommandKind.MaterialDump },
+        new object[] { "debug.kf1_light", HarnessCommandKind.Kf1Light },
+        new object[] { "debug.kf1_light 0.34 0.55 0.2", HarnessCommandKind.Kf1Light },
         new object[] { "debug.shader_report", HarnessCommandKind.ShaderReport },
         new object[] { "debug.heartbeat on", HarnessCommandKind.Heartbeat },
         new object[] { "debug.heartbeat off", HarnessCommandKind.Heartbeat },
@@ -139,6 +141,17 @@ public class ConsoleCommandRegistryTests
             Assert.True(result.Command.HasValue);
             Assert.Equal(expected, result.Command.Value.Kind);
         }
+    }
+
+    [Fact]
+    public void Bind_Kf1Light_CarriesAnOverbrightSunTheShaderLeavesUnclamped()
+    {
+        var result = ConsoleCommandRegistry.Default.Bind("debug.kf1_light 0.3 2.5 0.2", DevState(true), Toggles());
+
+        Assert.Null(result.Error);
+        Assert.True(result.Command.HasValue);
+        Assert.Equal(HarnessCommandKind.Kf1Light, result.Command.Value.Kind);
+        Assert.Equal(2.5f, result.Command.Value.Kf1Light.SunStrength);
     }
 
     [Theory]
@@ -197,6 +210,8 @@ public class ConsoleCommandRegistryTests
     [InlineData("debug.screenshot shot.png")]
     [InlineData("debug.query_objects MapData")]
     [InlineData("debug.material_dump")]
+    [InlineData("debug.kf1_light")]
+    [InlineData("debug.kf1_light 0.34 0.55 0.2")]
     [InlineData("debug.shader_report")]
     [InlineData("debug.heartbeat on")]
     [InlineData("debug.cells on")]
@@ -245,6 +260,13 @@ public class ConsoleCommandRegistryTests
     [InlineData("music.play two")]
     [InlineData("music.play 1 2")]
     [InlineData("music.next now")]
+    [InlineData("debug.kf1_light 0.34")]
+    [InlineData("debug.kf1_light 0.34 0.55")]
+    [InlineData("debug.kf1_light 0.34 0.55 0.2 0.1")]
+    [InlineData("debug.kf1_light dim 0.55 0.2")]
+    [InlineData("debug.kf1_light 1.4 0.55 0.2")]
+    [InlineData("debug.kf1_light 0.3 4.5 0.2")]
+    [InlineData("debug.kf1_light 0.3 0.55 1.2")]
     public void Bind_RepliesWithTheUsageLineForBadValues(string line)
     {
         var result = ConsoleCommandRegistry.Default.Bind(line, DevState(true), Toggles());

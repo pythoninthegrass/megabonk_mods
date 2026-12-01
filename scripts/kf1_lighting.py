@@ -9,6 +9,7 @@ with black padding around the viewport and whole-file means would read darker th
 import argparse
 import json
 import math
+import numpy as np
 import re
 from kf1_mountain_pass import SCALE, rotation_matrix, world_point
 from pathlib import Path
@@ -438,6 +439,71 @@ VIEWPORT_THIRDS = {
     "middle": (0.0, 1 / 3, 1.0, 2 / 3),
     "lower": (0.0, 2 / 3, 1.0, 1.0),
 }
+
+LUMA_WEIGHTS = np.array([0.299, 0.587, 0.114])
+
+# Left, upper, right, lower fractions of the viewport: below the sky, above the first-person weapon and HUD.
+TONE_BAND = (0.18, 0.40, 0.82, 0.85)
+TONE_DARK_LUMA = 24.0
+TONE_BRIGHT_LUMA = 160.0
+
+# Median of the per-frame statistics over the sampled KF2 walkthrough, measured in TONE_BAND.
+KF2_TONE_TARGET = {
+    "mean": 53.1,
+    "p5": 14.6,
+    "p50": 47.3,
+    "p95": 110.0,
+    "dark": 13.5,
+    "bright": 0.8,
+    "saturation": 47.5,
+}
+TONE_STATISTICS = tuple(KF2_TONE_TARGET)
+TONE_GAP_WEIGHTS = {"p5": 1.0, "p50": 1.0, "p95": 1.0, "dark": 1.0, "bright": 1.0, "saturation": 1.0}
+
+
+def tone_statistics(image, band=TONE_BAND):
+    """The world band's luma spread and chroma: blacks, highlights and color, which a frame mean hides."""
+    array = np.asarray(image.convert("RGB").crop(_viewport_box(image, band)), dtype=np.float64)
+    if array.size == 0:
+        raise ValueError(f"Empty tone band {band}")
+    luma = array @ LUMA_WEIGHTS
+    highest, lowest = array.max(axis=2), array.min(axis=2)
+    chroma = (highest - lowest) / np.maximum(highest, 1.0)
+    return {
+        "mean": float(luma.mean()),
+        "p5": float(np.percentile(luma, 5)),
+        "p50": float(np.percentile(luma, 50)),
+        "p95": float(np.percentile(luma, 95)),
+        "dark": float((luma < TONE_DARK_LUMA).mean()) * 100,
+        "bright": float((luma > TONE_BRIGHT_LUMA).mean()) * 100,
+        "saturation": float(chroma.mean()) * 100,
+    }
+
+
+def tone_score(observed, target=KF2_TONE_TARGET):
+    """Total distance from the KF2 reference, in luma points and percentage points. Zero is the target."""
+    return sum(weight * abs(observed[name] - target[name]) for name, weight in TONE_GAP_WEIGHTS.items())
+
+
+def tone_profile(paths, band=TONE_BAND):
+    """Median of the per-frame tone statistics, so one pale or dark frame cannot set the target."""
+    rows = []
+    for path in paths:
+        with Image.open(path) as opened:
+            rows.append(tone_statistics(opened, band))
+    if not rows:
+        raise ValueError("No frames to measure")
+    return {name: float(np.median([row[name] for row in rows])) for name in TONE_STATISTICS}
+
+
+KF2_FRAMES_DIR = Path(__file__).resolve().parents[1] / "tools" / "kf2_mountain_pass_frames"
+KF2_TONE_STRIDE = 8
+
+
+def kf2_tone_frames(directory=KF2_FRAMES_DIR):
+    """Every eighth frame of the KF2 walkthrough capture; the folder is local-only, so this can be empty."""
+    return sorted(directory.glob("frame_*.jpg"))[::KF2_TONE_STRIDE]
+
 
 POSES = ("spawn", "road", "exterior", "interior", "trader", "lake")
 WINE_SHOTS = {  # The frames accepted by `task kf1:oracle-verify`, from replay-final/verified-poses.json.

@@ -1139,4 +1139,58 @@ public class HarnessCommandTests
         Assert.False(ok);
         Assert.Contains("held", error);
     }
+
+    [Fact]
+    public void TryParse_Kf1Light_ReadsWithoutAnyValue()
+    {
+        Assert.True(HarnessCommand.TryParse("""{"command":"kf1-light"}""", out var command, out var error), error);
+        Assert.Equal(HarnessCommandKind.Kf1Light, command.Kind);
+        Assert.Equal("kf1-light", command.Name);
+        Assert.Null(command.Kf1Light.Ambient);
+        Assert.Null(command.Kf1Light.SunStrength);
+        Assert.Null(command.Kf1Light.SunFill);
+    }
+
+    [Fact]
+    public void TryParse_Kf1Light_CarriesTheValuesItWasGiven()
+    {
+        var json = """{"command":"kf1-light","ambient":0.34,"sunStrength":0.55,"sunFill":0.2}""";
+
+        Assert.True(HarnessCommand.TryParse(json, out var command, out var error), error);
+        Assert.Equal(0.34f, command.Kf1Light.Ambient);
+        Assert.Equal(0.55f, command.Kf1Light.SunStrength);
+        Assert.Equal(0.2f, command.Kf1Light.SunFill);
+    }
+
+    [Fact]
+    public void TryParse_Kf1Light_AllowsOneValueAlone()
+    {
+        Assert.True(HarnessCommand.TryParse("""{"command":"kf1-light","sunStrength":0.55}""", out var command, out var error), error);
+        Assert.Null(command.Kf1Light.Ambient);
+        Assert.Equal(0.55f, command.Kf1Light.SunStrength);
+    }
+
+    // The shader declares the sun as a plain float, so a probe can push a lit face past white; the ambient floor and the shadow share are Range(0,1).
+    [Fact]
+    public void TryParse_Kf1Light_AllowsAnOverbrightSun()
+    {
+        var json = """{"command":"kf1-light","ambient":0.3,"sunStrength":2.5,"sunFill":0.2}""";
+
+        Assert.True(HarnessCommand.TryParse(json, out var command, out var error), error);
+        Assert.Equal(2.5f, command.Kf1Light.SunStrength);
+    }
+
+    [Theory]
+    [InlineData("""{"command":"kf1-light","ambient":1.5}""")]
+    [InlineData("""{"command":"kf1-light","ambient":-0.1}""")]
+    [InlineData("""{"command":"kf1-light","sunFill":1.2}""")]
+    [InlineData("""{"command":"kf1-light","sunFill":-0.5}""")]
+    [InlineData("""{"command":"kf1-light","sunStrength":-1}""")]
+    [InlineData("""{"command":"kf1-light","sunStrength":9}""")]
+    [InlineData("""{"command":"kf1-light","ambient":"dim"}""")]
+    public void TryParse_Kf1Light_RejectsAValueOutsideItsRange(string json)
+    {
+        Assert.False(HarnessCommand.TryParse(json, out _, out var error));
+        Assert.NotNull(error);
+    }
 }

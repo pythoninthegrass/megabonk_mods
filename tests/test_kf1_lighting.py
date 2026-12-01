@@ -577,9 +577,22 @@ def test_unity_material_settings_uses_the_names_the_builder_deserializes():
     port = lighting.unity_material_settings(lighting.parse_lighting(T3D_HEAD))
 
     assert set(port) == {
-        "fogColor", "fogStart", "fogEnd", "sunDirection", "sunColor", "sunStrength", "ambient", "sunFill",
-        "skyFogColor", "skyFogStart", "skyFogEnd", "skyTint",
-        "sunGlowDirection", "sunGlowColor", "sunGlowShape", "sunGlowBand",
+        "fogColor",
+        "fogStart",
+        "fogEnd",
+        "sunDirection",
+        "sunColor",
+        "sunStrength",
+        "ambient",
+        "sunFill",
+        "skyFogColor",
+        "skyFogStart",
+        "skyFogEnd",
+        "skyTint",
+        "sunGlowDirection",
+        "sunGlowColor",
+        "sunGlowShape",
+        "sunGlowBand",
     }
     assert port["fogColor"] == pytest.approx((67 / 255, 65 / 255, 62 / 255))
     assert port["sunStrength"] == pytest.approx(160 / 255 * lighting.SUN_SCALE)
@@ -809,3 +822,114 @@ def test_sky_meshes_get_bounds_large_enough_that_culling_cannot_drop_them():
 
     assert "mesh.bounds = new Bounds(" in builder
     assert "node.sky" in builder
+
+
+def banded_frame(rows_of, outside=40):
+    """A 100x100 frame whose tone band holds the given rows, with one gray painted in everything the band excludes."""
+    pixels = [outside] * (100 * 100 * 3)
+    for y in range(40, 85):
+        for x in range(18, 82):
+            value = rows_of(y - 40, x - 18)
+            for channel in range(3):
+                pixels[(y * 100 + x) * 3 + channel] = value
+    return Image.frombytes("RGB", (100, 100), bytes(pixels))
+
+
+def test_tone_statistics_separates_the_black_floor_from_the_highlight_ceiling():
+    """A frame's tone is its spread, so the darkest pixels and the brightest are reported apart from the mean."""
+    image = banded_frame(lambda row, column: 5 if row < 22 else 100)
+
+    stats = lighting.tone_statistics(image)
+
+    assert stats["mean"] == pytest.approx(53.6, abs=0.2)
+    assert stats["p5"] == pytest.approx(5.0, abs=0.1)
+    assert stats["p95"] == pytest.approx(100.0, abs=0.1)
+    assert stats["dark"] == pytest.approx(22 / 45 * 100, abs=0.2)
+    assert stats["bright"] == 0.0
+
+
+def test_tone_statistics_measures_only_the_world_band_of_the_frame():
+    """The sky above the band and the HUD and weapon below it belong to other measurements and to neither game's world."""
+    with_sky_and_hud = banded_frame(lambda row, column: 5 if row < 22 else 100)
+    painted = with_sky_and_hud.copy()
+    painted.paste(Image.new("RGB", (100, 40), (255, 255, 255)), (0, 0))
+    painted.paste(Image.new("RGB", (100, 15), (255, 255, 255)), (0, 85))
+    painted.paste(Image.new("RGB", (18, 45), (255, 255, 255)), (0, 40))
+    painted.paste(Image.new("RGB", (18, 45), (255, 255, 255)), (82, 40))
+
+    assert lighting.tone_statistics(painted) == lighting.tone_statistics(with_sky_and_hud)
+
+
+def test_tone_statistics_reads_a_capture_inside_its_own_viewport():
+    """The guest leaves black padding around its viewport, and counting it as pixels would invent a black floor."""
+    padded = Image.new("RGB", (140, 140), (0, 0, 0))
+    padded.paste(banded_frame(lambda row, column: 5 if row < 22 else 100), (20, 20))
+
+    assert lighting.tone_statistics(padded) == lighting.tone_statistics(banded_frame(lambda row, column: 5 if row < 22 else 100))
+
+
+def test_tone_statistics_reports_the_chroma_the_lighting_never_adds():
+    """Saturation is the other half of the deficit: KF1's own textures are dull and our ambient is a flat gray."""
+    gray = banded_frame(lambda row, column: 120)
+    flat = banded_frame(lambda row, column: 0)
+    pixels = list(flat.tobytes())
+    for index in range((40 * 100 + 18) * 3, (85 * 100 + 82) * 3, 3):
+        pixels[index] = 180
+    saturated = Image.frombytes("RGB", flat.size, bytes(pixels))
+
+    assert lighting.tone_statistics(gray)["saturation"] == pytest.approx(0.0, abs=0.1)
+    assert lighting.tone_statistics(saturated)["saturation"] == pytest.approx(100.0, abs=0.1)
+
+
+def test_tone_score_totals_the_gap_over_every_tone_statistic():
+    """One number per candidate: how far its blacks, midtones, highlights and chroma sit from the KF2 reference."""
+    assert lighting.tone_score(lighting.KF2_TONE_TARGET) == 0.0
+
+    observed = dict(lighting.KF2_TONE_TARGET)
+    observed["p5"] -= 10.0
+    observed["p50"] += 3.0
+    observed["p95"] += 10.0
+    observed["dark"] -= 4.0
+    observed["bright"] += 2.0
+    observed["saturation"] -= 8.0
+    assert lighting.tone_score(observed) == pytest.approx(37.0)
+
+
+def test_tone_score_ignores_the_mean_because_the_port_already_sits_above_every_reference():
+    """The frame mean is not the deficit here, so moving it must not move the score."""
+    brighter = dict(lighting.KF2_TONE_TARGET)
+    brighter["mean"] += 25.0
+
+    assert lighting.tone_score(brighter) == 0.0
+
+
+def test_tone_score_penalizes_a_crushed_frame_and_a_washed_one_alike():
+    """Pulling everything down to make the blacks appear must not read as progress toward the reference."""
+    crushed = dict(lighting.KF2_TONE_TARGET)
+    washed = dict(lighting.KF2_TONE_TARGET)
+    for key in ("mean", "p5", "p50", "p95"):
+        crushed[key] *= 0.4
+        washed[key] = min(255.0, washed[key] * 1.8)
+    washed["dark"] = 0.0
+
+    assert lighting.tone_score(crushed) > 40.0
+    assert lighting.tone_score(washed) > 40.0
+
+
+def test_the_recorded_kf2_tone_target_is_the_median_of_the_sampled_frames():
+    """The constants are a measurement of the reference frames, so drift in either is caught here."""
+    frames = lighting.kf2_tone_frames()
+    if not frames:
+        pytest.skip("tools/kf2_mountain_pass_frames is a local-only reference")
+
+    measured = lighting.tone_profile(frames)
+    for statistic, recorded in lighting.KF2_TONE_TARGET.items():
+        assert measured[statistic] == pytest.approx(recorded, abs=1.0), statistic
+
+
+def test_the_kf2_target_asks_for_the_blacks_and_chroma_the_port_lacks():
+    """The recorded table has to describe a contrasty, saturated frame or the task it feeds has no target."""
+    assert lighting.KF2_TONE_TARGET["p5"] < 25.0
+    assert lighting.KF2_TONE_TARGET["dark"] > 5.0
+    assert lighting.KF2_TONE_TARGET["saturation"] > 35.0
+    assert lighting.KF2_TONE_TARGET["p95"] > 100.0

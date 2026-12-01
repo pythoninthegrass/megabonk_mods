@@ -33,6 +33,7 @@ The game directory is resolved the same way as in `scripts/game_paths.py`: proce
 | Load an AssetBundle and read back its assets (see [asset-bundles.md](asset-bundles.md)) | `{"command":"load-bundle","path":"<bundle>"}` | `run.py bundle <bundle>` |
 | List the shaders the game ships and the scene materials use (see [asset-bundles.md](asset-bundles.md)) | `{"command":"shader-report"}` | `run.py shader-report` |
 | List the shader, keywords, textures and colors of every material under the objects whose name contains the argument, default Warehouse (see [asset-bundles.md](asset-bundles.md)) | `{"command":"material-dump","object":"<name>"}` | `run.py material-dump [object]` |
+| Read the KF1 pack's key light, or write its ambient, sun strength and shadowed sun share on its own lit materials (see [kf1-mountain-pass.md](kf1-mountain-pass.md)) | `{"command":"kf1-light","ambient":<0..1>,"sunStrength":<0..1>,"sunFill":<0..1>}` | `run.py kf1-light [ambient sunStrength shadowFill]` |
 | Save the rendered frame as a PNG | `{"command":"screenshot","path":"<file>"}` | `run.py screenshot <out.png>` |
 | Freeze gameplay | `{"command":"freeze"}` | `run.py freeze` |
 | Resume gameplay | `{"command":"resume"}` | `run.py resume` |

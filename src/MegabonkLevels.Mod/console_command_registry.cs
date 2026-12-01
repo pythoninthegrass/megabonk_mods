@@ -390,6 +390,15 @@ public sealed class ConsoleCommandRegistry
             args.Count <= 1 && (args.Count == 0 || args[0].Trim().Length > 0)
                 ? Command(new HarnessCommand(HarnessCommandKind.MaterialDump, args.Count == 1 ? args[0] : null))
                 : NoMatch()));
+        registry.Add(new ConsoleVerb("debug.kf1_light", "read the key light, or set its ambient, sun strength and shadow fill", true, (args, _, _) =>
+            KeyLight(args, out var ambient, out var sunStrength, out var sunFill)
+                ? Command(new HarnessCommand(HarnessCommandKind.Kf1Light, null, Kf1Light: new Kf1LightArgs
+                {
+                    Ambient = ambient,
+                    SunStrength = sunStrength,
+                    SunFill = sunFill,
+                }))
+                : NoMatch()));
         registry.Add(new ConsoleVerb("debug.shader_report", "list the shaders the game ships and uses", true, (_, _, _) => Command(HarnessCommandKind.ShaderReport)));
         registry.Add(new ConsoleVerb("debug.heartbeat", "start or stop the kill-floor heartbeat", true, (args, _, _) =>
             Flag(args, true) is bool heartbeat ? Enabled(HarnessCommandKind.Heartbeat, heartbeat) : NoMatch()));
@@ -721,6 +730,29 @@ public sealed class ConsoleCommandRegistry
         }
 
         values = parsed;
+        return true;
+    }
+
+    // The key light is written as a whole triple or read with nothing at all; bounds come from what the shader declares.
+    private static bool KeyLight(IReadOnlyList<string> args, out float? ambient, out float? sunStrength, out float? sunFill)
+    {
+        ambient = sunStrength = sunFill = null;
+        if (args.Count == 0)
+        {
+            return true;
+        }
+
+        if (args.Count != 3 || !Floats(args, out var values)
+            || !Kf1Light.Accepts(Kf1Light.AmbientProperty, values[0])
+            || !Kf1Light.Accepts(Kf1Light.SunStrengthProperty, values[1])
+            || !Kf1Light.Accepts(Kf1Light.SunFillProperty, values[2]))
+        {
+            return false;
+        }
+
+        ambient = values[0];
+        sunStrength = values[1];
+        sunFill = values[2];
         return true;
     }
 }

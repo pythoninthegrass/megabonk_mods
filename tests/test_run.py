@@ -405,6 +405,61 @@ def test_build_spawns_command_carries_the_enabled_flag() -> None:
     assert run.build_spawns_command(False) == {"command": "spawns", "enabled": False}
 
 
+def test_build_kf1_light_command_reads_the_key_light_when_no_value_is_given() -> None:
+    assert run.build_kf1_light_command() == {"command": "kf1-light"}
+
+
+def test_build_kf1_light_command_sends_only_the_properties_it_was_given() -> None:
+    assert run.build_kf1_light_command(ambient=0.34) == {"command": "kf1-light", "ambient": 0.34}
+    assert run.build_kf1_light_command(sun_strength=0.55, sun_fill=0.2) == {
+        "command": "kf1-light",
+        "sunStrength": 0.55,
+        "sunFill": 0.2,
+    }
+
+
+def test_kf1_light_payload_maps_the_three_key_light_values() -> None:
+    assert run.kf1_light_payload(run.parse_args(["kf1-light", "0.34", "0.55", "0.2"])) == {
+        "command": "kf1-light",
+        "ambient": 0.34,
+        "sunStrength": 0.55,
+        "sunFill": 0.2,
+    }
+
+
+def test_kf1_light_payload_takes_no_arguments_to_read_the_key_light() -> None:
+    assert run.kf1_light_payload(run.parse_args(["kf1-light"])) == {"command": "kf1-light"}
+
+
+def test_kf1_light_payload_rejects_a_partial_triple_and_a_value_outside_its_range() -> None:
+    for argv in (
+        ["kf1-light", "0.34"],
+        ["kf1-light", "0.34", "0.55"],
+        ["kf1-light", "0.34", "0.55", "0.2", "0.1"],
+        ["kf1-light", "1.5", "0.55", "0.2"],
+        ["kf1-light", "0.34", "-1", "0.2"],
+        ["kf1-light", "0.34", "0.55", "1.2"],
+    ):
+        with pytest.raises(SystemExit):
+            run.kf1_light_payload(run.parse_args(argv))
+
+
+def test_kf1_light_payload_allows_an_overbright_sun_the_shader_leaves_unclamped():
+    assert run.kf1_light_payload(run.parse_args(["kf1-light", "0.3", "2.5", "0.2"])) == {
+        "command": "kf1-light",
+        "ambient": 0.3,
+        "sunStrength": 2.5,
+        "sunFill": 0.2,
+    }
+    for argv in (
+        ["kf1-light", "0.3", "4.5", "0.2"],
+        ["kf1-light", "1.2", "2.5", "0.2"],
+        ["kf1-light", "0.3", "2.5", "1.4"],
+    ):
+        with pytest.raises(SystemExit):
+            run.kf1_light_payload(run.parse_args(argv))
+
+
 def test_spawns_payload_maps_the_state_to_the_wire_command() -> None:
     assert run.spawns_payload(run.parse_args(["spawns", "on"])) == {"command": "spawns", "enabled": True}
     assert run.spawns_payload(run.parse_args(["spawns", "off"])) == {"command": "spawns", "enabled": False}

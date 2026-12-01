@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kf1LightPolicy = MegabonkLevels.Kf1Light;
 
 namespace MegabonkLevels;
 
@@ -58,6 +59,7 @@ public enum HarnessCommandKind
     Music,
     EditorLoad,
     Console,
+    Kf1Light,
 }
 
 // Arguments of a new-level command: the blank from-scratch level's map, stage, tier and square grid size.
@@ -147,8 +149,20 @@ public sealed class QueryArgs
     public int Depth { get; init; }
 }
 
+// The three key-light properties of the pack's own surface shader; a null field reads the current value instead of writing.
+public sealed class Kf1LightArgs
+{
+    public float? Ambient { get; init; }
+
+    public float? SunStrength { get; init; }
+
+    public float? SunFill { get; init; }
+
+    public bool Writes => Ambient.HasValue || SunStrength.HasValue || SunFill.HasValue;
+}
+
 // A parsed dev-harness command file; see docs/development.md for the wire format.
-public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Path, CameraPose Pose = default, bool Enabled = false, string Name = null, InputArgs Input = null, TeleportArgs Teleport = null, int Choice = 0, QueryArgs Query = null, LoadOverrides Overrides = default, ItemArgs Item = null, bool? Held = null, DamageArgs Damage = null, PerfArgs Perf = null, int? Offer = null, bool Skip = false, InteractArgs Interact = null, NewLevelArgs? NewLevel = null, string KillTarget = null, MusicArgs Music = null, string Line = null)
+public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Path, CameraPose Pose = default, bool Enabled = false, string Name = null, InputArgs Input = null, TeleportArgs Teleport = null, int Choice = 0, QueryArgs Query = null, LoadOverrides Overrides = default, ItemArgs Item = null, bool? Held = null, DamageArgs Damage = null, PerfArgs Perf = null, int? Offer = null, bool Skip = false, InteractArgs Interact = null, NewLevelArgs? NewLevel = null, string KillTarget = null, MusicArgs Music = null, string Line = null, Kf1LightArgs Kf1Light = null)
 {
     public const int MaxTypeLength = 200;
 
@@ -319,6 +333,8 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
                 return TryParseWithPath(root, HarnessCommandKind.LoadBundle, out command, out error);
             case "material-dump":
                 return TryParseMaterialDump(root, out command, out error);
+            case "kf1-light":
+                return TryParseKf1Light(root, out command, out error);
             case "shader-report":
                 command = new HarnessCommand(HarnessCommandKind.ShaderReport, null);
                 error = null;
@@ -946,6 +962,45 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
 
         command = new HarnessCommand(HarnessCommandKind.MaterialDump, target);
         error = null;
+        return true;
+    }
+
+    // Reads the level's key light, or writes whichever of its three properties were given so a probe can vary one at a time.
+    private static bool TryParseKf1Light(JsonObject root, out HarnessCommand command, out string error)
+    {
+        command = default;
+
+        if (!TryReadKeyLight(root, "ambient", Kf1LightPolicy.AmbientProperty, out var ambient, out error)
+            || !TryReadKeyLight(root, "sunStrength", Kf1LightPolicy.SunStrengthProperty, out var sunStrength, out error)
+            || !TryReadKeyLight(root, "sunFill", Kf1LightPolicy.SunFillProperty, out var sunFill, out error))
+        {
+            command = default;
+            return false;
+        }
+
+        command = new HarnessCommand(HarnessCommandKind.Kf1Light, null, Kf1Light: new Kf1LightArgs
+        {
+            Ambient = ambient,
+            SunStrength = sunStrength,
+            SunFill = sunFill,
+        });
+        error = null;
+        return true;
+    }
+
+    private static bool TryReadKeyLight(JsonObject root, string field, string property, out float? value, out string error)
+    {
+        if (!TryReadCoordinate(root, field, false, out value, out error))
+        {
+            return false;
+        }
+
+        if (value is not null && !Kf1LightPolicy.Accepts(property, value.Value))
+        {
+            error = $"field '{field}' must be between 0 and {Kf1LightPolicy.MaximumFor(property):0.##}";
+            return false;
+        }
+
         return true;
     }
 

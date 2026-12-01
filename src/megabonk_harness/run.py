@@ -629,6 +629,22 @@ def build_material_dump_command(object_name: str | None = None) -> dict[str, obj
     return payload
 
 
+def build_kf1_light_command(
+    ambient: float | None = None,
+    sun_strength: float | None = None,
+    sun_fill: float | None = None,
+) -> dict[str, object]:
+    """The pack's key light: the three properties to write, or none to read what the level bound."""
+    payload: dict[str, object] = {"command": "kf1-light"}
+    if ambient is not None:
+        payload["ambient"] = ambient
+    if sun_strength is not None:
+        payload["sunStrength"] = sun_strength
+    if sun_fill is not None:
+        payload["sunFill"] = sun_fill
+    return payload
+
+
 def build_save_level_command(level: str | None = None) -> dict[str, object]:
     payload: dict[str, object] = {"command": "save-level"}
     if level is not None:
@@ -1736,6 +1752,14 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     ui_tree.add_argument("position", type=float, nargs="*", metavar="X Y", help="screenshot pixels, origin top left")
     material_dump = sub.add_parser("material-dump")
     material_dump.add_argument("object", nargs="?", help="substring of an object or ancestor name; defaults to Warehouse")
+    kf1_light = sub.add_parser("kf1-light")
+    kf1_light.add_argument(
+        "values",
+        type=float,
+        nargs="*",
+        metavar="AMBIENT SUN_STRENGTH SHADOW_FILL",
+        help="ambient and shadow fill in 0..1, sun strength in 0..4 (the shader clamps only the first two); none reads",
+    )
     save_level = sub.add_parser("save-level")
     save_level.add_argument("level", nargs="?", help="level name to save as; defaults to the editor's save field")
     new_level = sub.add_parser("new-level")
@@ -1886,6 +1910,22 @@ def ui_tree_payload(args: argparse.Namespace) -> dict[str, object]:
 
 def material_dump_payload(args: argparse.Namespace) -> dict[str, object]:
     return build_material_dump_command(args.object)
+
+
+KF1_LIGHT_FIELDS = (("ambient", 1.0), ("sun strength", 4.0), ("shadow fill", 1.0))
+
+
+def kf1_light_payload(args: argparse.Namespace) -> dict[str, object]:
+    """The key light is written as a whole triple or read with nothing; a partial triple would mix two probes."""
+    values = args.values
+    if len(values) not in (0, 3):
+        raise SystemExit("kf1-light: give ambient, sun strength and shadow fill together, or nothing to read them")
+    for (name, maximum), value in zip(KF1_LIGHT_FIELDS, values):
+        if not 0.0 <= value <= maximum:
+            raise SystemExit(f"kf1-light: {name} must be within 0..{maximum:g}, got {value}")
+    if not values:
+        return build_kf1_light_command()
+    return build_kf1_light_command(values[0], values[1], values[2])
 
 
 def save_level_payload(args: argparse.Namespace) -> dict[str, object]:
@@ -2264,6 +2304,8 @@ def main(argv: list[str] | None = None) -> int:
             ok = send_printing_result(harness, ui_tree_payload(args), args.timeout)
         case "material-dump":
             ok = send_printing_result(harness, material_dump_payload(args), args.timeout)
+        case "kf1-light":
+            ok = send_printing_result(harness, kf1_light_payload(args), args.timeout)
         case "save-level":
             ok = send_printing_result(harness, save_level_payload(args), args.timeout)
         case "new-level":

@@ -468,6 +468,14 @@ async def material_dump(object: str | None = None) -> CallToolResult:  # noqa: A
 
 
 @mcp.tool()
+async def kf1_light(
+    ambient: float | None = None, sun_strength: float | None = None, sun_fill: float | None = None
+) -> CallToolResult:
+    """Read or write the KF1 pack's key light on its loaded materials: the ambient floor and the shadowed sun share in 0..1, sun strength in 0..4 (the shader clamps only the first two, so a stronger sun can push a lit face to white). Omit all three to read them. Writes last only for this process: the bundle's own values come back on the next launch, so record what you keep. Use it to probe how much range the level's lighting is leaving on the table before rebuilding the pack."""
+    return await _command(_harness(), run.build_kf1_light_command(ambient, sun_strength, sun_fill), TIMEOUT)
+
+
+@mcp.tool()
 async def save_level(level: str | None = None) -> CallToolResult:
     """Save the editor's level like the Save button, optionally as `level` (normalized to a safe *.mblevel.json file name; omitted, the save field's text is used). Returns {name, path, edits}. Needs editor mode with a live run; a failed write is an error."""
     return await _command(_harness(), run.build_save_level_command(level), TIMEOUT)

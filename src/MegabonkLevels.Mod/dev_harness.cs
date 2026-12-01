@@ -149,6 +149,8 @@ public static class DevHarness
                 return ShaderReport.Build();
             case HarnessCommandKind.MaterialDump:
                 return MaterialDump.Build(command.Path);
+            case HarnessCommandKind.Kf1Light:
+                return Kf1LightProbe.Apply(command.Kf1Light ?? new Kf1LightArgs(), _logger.Msg);
             case HarnessCommandKind.Screenshot:
                 var target = ScreenshotPath.Resolve(command.Path, Environment.GetEnvironmentVariable(ScreenshotPath.EvidenceVariable), File.Exists);
                 if (target.Error != null)
