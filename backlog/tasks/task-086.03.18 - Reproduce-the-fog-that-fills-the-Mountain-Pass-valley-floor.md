@@ -4,12 +4,13 @@ title: Reproduce the fog that fills the Mountain Pass valley floor
 status: In Progress
 assignee: []
 created_date: '2026-12-01T06:03:00Z'
-updated_date: '2026-12-01T21:00:00Z'
+updated_date: '2026-12-01T21:03:00Z'
 labels:
   - kf1
   - lighting
 dependencies:
   - TASK-086.03.16
+  - TASK-086.03.22
 modified_files:
   - scripts/kf1_mountain_pass.py
   - tests/test_kf1_lighting.py
@@ -55,6 +56,8 @@ Below the boardwalk at lake the original lifts the whole valley to a flat pale s
 3. Build and capture the KF1 bundle to check the contribution of the glow, the deck and pier, and the stock map. Document measured limits of the result and check off only verified criteria.
 
 Before a shading change, confirm the map-wide terrain visibility change is in scope. A render-only trial should apply the exported bitmap to terrain and its decoration, then test world and camera-relative rings at the matched lake pose. Verify the six reference poses and near field before changing collision or placement.
+
+Terrain rendering and decoration coverage are tracked separately in TASK-086.03.22. Resume ring placement, glow isolation, and matched veil/near-field verification after it provides a terrain render that honors the authored visibility mask.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
