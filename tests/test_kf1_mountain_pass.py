@@ -6,6 +6,7 @@ import math
 import pytest
 import re
 import struct
+from kf1_t3d import actor, box_brush, polygon
 from PIL import Image
 
 
@@ -59,6 +60,27 @@ End Actor
     rgba = missing["meshes"][1]["primitives"][0]["rgba"]
     assert len(rgba) == 16
     assert max(rgba[:3]) < 180 and rgba[3] == 255
+
+
+def test_a_brush_the_boolean_cannot_close_still_renders_beside_the_compiled_skin(tmp_path):
+    face = polygon([(0, 0, 50), (64, 0, 50), (64, 64, 50), (0, 64, 50)], "Test.Floors.Stone")
+    floor = actor("Floor", "CSG_Add", [face])
+    room = box_brush("Room", "CSG_Add", (256, 0, 0), (288, 32, 32), "Test.Floors.Stone")
+    write_tga(tmp_path / "out", "Test.Floors.Stone", Image.new("RGB", (16, 16)))
+    brushes = kf1.parse_brushes(floor + room)
+    heights = [[32768] * 2 for _ in range(2)]
+    terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
+    mesh = kf1.unpack_map(
+        tmp_path / "out", [], heights, terrain, brushes, csg=True, layers=terrain_layer_fixture(tmp_path / "out")
+    )
+    names = [entry["name"] for entry in mesh["meshes"]]
+    assert names == ["Terrain", "Room", "Floor"]
+    triangles = {entry["name"]: sum(len(p["indices"]) // 3 for p in entry["primitives"]) for entry in mesh["meshes"]}
+    assert triangles["Room"] == 12 and triangles["Floor"] == 2
+    assert len(mesh["collision"]["indices"]) // 3 == triangles["Room"] + triangles["Floor"] + 2
+    assert kf1.floor_placement(kf1.collision_triangles(mesh["collision"]), (32, 32, 60), kf1.ORIGIN, kf1.SCALE)[
+        1
+    ] == pytest.approx(50 * kf1.SCALE)
 
 
 def test_brush_material_finds_a_group_exported_texture(tmp_path):
