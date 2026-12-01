@@ -470,9 +470,38 @@ Each brush becomes a watertight solid first: polygons are triangulated in vertex
 
 The fold reports 7,736 skin triangles, of which 1,236 come from subtractive polygons, so the carved surfaces are the bulk of the difference from the approximate pass's 4,784. Cut surfaces are their own meshes named after the brush that cut them, which is why the compiled map has 424 brush meshes rather than 345. `prepare --csg` takes about eight seconds against five for the approximate pass.
 
-Fallback is per brush, never all-or-nothing: a brush whose polygons do not enclose a volume, or whose boolean any component refuses, is reported in `Compiled.uncarved` or `Compiled.cutters` and keeps the approximate fan triangulation for the render mesh while the rest of the map is compiled. This export has 38 uncarved additive brushes and no dropped cutters. The uncarved list is the 17 single-sheet zone portals, the three all-black solids below, and 18 open shells, mostly thin slabs and the `Brush561` to `Brush566` group, whose exported rings leave the box open.
+Fallback is per brush, never all-or-nothing: a brush whose polygons do not enclose a volume, or whose boolean any component refuses, is reported in `Compiled.uncarved` or `Compiled.cutters` and keeps the approximate fan triangulation for the render mesh while the rest of the map is compiled. This export has 38 uncarved additive brushes and no dropped cutters. The uncarved list is the 17 single-sheet zone portals, the three all-black solids below, and 18 open shells, mostly thin slabs and the `Brush561` to `Brush566` group, whose exported rings leave the box open. The wiring that keeps that list in the map is pinned by `test_a_brush_the_boolean_cannot_close_still_renders_beside_the_compiled_skin`: an open brush still reaches the render mesh and collision as its own shell while a closed brush beside it arrives as compiled triangles.
 
-In the running game the carved room around `Brush9` (about 128 to 143 by -182 to -161 units) reads as a concrete corridor with a single clean floor in the compiled map, where the approximate map shows terrain-green floor and stacked slabs through the same corridor. A player dropped into it settles on the floor (y 2.16 after a drop from 7.9) instead of falling to the kill floor. The compiled `kf1` bundle is 57.0 MB. Load time was not timed inside the game; the converter step rose from about 5 s to about 8 s. Wall collision across the other carved rooms has not been walked.
+In the running game the carved room around `Brush9` (about 128 to 143 by -182 to -161 units) reads as a concrete corridor with a single clean floor in the compiled map, where the approximate map shows terrain-green floor and stacked slabs through the same corridor. A player dropped into it settles on the floor (y 2.16 after a drop from 7.9) instead of falling to the kill floor. The compiled `kf1` bundle is 112,121,397 bytes for windows and 112,074,290 for linux.
+
+### What ordered subtraction buys in game
+
+Fourteen enclosed brush rooms, picked by the largest floor area in each 4-unit cell of the compiled mesh and kept at least three cells apart, were probed with a natural fall from four units above the room's own floor. The floor heights come from the mesh, so the probe measures whether the shipped collider agrees with it.
+
+| Probe (x, z) | Floor | Compiled | Approximate |
+| --- | --- | --- | --- |
+| -154, -50 | 7.39 | 7.40 | 10.97 |
+| 74, 182 | 6.16 | 6.16 | 10.83 |
+| -178, -34 | 0.31 | 0.31 | 1.70 |
+| -154, -10 | 16.02 | 16.10 | 16.11 |
+| -150, -62 | 7.39 | 7.40 | 11.20 |
+| -158, -26 | 11.09 | 11.09 | 16.02 |
+| -174, -70 | 1.85 | 1.85 | 1.85 |
+| 70, 210 | 0.31 | 0.31 | -5.67 |
+| 74, 170 | 6.16 | 6.16 | -4.90 |
+| 98, -186 | 0.62 | 0.62 | 0.62 |
+| -142, -42 | 7.39 | 7.40 | 11.18 |
+| 138, -158 | 0.62 | 0.62 | 0.24 |
+| -134, -62 | 11.82 | 16.93 | 16.93 |
+| 138, 174 | 0.31 | 0.31 | -6.17 |
+
+The compiled map rests the player on the carved floor in thirteen of them, to within 0.08 units and typically 0.01. The exception is `-134, -62`: the cell's largest floor is the room's lower level and the drop point sits inside the slab above it, so the probe measures that slab. The approximate map agrees in four rows only. Six park the player on an internal slab 1.4 to 4.9 units above the room's floor, where the compiled union has removed the volume, and four let the player through it, the worst 6.5 units below a floor and one (the room at `74, 170`) 11 units below.
+
+`camera` frames of the same four poses under each build are `.tools/evidence/ac3-02-carved-<room>.png` beside `ac3-02-approximate-<room>.png` for `R3`, `R8`, `R12` and `R14`. The `R12` corridor is a solid textured face under the approximate map and an open corridor under the compiled one; the `R8` room is open to the terrain under the approximate map, with the floor mesh still under the grass.
+
+Enclosure is checked against the collider rather than by eye, because an unlit ceiling and no ceiling both read as black. A ray straight up from inside each probed room meets a downward-facing collision triangle: y 9.09 twice inside the `Brush9` corridor (135.5 by -171.5 and by -166), 9.36 in the `Brush27` corridor at `R12`, and 8.31 in the `R10` room, over floors of 2.16, 0.62 and 0.62. The rooms the port frames as open above are capped in the shipped collider.
+
+Neither build times differently in game: three loads of the compiled level reach `KillFloor: armed` in 1.83 to 2.06 s, the same range as the approximate build, so the extra 2,952 skin triangles cost nothing measurable against the pack load. The converter step that produces them rose from about 5 s to about 8 s. `prepare --csg` is deterministic: `mesh.json` and the level JSON from two runs compare byte-identical, so a rebuild is only a rebuild.
 
 ### The five all-black solids
 
@@ -689,7 +718,7 @@ task game:editor -- .tools/kf1/kf1-mountain-pass.mblevel.json
 
 ### Checking spots in the running game
 
-The harness cannot drive the player. Its `key` and `mouse` verbs inject editor input only, the game's own movement is Rewired, and Rewired reads OS-level input, which `scripts/run.py menu drive` supplies on Linux and nothing does on macOS. What does reach the physics is a drop probe: `teleport` 20 units above the spot, `dismiss_offers` so a shrine window is not pausing the run, then poll `state`. A good spot settles with its feet within about two units of the authored floor; a spot inside solid geometry never leaves its drop height; a spot the terrain covers leaves the player standing on the terrain 15 to 17 units above where the item would sit. Subtract 1.925 from the reported Y, the distance between the player body's transform and its feet (`TeleportTarget.PlayerBodyOffsetY`), before comparing with the authored floor. A probe that never falls is ambiguous until the offers are dismissed: what looks like a player embedded in rock can be a paused run.
+The harness cannot drive the player. Its `key` and `mouse` verbs inject editor input only, the game's own movement is Rewired, and Rewired reads OS-level input, which `scripts/run.py menu drive` supplies on Linux and nothing does on macOS. What does reach the physics is a drop probe: `teleport` above the spot, `dismiss_offers` so a shrine window is not pausing the run, then poll `state`. A good spot settles with its feet within about two units of the authored floor; a spot the terrain covers leaves the player standing on the terrain 15 to 17 units above where the item would sit. Subtract 1.925 from the reported Y, the distance between the player body's transform and its feet (`TeleportTarget.PlayerBodyOffsetY`), before comparing with the authored floor. Drop from four or five units above the floor rather than placing the player on it: teleporting the body into a brush lets the character controller push it out, and a probe seated inside geometry reads about one unit high, which a natural fall does not. A probe that never falls is ambiguous until the offers are dismissed: what looks like a player embedded in rock can be a paused run. Editor mode has to be off, since a frozen run never falls.
 
 Measured on the current level, every kept shrine, power-up, chest, the spawn and the boss portal stand within two units of their authored floor. The two sealed pods stand too, which is what makes them a reachability problem rather than a physics one: teleported onto the `ShopVolume0` and `ShopVolume3` roofs the player is supported, and it is the walk out that the fill says does not exist. The buried `ShopVolume1` pod does not: dropped there the player stops 12 units under the terrain surface and stays. One `KFAmmoPickup` spot, `[169.27, -2.99, -98.51]`, passes the BSP fill and then falls 21.6 units in game to feet `-24.62`, so the pack has no collider for the BSP face the converter trusted; see [TODO](#todo).
 
