@@ -738,6 +738,102 @@ def test_floor_placement_refuses_points_with_no_floor_nearby():
         kf1.floor_placement(triangles, (0, 0, 900), (0, 0, 0), 1, reach=100)
 
 
+def ground(x0, z0, x1, z1, y=0.0):
+    """A horizontal slab top between two corners, wound up in the way the floor queries expect."""
+    corners = [(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)]
+    return [(corners[0], corners[2], corners[1]), (corners[0], corners[3], corners[2])]
+
+
+def face(x0, z0, x1, z1, low, high):
+    """A vertical wall face running from one plan point to another between two heights."""
+    a, b, c, d = (x0, low, z0), (x1, low, z1), (x1, high, z1), (x0, high, z0)
+    return [(a, b, c), (a, c, d)]
+
+
+def faces_of(x0, z0, x1, z1, low, high):
+    """The four wall faces around a rectangle, on its exact boundary."""
+    corners = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+    return [triangle for k in range(4) for triangle in face(*corners[k], *corners[(k + 1) % 4], low, high)]
+
+
+def sealed_room(x0, z0, x1, z1, floor_y=0.0, height=3.0):
+    """A room with a floor and walls on all four sides: everything inside is cut off from outside."""
+    return ground(x0, z0, x1, z1, floor_y) + faces_of(x0, z0, x1, z1, floor_y, floor_y + height)
+
+
+def with_surfaces(triangles):
+    """The (triangle, surface) pairs the level builder's floor queries take."""
+    return [(triangle, None) for triangle in triangles]
+
+
+def test_walkable_reach_walks_the_whole_open_floor():
+    reach = geometry.walkable_reach(ground(-20, -20, 20, 20), (0, 0, 0))
+    assert reach.status((18, 0, 18)) == "reachable"
+    assert reach.status((-18, 0, -18)) == "reachable"
+
+
+def test_walkable_reach_does_not_walk_through_a_wall():
+    triangles = ground(-20, -20, 20, 20) + sealed_room(-4, -4, 4, 4)
+    inside = geometry.walkable_reach(triangles, (0, 0, 0))
+    assert inside.status((0, 0, 0)) == "reachable"
+    assert inside.status((12, 0, 12)) == "unreachable"
+    outside = geometry.walkable_reach(triangles, (12, 0, 12))
+    assert outside.status((0, 0, 0)) == "unreachable"
+    assert outside.status((12, 0, 12)) == "reachable"
+
+
+def test_walkable_reach_walks_through_a_doorway():
+    corners = [(-4, -4), (4, -4), (4, 4), (-4, 4)]
+    walls = [triangle for k in (0, 2, 3) for triangle in face(*corners[k], *corners[(k + 1) % 4], 0.0, 3.0)]
+    walls += face(4, 4, 4, 2, 0.0, 3.0) + face(4, -2, 4, -4, 0.0, 3.0)
+    triangles = ground(-20, -20, 20, 20) + ground(-4, -4, 4, 4) + walls
+    assert geometry.walkable_reach(triangles, (12, 0, 12)).status((0, 0, 0)) == "reachable"
+
+
+def test_walkable_reach_steps_up_within_the_step_height_only():
+    climbed = ground(-20, -20, 20, 20) + ground(-4, -4, 4, 4, geometry.STEP_HEIGHT)
+    reach = geometry.walkable_reach(climbed, (12, 0, 12))
+    assert reach.status((0, 0, 0), floor=geometry.STEP_HEIGHT) == "reachable"
+    wall_high = ground(-20, -20, 20, 20) + ground(-4, -4, 4, 4, geometry.STEP_HEIGHT + 0.1)
+    reach = geometry.walkable_reach(wall_high, (12, 0, 12))
+    assert reach.status((0, 0, 0), floor=geometry.STEP_HEIGHT + 0.1) == "unreachable"
+
+
+def test_walkable_reach_steps_down_within_the_drop_height_only():
+    height = geometry.DROP_HEIGHT
+    plateau = ground(-4, -4, 4, 4, height) + faces_of(-4, -4, 4, 4, 0.0, height)
+    reach = geometry.walkable_reach(ground(-20, -20, 20, 20) + plateau, (0, height, 0))
+    assert reach.status((0, height, 0), floor=height) == "reachable"
+    assert reach.status((12, 0, 12), floor=0.0) == "reachable"
+    cliff = geometry.DROP_HEIGHT + 0.1
+    sheer = ground(-20, -20, 20, 20) + ground(-4, -4, 4, 4, cliff) + faces_of(-4, -4, 4, 4, 0.0, cliff)
+    assert geometry.walkable_reach(sheer, (0, cliff, 0)).status((12, 0, 12), floor=0.0) == "unreachable"
+
+
+def test_walkable_reach_lets_a_face_overhead_pass():
+    """A ceiling or balcony above crouch height is not a wall the player has to walk around."""
+    balcony = ground(-4, -4, 4, 4, 6.0) + faces_of(-4, -4, 4, 4, 6.0 - geometry.CROUCH_HEIGHT, 9.0)
+    triangles = ground(-20, -20, 20, 20) + balcony
+    assert geometry.walkable_reach(triangles, (12, 0, 12)).status((0, 0, 0)) == "reachable"
+
+
+def test_walkable_reach_does_not_cross_a_corner_between_two_ledges():
+    triangles = ground(-4, 0, 0, 4) + ground(0, -4, 4, 0)
+    assert geometry.walkable_reach(triangles, (-2, 0, 2)).status((2, 0, -2)) == "unreachable"
+    assert geometry.walkable_reach(triangles, (-2, 0, 2)).status((-2, 0, 2)) == "reachable"
+
+
+def test_walkable_reach_reports_a_point_with_no_floor():
+    reach = geometry.walkable_reach(ground(-4, -4, 4, 4), (0, 0, 0))
+    assert reach.status((100, 0, 100)) == "no floor"
+    assert reach.status((0, 0, 0)) == "reachable"
+
+
+def test_walkable_reach_seeds_from_the_nearest_floor_when_the_point_is_off_it():
+    triangles = ground(-4, -4, 4, 4)
+    assert geometry.walkable_reach(triangles, (5.5, 0, 0)).status((0, 0, 0)) == "reachable"
+
+
 def level_actors(*specs):
     return kf1.parse_actors(
         "\n".join(
@@ -750,6 +846,24 @@ def level_actors(*specs):
 
 def level_terrain():
     return kf1.terrain_triangles([[32768] * 8 for _ in range(8)], kf1.ORIGIN, kf1.SCALE)
+
+
+def export_point(spot):
+    """A Megabonk position back in the Unreal coordinates the level export stores."""
+    x, y, z = spot
+    return (z / kf1.SCALE, x / kf1.SCALE, y / kf1.SCALE)
+
+
+def anchored_actors(*specs):
+    """Like level_actors, with every position given where the player would stand in Megabonk units."""
+    return kf1.parse_actors(
+        "\n".join(
+            f"Begin Actor Class={cls} Name={cls}{i}\n    Location=(X={p[0]},Y={p[1]},Z={p[2]})\n    Rotation=(Yaw={yaw})\nEnd Actor"
+            for i, (cls, spot, yaw) in enumerate(specs)
+            for p in [export_point(spot)]
+        ),
+        classes=kf1.ACTOR_CLASSES | {"PathNode"},
+    )
 
 
 def test_make_level_anchors_spawn_boss_shrines_chests_and_powerups_on_the_floor():
@@ -812,6 +926,107 @@ def test_make_level_skips_and_reports_anchors_with_no_terrain_floor():
     assert sorted(item.split()[0] for item in skipped) == ["KFAmmoPickup", "KFRandomItemSpawn", "ShopVolume"]
     assert level["shrineSpots"] == level["powerupSpots"] == []
     assert level["edits"] == [kf1.bundle_placement_edit()]
+
+
+def terrain_grid(surface_at):
+    """A heightmap whose terrain surface, in Megabonk units, follows surface_at(x, z)."""
+    size, half = 27, 13
+    step = kf1.SAMPLE_UNITS
+
+    def value(x, z):
+        return int(round(kf1.FLAT_HEIGHT + surface_at(x, z) / kf1.SCALE * 256 / step))
+
+    return [
+        [value(kf1.SCALE * (row - half) * step, kf1.SCALE * (column - half) * step) for column in range(size)]
+        for row in range(size)
+    ]
+
+
+def test_make_level_drops_anchor_spots_buried_under_the_terrain():
+    triangles = ground(-30, -30, 30, 30)
+    heights = terrain_grid(lambda x, z: 3.0 if z < 2.0 else -1.0)
+    actors = anchored_actors(
+        ("PlayerStart", (0, 0, 4), 0),
+        ("ZombieVolume", (10, 0, 4), 0),
+        ("ShopVolume", (6, 0, 4), 0),
+        ("ShopVolume", (-6, 0, -4), 0),
+        ("KFRandomItemSpawn", (-6, 0, -4), 0),
+    )
+    skipped = []
+    level = kf1.make_level(with_surfaces(triangles), actors, skipped, heights=heights)
+    assert [round(spot[0]) for spot in level["shrineSpots"]] == [6]
+    assert level["powerupSpots"] == []
+    buried = [item for item in skipped if "buried under the terrain" in item]
+    assert sorted(item.split()[0] for item in buried) == ["KFRandomItemSpawn", "ShopVolume"]
+
+
+def test_make_level_reports_a_spawn_buried_under_the_terrain():
+    triangles = ground(-30, -30, 30, 30)
+    actors = anchored_actors(("PlayerStart", (0, 0, 0), 0), ("ZombieVolume", (10, 0, 0), 0))
+    skipped = []
+    level = kf1.make_level(with_surfaces(triangles), actors, skipped, heights=terrain_grid(lambda x, z: 3.0))
+    assert [round(n) for n in level["spawn"]["position"][::2]] == [0, 0]
+    assert any(item.startswith("PlayerStart") and "buried under the terrain" in item for item in skipped)
+
+
+def test_make_level_drops_anchor_spots_the_player_cannot_walk_to():
+    triangles = ground(-30, -30, 30, 30) + sealed_room(-8, -6, -4, -2)
+    actors = anchored_actors(
+        ("PlayerStart", (0, 0, 0), 0),
+        ("ZombieVolume", (10, 0, 0), 0),
+        ("ShopVolume", (-6, 0, -4), 0),
+        ("KFAmmoPickup", (-6, 0, -4), 0),
+        ("KFRandomItemSpawn", (-5, 0, -3), 0),
+    )
+    skipped = []
+    level = kf1.make_level(with_surfaces(triangles), actors, skipped)
+    assert level["shrineSpots"] == []
+    assert level["powerupSpots"] == []
+    assert level["edits"] == [kf1.bundle_placement_edit()]
+    assert sorted(item.split()[0] for item in skipped) == ["KFAmmoPickup", "KFRandomItemSpawn", "ShopVolume"]
+    assert all("unreachable from the player spawn" in item for item in skipped)
+
+
+def test_make_level_fills_shrines_from_reachable_path_nodes_when_a_shop_is_sealed():
+    triangles = ground(-30, -30, 30, 30) + sealed_room(-8, -6, -4, -2)
+    actors = anchored_actors(
+        ("PlayerStart", (0, 0, 0), 0),
+        ("ZombieVolume", (10, 0, 0), 0),
+        ("ShopVolume", (-6, 0, -4), 0),
+        ("PathNode", (-6, 0, -4), 0),
+        *(("PathNode", (x, 0, 12), 0) for x in range(-24, 25, 4)),
+    )
+    skipped = []
+    level = kf1.make_level(with_surfaces(triangles), actors, skipped)
+    assert level["shrineSpots"]
+    assert all(tuple(spot) in {(float(x), 0.0, 12.0) for x in range(-24, 25, 4)} for spot in level["shrineSpots"])
+    assert any(item.startswith("ShopVolume") and "unreachable" in item for item in skipped)
+
+
+def test_make_level_picks_the_farthest_reachable_boss_volume():
+    triangles = ground(-30, -30, 30, 30) + sealed_room(-14, -2, -10, 2)
+    actors = anchored_actors(
+        ("PlayerStart", (0, 0, 0), 0),
+        ("ZombieVolume", (-12, 0, 0), 0),
+        ("ZombieVolume", (8, 0, 0), 0),
+    )
+    skipped = []
+    level = kf1.make_level(with_surfaces(triangles), actors, skipped)
+    assert level["bossSpawner"]["position"][0] == pytest.approx(8.0)
+    assert len([item for item in skipped if item.startswith("ZombieVolume") and "unreachable" in item]) == 1
+
+
+def test_make_level_keeps_a_boss_volume_when_none_of_them_is_reachable():
+    triangles = ground(-30, -30, 30, 30) + sealed_room(-14, -2, -10, 2) + sealed_room(6, -2, 10, 2)
+    actors = anchored_actors(
+        ("PlayerStart", (0, 0, 0), 0),
+        ("ZombieVolume", (-12, 0, 0), 0),
+        ("ZombieVolume", (8, 0, 0), 0),
+    )
+    skipped = []
+    level = kf1.make_level(with_surfaces(triangles), actors, skipped)
+    assert abs(level["bossSpawner"]["position"][0]) == pytest.approx(12.0)
+    assert any("no boss volume is reachable" in item for item in skipped)
 
 
 def test_make_level_picks_the_farthest_boss_volume_that_has_a_floor():

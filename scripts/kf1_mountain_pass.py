@@ -65,6 +65,7 @@ KILL_FLOOR_Y = -200.0
 SPAWN_CLEARANCE = 2.0
 CHEST_CLEARANCE = 0.5
 REACH = 100
+BURY_TOLERANCE = 1.0  # Megabonk units a spot may sit under the generated terrain before it counts as underground
 
 
 def srgb_to_linear(value):
@@ -486,8 +487,8 @@ def bundle_placement_edit():
     return {"opType": "object.place", "target": "", "payload": json.dumps(placement, separators=(",", ":"))}
 
 
-def make_level(terrain, actors, skipped=None):
-    """Build level JSON from grounded anchors and report placements with no floor within reach."""
+def make_level(terrain, actors, skipped=None, heights=None):
+    """Build level JSON from anchors the player can walk to and stand on, reporting every anchor it drops."""
     skipped = [] if skipped is None else skipped
 
     def named(cls):
@@ -496,14 +497,13 @@ def make_level(terrain, actors, skipped=None):
     def place(actor, clearance=0):
         return floor_placement(terrain, actor["location"], ORIGIN, SCALE, clearance)
 
-    def place_each(cls, clearance=0):
-        spots = []
-        for actor in named(cls):
-            try:
-                spots.append(place(actor, clearance))
-            except ValueError as error:
-                skipped.append(f"{cls} {actor['name']}: {error}")
-        return spots
+    def buried(spot):
+        """Whether the generated terrain covers a spot, so the player standing there would be underground."""
+        if heights is None:
+            return False
+        x, y, z = spot
+        surface, _normal = terrain_surface(heights, z / SCALE, x / SCALE)
+        return surface * SCALE > y + BURY_TOLERANCE
 
     starts, volumes = named("PlayerStart"), named("ZombieVolume")
     for cls, found in (("PlayerStart", starts), ("ZombieVolume", volumes)):
@@ -511,14 +511,51 @@ def make_level(terrain, actors, skipped=None):
             raise ValueError(f"The level export has no {cls} actor")
     start = starts[0]
     spawn = place(start, SPAWN_CLEARANCE)
-    grounded = []
+    if buried(spawn):
+        skipped.append(f"PlayerStart {start['name']}: buried under the terrain")
+    reach = geometry.walkable_reach([points for points, _surface in terrain], spawn, kill_floor=KILL_FLOOR_Y)
+
+    def reachable(spot, clearance=0):
+        return reach.status(spot, floor=spot[1] - clearance) == "reachable"
+
+    def place_each(cls, clearance=0):
+        spots = []
+        for actor in named(cls):
+            try:
+                spot = place(actor, clearance)
+            except ValueError as error:
+                skipped.append(f"{cls} {actor['name']}: {error}")
+                continue
+            if buried(spot):
+                skipped.append(f"{cls} {actor['name']}: buried under the terrain")
+                continue
+            if not reachable(spot, clearance):
+                skipped.append(f"{cls} {actor['name']}: unreachable from the player spawn")
+                continue
+            spots.append(spot)
+        return spots
+
+    grounded, sealed = [], []
     for volume in volumes:
         try:
-            grounded.append((math.dist(volume["location"][:2], start["location"][:2]), place(volume)))
+            spot = place(volume)
         except ValueError as error:
             skipped.append(f"ZombieVolume {volume['name']}: {error}")
+            continue
+        pair = (math.dist(volume["location"][:2], start["location"][:2]), spot)
+        if buried(spot):
+            skipped.append(f"ZombieVolume {volume['name']}: buried under the terrain")
+            sealed.append(pair)
+        elif reachable(spot):
+            grounded.append(pair)
+        else:
+            sealed.append(pair)
+            skipped.append(f"ZombieVolume {volume['name']}: unreachable from the player spawn")
     if not grounded:
-        raise ValueError("No ZombieVolume has a terrain floor for the boss spawner")
+        if not sealed:
+            raise ValueError("No ZombieVolume has a terrain floor for the boss spawner")
+        skipped.append("ZombieVolume: no boss volume is reachable, keeping the farthest with a floor")
+        grounded = sealed
     shrine_spots = place_each("ShopVolume")
     nodes = named("PathNode")
     occupied = [spawn, max(grounded)[1], *shrine_spots]
@@ -534,9 +571,10 @@ def make_level(terrain, actors, skipped=None):
             spot = place(node)
         except ValueError:
             continue
-        if spot not in occupied:
-            shrine_spots.append(spot)
-            occupied.append(spot)
+        if buried(spot) or not reachable(spot) or spot in occupied:
+            continue
+        shrine_spots.append(spot)
+        occupied.append(spot)
     return {
         "schemaVersion": 4,
         "baseline": "none",
@@ -1367,7 +1405,7 @@ def prepare(source, meshes, output, csg=False):
     mesh = unpack_map(
         meshes, enlarge_vehicles(actors), heights, terrain, brushes, compiled=compiled, layers=terrain_layers["layers"]
     )
-    level = make_level(collision_triangles(mesh["collision"]), actors, skipped)
+    level = make_level(collision_triangles(mesh["collision"]), actors, skipped, heights=heights)
     counts = append_decoration(meshes, mesh, heights, terrain_layers, level)
     print("Decoration instances: " + ", ".join(f"slot {slot} {count}" for slot, count in sorted(counts.items())))
     slots = mesh.pop("staticMaterialSlots")
