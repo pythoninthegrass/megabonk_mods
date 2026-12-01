@@ -1,14 +1,22 @@
 ---
 id: TASK-086.03.18
 title: Reproduce the fog that fills the Mountain Pass valley floor
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T06:03:00Z'
+updated_date: '2026-12-01T21:00:00Z'
 labels:
   - kf1
   - lighting
 dependencies:
   - TASK-086.03.16
+modified_files:
+  - scripts/kf1_mountain_pass.py
+  - tests/test_kf1_lighting.py
+  - tests/test_kf1_mountain_pass.py
+  - unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs
+  - unity/pack-authoring/Assets/Kf1Surface.shader
+  - docs/kf1-mountain-pass.md
 parent_task_id: TASK-086.03
 priority: medium
 type: feature
@@ -23,18 +31,46 @@ Below the boardwalk at lake the original lifts the whole valley to a flat pale s
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The converter records `AmbientGlow` for every pack mesh that declares one, with the two valley sheets and the horizon haze rings carrying their authored 150 and 170
+- [x] #1 The converter records `AmbientGlow` for every pack mesh that declares one, with the two valley sheets and the horizon haze rings carrying their authored 150 and 170
 - [ ] #2 The pack builder binds that value to the built material so a glowing sheet draws lit rather than at texture times fog color
-- [ ] #3 Tests assert the parsed glow values and the property or keyword that carries them into the material
+- [x] #3 Tests assert the parsed glow values and the property or keyword that carries them into the material
 - [ ] #4 Over the `lake` left wedge, azimuth -38 to -12 degrees, the port's veil from -1 to -9 degrees below the horizontal reaches the original's band: per-channel gain over the fog color between 1.28 and 1.46, the three channels agreeing to within 0.05, and a per-pixel standard deviation no higher than the original's in the same bands
 - [ ] #5 The near field is held: the deck and pier bands at `lake` do not move, so the lift is the veil and not a global brightening
-- [ ] #6 The zone fog color and range are unchanged, and stock materials and stock maps are unaffected
+- [x] #6 The zone fog color and range are unchanged, and stock materials and stock maps are unaffected
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Measure the active native and port lake viewports by matched rays, and intersect those rays against the exported rings to verify which bands AmbientGlow can reach before editing the shader.
+2. Add failing converter and material binding tests, then carry the authored byte through the mesh material spec, including it in material deduplication. Keep the existing zone fog and stock render path intact.
+3. Build and capture the KF1 bundle to check the contribution of the glow, the deck and pier, and the stock map. Document measured limits of the result and check off only verified criteria.
+
+Before a shading change, confirm the map-wide terrain visibility change is in scope. A render-only trial should apply the exported bitmap to terrain and its decoration, then test world and camera-relative rings at the matched lake pose. Verify the six reference poses and near field before changing collision or placement.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Measured the native lake frame using the active 2084×775 viewport and an 85° horizontal FOV: the −38° to −12° wedge at −2° to −1° averages RGB 98/97/92, with per-channel standard deviation ≤0.02. The current port averages 61.3/57.9/43.0 across those rays.
+
+In the exported geometry neither world ring intersects the central −25°/−1.5° ray. At −3.75°, −6.75° and −8.25°, actor 2026 intersects at 128–129 m and is occluded by terrain at 83.5–84.7 m. The sky-zone actor 3407 intersects all four rays when rendered camera-relative, but it is excluded by the size gate and would also be occluded by the port terrain depth. The T3D's sparse QuadVisibilityBitmap omits all sampled cells covering these rays; the converter currently draws every quad. Verify this distinct occlusion issue before fitting glow.
+
+Failing tests were added and then passed for actor parsing, material cache identity and the normalized material binding. The generated mesh document has both world sheets at 150, both sky-zone rings at 170, the dome at 32, and 1,028 mesh primitives total with authored glow. The shader property is bound but deliberately has no visual model pending the occlusion and original ring visibility checks.
+
+Committed the verified plumbing as 07a8330. task check passed (3,280 Python tests passed, one skipped, one expected failure); all 194 KF1 converter and lighting tests passed. Unity built both bundles and serialized 0.5882353 on both valley rings, 0.6666667 on both sky-zone rings, and 0.1254902 on the dome. The Windows pack is installed locally.
+
+The direct interpretation of the export bitmap (one bit per heightmap sample, omitted words zero) retains 28,056 of 65,025 render quads. Applying that contract is a map-wide terrain rendering change, so it needs a scope decision before modifying production. Keep the glow and parity criteria open.
+
+After installing the rebuilt bundle, a fresh lake capture left the upper veil at RGB 61.30/57.94/42.97 (before: 61.46/57.96/42.97). Sampled deck pixels moved by 0.47 RGB units on average, with a maximum of 3; this validates the binding-only build, not near-field parity of a future veil fix. The running stock forest shader report contained no KF1 shader. The authored fog remains RGB 67/65/62, −77 to 385 m.
+
+A local UnrealScript ring ablation compiled, but the D3DDrv Wine launch stopped at engine initialization before reaching the map in two isolated-prefix attempts, including one with Megabonk stopped and a fresh prefix. There is no controlled original-game result yet for the world-ring, sky-ring or AmbientGlow toggles. Do not infer glow or bloom behavior from those attempts.
+<!-- SECTION:NOTES:END -->
