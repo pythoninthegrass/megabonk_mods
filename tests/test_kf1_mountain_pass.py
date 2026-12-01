@@ -1379,20 +1379,19 @@ def test_terrain_layer_weights_follow_mask_rows_and_columns_without_transposing(
     layers = {0: layer_spec(0, "KF-MountainPass.Main_Dirt", 2.0, 2.0), 1: layer_spec(1, "Main_Grass", 2.0, 2.0)}
     weights = kf1.terrain_layer_weights(heights, layers, asymmetric_masks(2, 3))
     assert weights[1] == pytest.approx([0.0, 1 / 5, 2 / 5, 3 / 5, 4 / 5, 1.0])
-    assert weights[0] == pytest.approx([1.0, 4 / 5, 3 / 5, 2 / 5, 1 / 5, 0.0])
+    assert weights[0] == pytest.approx([1.0] * 6)
 
 
-def test_terrain_layer_weights_blend_two_layers_at_half():
+def test_terrain_layer_weights_keep_the_ground_whole_under_a_partial_layer():
     heights = [[32768] * 2 for _ in range(2)]
     layers = {0: layer_spec(0, "Main_Dirt", 2.0, 2.0), 1: layer_spec(1, "Main_Grass", 2.0, 2.0)}
     masks = {0: [[1.0] * 2 for _ in range(2)], 1: [[0.0, 0.5], [1.0, 0.5]]}
     weights = kf1.terrain_layer_weights(heights, layers, masks)
     assert weights[1] == pytest.approx([0.0, 0.5, 1.0, 0.5])
-    assert weights[0] == pytest.approx([1.0, 0.5, 0.0, 0.5])
-    assert all(abs(sum(pair) - 1) < 1e-9 for pair in zip(weights[0], weights[1]))
+    assert weights[0] == pytest.approx([1.0] * 4)
 
 
-def test_terrain_layer_weights_paint_the_later_slot_over_the_earlier_one():
+def test_terrain_layer_weights_divide_the_surface_between_the_later_slots():
     heights = [[32768] * 2 for _ in range(2)]
     layers = {
         0: layer_spec(0, "Main_Dirt", 2.0, 2.0),
@@ -1403,17 +1402,32 @@ def test_terrain_layer_weights_paint_the_later_slot_over_the_earlier_one():
     weights = kf1.terrain_layer_weights(heights, layers, masks)
     assert weights[6] == pytest.approx([1.0, 0.5, 0.0, 0.0])
     assert weights[3] == pytest.approx([0.0, 0.25, 0.0, 0.5])
-    assert weights[0] == pytest.approx([0.0, 0.25, 1.0, 0.5])
+    assert weights[0] == pytest.approx([1.0] * 4)
 
 
-def test_terrain_layer_weights_renormalize_uncovered_masks_and_the_empty_case():
+def test_terrain_layer_weights_fill_the_cells_no_later_slot_covers():
     heights = [[32768] * 2 for _ in range(2)]
     layers = {0: layer_spec(0, "Main_Dirt", 2.0, 2.0), 1: layer_spec(1, "Main_Grass", 2.0, 2.0)}
     masks = {0: [[1.0, 1.0], [1.0, 0.0]], 1: [[1.0, 1.0], [1.0, 0.0]]}
     weights = kf1.terrain_layer_weights(heights, layers, masks)
     assert weights[1] == pytest.approx([1.0, 1.0, 1.0, 0.0])
-    assert weights[0] == pytest.approx([0.0, 0.0, 0.0, 1.0])
-    assert all(abs(sum(pair) - 1) < 1e-9 for pair in zip(weights[0], weights[1]))
+    assert weights[0] == pytest.approx([1.0, 1.0, 1.0, 1.0])
+
+
+def test_terrain_layer_weights_never_starve_the_ground_under_a_fully_covering_layer():
+    """The spawn's plateau of 253 in Main_DecoGrass used to renormalize the base earth down to a vertex color of 8."""
+    heights = [[32768] * 2 for _ in range(2)]
+    plateau = 253 / 255
+    layers = {
+        0: layer_spec(0, "Main_Dirt", 2.0, 2.0),
+        1: layer_spec(1, "Main_Grass", 2.0, 2.0),
+        6: layer_spec(6, "Main_DecoGrass", 1.0, 1.0),
+    }
+    masks = {0: [[1.0] * 2 for _ in range(2)], 1: [[0.0] * 2 for _ in range(2)], 6: [[plateau] * 2 for _ in range(2)]}
+    weights = kf1.terrain_layer_weights(heights, layers, masks)
+    assert weights[0] == pytest.approx([1.0] * 4)
+    assert weights[6] == pytest.approx([plateau] * 4)
+    assert min(kf1.weight_color(value)[0] for value in weights[0]) >= 200
 
 
 def test_terrain_layer_uv_tiles_the_two_axes_at_the_layer_rates():
@@ -1507,7 +1521,7 @@ def test_terrain_layer_primitives_paint_the_base_opaque_and_the_rest_added(tmp_p
     ]
     assert all(material["doubleSided"] and material["wrapS"] == 10497 and material["tiled"] for material in materials)
     assert [primitive["material"] for primitive in primitives] == [0, 1]
-    assert primitives[0]["rgba"] == [127, 127, 127, 255] * 4
+    assert primitives[0]["rgba"] == [255, 255, 255, 255] * 4
     assert primitives[1]["rgba"] == [128, 128, 128, 255] * 4
 
 

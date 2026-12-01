@@ -310,28 +310,24 @@ def clear_of_anchors(instances, anchors, radius):
 
 
 def terrain_layer_weights(heights, layers, masks):
-    """Row-major coverage per layer: slots painted later over earlier, normalized, uncovered ground to slot 0."""
+    """Row-major coverage per layer. The ground paints its own coverage and fills whatever the later slots leave; the later slots divide one unit between themselves."""
     slots = sorted(layers)
+    ground = slots[0]
     weights = {slot: [[0.0] * len(line) for line in heights] for slot in slots}
     remaining = [[1.0] * len(line) for line in heights]
     for slot in reversed(slots):
+        if slot == ground:
+            continue
         for row, line in enumerate(heights):
             for column in range(len(line)):
                 share = min(max(masks[slot][row][column], 0.0), 1.0) * remaining[row][column]
                 weights[slot][row][column] = share
                 remaining[row][column] -= share
-    totals = [
-        [sum(weights[slot][row][column] for slot in slots) for column in range(len(line))] for row, line in enumerate(heights)
-    ]
-    ground = slots[0]
-    return {
-        slot: [
-            value / (totals[row][column] or 1.0) + (1.0 if slot == ground and not totals[row][column] else 0.0)
-            for row, line in enumerate(heights)
-            for column, value in enumerate(weights[slot][row])
-        ]
-        for slot in slots
-    }
+    for row, line in enumerate(heights):
+        for column in range(len(line)):
+            own = min(max(masks[ground][row][column], 0.0), 1.0)
+            weights[ground][row][column] = max(own, remaining[row][column])
+    return {slot: [value for line in weights[slot] for value in line] for slot in slots}
 
 
 def terrain_layer_uv(heights, layer):
