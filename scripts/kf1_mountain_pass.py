@@ -112,7 +112,7 @@ LEVEL_FIELDS = frozenset(
     }
 )
 ACTOR_START = re.compile(r"^Begin Actor Class=(\w+) Name=(\S+)")
-ACTOR_PROPERTY = re.compile(r"^    (Location|Rotation|DrawScale3D|DrawScale|StaticMesh|Region|Skins\(\d+\))=(.*)$")
+ACTOR_PROPERTY = re.compile(r"^    (Location|Rotation|DrawScale3D|DrawScale|StaticMesh|Region|AmbientGlow|Skins\(\d+\))=(.*)$")
 ACTOR_MESH = re.compile(r"StaticMesh'([^']+)'")
 ACTOR_ZONE = re.compile(r"Zone=(\w+)'")
 SKY_ZONE = "SkyZoneInfo"
@@ -160,6 +160,8 @@ def parse_actors(text, classes=ACTOR_CLASSES):
                 current["scale"] = _vector(value, "XYZ", (1, 1, 1))
             elif key == "DrawScale":
                 scalar = float(value)
+            elif key == "AmbientGlow":
+                current["ambientGlow"] = int(value)
             elif key == "Region":
                 zone = ACTOR_ZONE.search(value)
                 current["zone"] = zone[1] if zone else None
@@ -1310,7 +1312,7 @@ SKY_BACKDROP_RADIUS = 10.0
 
 
 def mesh_radius(gltf, data, primitive, scale3):
-    """The greatest distance from a primitive's own centre to one of its vertices, after its actor's scale, in metres."""
+    """The greatest distance from a primitive's own center to one of its vertices, after its actor's scale, in meters."""
     index = primitive["attributes"].get("POSITION")
     if index is None:
         return math.inf
@@ -1349,13 +1351,15 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
         # the whole lower sky, so only a piece large enough to be a backdrop may be pinned to the eye.
         sky = sky_origin is not None and actor.get("zone") == SKY_ZONE and is_backdrop(gltf, data, actor)
         flags = {"sky": True} if sky else {"selfLit": True} if is_fog_sheet(actor["mesh"]) else {}
+        if "ambientGlow" in actor:
+            flags["ambientGlow"] = actor["ambientGlow"]
         primitives = []
         for primitive in gltf["meshes"][0]["primitives"]:
             slot = primitive.get("material", 0)
             source = gltf.get("materials", [{}])[slot]
             skins = actor.get("skins", {})
             reference, qualified = primitive_reference(actor["mesh"], slot, source, skins)
-            key = path, slot, reference, qualified, tuple(flags)
+            key = path, slot, reference, qualified, tuple(flags.items())
             if key not in lookup:
                 lookup[key] = len(materials)
                 materials.append(static_material(index, meshes, reference, source, qualified=qualified) | flags)

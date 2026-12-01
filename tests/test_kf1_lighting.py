@@ -397,7 +397,7 @@ def test_port_lighting_points_at_the_sun_so_upward_normals_can_catch_it():
 
 
 def test_port_lighting_carries_the_sky_zones_own_fog_for_the_sky_pieces():
-    """The sky zone fogs from 0 to 2000 units in warm tan, not the world's grey from a negative start."""
+    """The sky zone fogs from 0 to 2000 units in warm tan, not the world's gray from a negative start."""
     port = lighting.port_lighting(lighting.parse_lighting(T3D_HEAD))
 
     assert port["sky_fog_color"] == pytest.approx((121 / 255, 114 / 255, 83 / 255))
@@ -494,6 +494,13 @@ def test_port_lighting_has_no_sky_fog_when_the_level_has_no_sky_zone():
 
     assert (port["sky_fog_color"], port["sky_fog_start"], port["sky_fog_end"]) == (None, None, None)
     assert port["sky_tint"] is None
+
+
+def test_actor_ambient_glow_is_bound_with_a_zero_default():
+    builder, shader = pack_sources()
+
+    assert 'material.SetFloat("_Kf1AmbientGlow", spec.ambientGlow / 255f);' in builder
+    assert '_Kf1AmbientGlow ("Actor ambient glow", Range(0, 1)) = 0' in shader
 
 
 def test_port_lighting_falls_back_to_the_level_fog_when_no_zone_asks_for_one():

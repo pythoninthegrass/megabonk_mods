@@ -213,7 +213,7 @@ def test_enlarge_vehicles_does_not_mutate_its_input():
 
 
 def write_unit_triangle(meshes, package, name, group="StaticMesh", span=1.0):
-    """A single triangle whose vertices reach `span`, in the glTF metres umodel writes; the converter scales by MESH_UNITS and SCALE."""
+    """A single triangle whose vertices reach `span`, in the glTF meters umodel writes; the converter scales by MESH_UNITS and SCALE."""
     folder = meshes / package / group
     folder.mkdir(parents=True, exist_ok=True)
     data = struct.pack("<9f3H2x", 0, 0, 0, 0, span, 0, span, 0, 0, 0, 1, 2)
@@ -2014,6 +2014,29 @@ def test_a_mesh_and_skin_used_in_and_out_of_the_sky_zone_get_separate_materials(
     mesh = sky_mesh(tmp_path, actors, span=4000.0)
     nodes = {node["name"]: node for node in mesh["meshes"]}
     assert nodes["Piece"]["primitives"][0]["material"] != nodes["Ground"]["primitives"][0]["material"]
+
+
+def test_ambient_glow_is_parsed_and_part_of_the_material_identity(tmp_path):
+    text = sky_zone_text(zone="ZoneInfo", name="Unspecified")
+    for name, glow in (("Valley", 150), ("Horizon", 170), ("HorizonCopy", 170)):
+        actor = sky_zone_text(zone="ZoneInfo", name=name)
+        text += actor.removesuffix("End Actor\n") + f"    AmbientGlow={glow}\nEnd Actor\n"
+    actors = kf1.parse_actors(text, sky_classes())
+    assert {actor["name"]: actor.get("ambientGlow") for actor in actors if actor["mesh"]} == {
+        "Valley": 150,
+        "Horizon": 170,
+        "HorizonCopy": 170,
+        "Unspecified": None,
+    }
+
+    mesh = sky_mesh(tmp_path, actors)
+    slots = {node["name"]: node["primitives"][0]["material"] for node in mesh["meshes"] if node["name"] != "Terrain"}
+    assert slots["Horizon"] == slots["HorizonCopy"]
+    assert [mesh["materials"][slots[name]].get("ambientGlow") for name in ("Valley", "Horizon", "Unspecified")] == [
+        150,
+        170,
+        None,
+    ]
 
 
 def test_valley_fog_sheets_are_self_lit_and_stay_in_the_world(tmp_path):

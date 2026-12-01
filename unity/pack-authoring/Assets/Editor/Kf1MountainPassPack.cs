@@ -42,6 +42,7 @@ public static class Kf1MountainPassPack
             material.SetFloat("_SeparateOpacity", string.IsNullOrEmpty(spec.opacityTexture) ? 0 : 1);
             material.SetFloat("_HasEmission", string.IsNullOrEmpty(spec.emissionTexture) ? 0 : 1);
             material.SetFloat("_MaskedEmission", string.IsNullOrEmpty(spec.emissionMaskTexture) ? 0 : 1);
+            material.SetFloat("_Kf1AmbientGlow", spec.ambientGlow / 255f);
             if (spec.uvPan?.Length == 6)
             {
                 material.SetVector("_UvPanU", new Vector4(spec.uvPan[0], spec.uvPan[2], spec.uvPan[4], 0));
@@ -347,6 +348,7 @@ public static class Kf1MountainPassPack
         public bool weightedFog;
         public bool sky;
         public bool selfLit;
+        public int ambientGlow;
         public float[] uvPan;
         public bool doubleSided;
         public bool tiled;

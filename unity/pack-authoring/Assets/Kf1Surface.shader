@@ -25,6 +25,7 @@ Shader "MegabonkLevels/KF1 Surface"
         _Kf1SunColor ("Sun color", Color) = (1, 1, 1, 1)
         _Kf1SunStrength ("Sun strength", Float) = 0
         _Kf1Ambient ("Ambient floor", Range(0, 1)) = 1
+        _Kf1AmbientGlow ("Actor ambient glow", Range(0, 1)) = 0
         _Kf1Fill ("Shadowed sun share", Range(0, 1)) = 0.5
         _Kf1Lighting ("Zone lighting", Float) = 0
         _Kf1FogWeighted ("Scale fog by vertex weight", Float) = 0
