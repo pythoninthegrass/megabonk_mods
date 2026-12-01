@@ -150,6 +150,12 @@ def test_manifest_matches_the_level_the_converter_writes():
     assert manifest["version"] == kf1.PACK_VERSION
 
 
+def test_the_kf1_pack_asks_the_mod_to_hide_the_stock_horizon_skirt():
+    """Mountain Pass owns its own horizon, so the stock fogged skirt must not show; other packs keep it."""
+    manifest = json.loads(MANIFEST_PATH.read_text())
+    assert manifest["hideStockHorizon"] is True
+
+
 def test_the_builder_builds_the_pack_and_asset_the_level_places():
     text = BUILDER_PATH.read_text()
     assert f'const string BundleName = "{kf1.PACK_ID}";' in text

@@ -563,6 +563,7 @@ public static class LiveEditPatch
         var index = BuildIndex(controller);
         logger.Msg($"LiveEdit: indexed {index.Count} objects: {SummarizeCategories(index)}");
         DisableGrassIfRequested(controller, logger);
+        ApplyStockHorizon(logger, edits);
 
         var tileGen = controller.proceduralTileGeneration;
         if (tileGen?.proceduralTiles == null)
@@ -627,6 +628,77 @@ public static class LiveEditPatch
 
         controller.grassRenderer.enabled = false;
         logger.Msg("LiveEdit: grass disabled by the level");
+    }
+
+    private static readonly Dictionary<Renderer, bool> StockHorizonPrior = new();
+
+    // A pack that authors its own horizon asks for the stock fogged skirt off; its renderers are switched off for that
+    // level and their prior state handed back when the next level generates. Colliders stay, so the arena still bounds play.
+    private static void ApplyStockHorizon(ModLogger logger, IReadOnlyList<EditOp> edits)
+    {
+        RestoreStockHorizon();
+        if (edits == null || !StockHorizon.RequestsHiding(ReferencedPackManifests(edits)))
+        {
+            return;
+        }
+
+        var hidden = 0;
+        foreach (var renderer in UnityEngine.Object.FindObjectsOfType<Renderer>(false))
+        {
+            if (!StockHorizon.IsHorizonObject(renderer.name))
+            {
+                continue;
+            }
+
+            if (!StockHorizonPrior.ContainsKey(renderer))
+            {
+                StockHorizonPrior[renderer] = renderer.enabled;
+            }
+
+            renderer.enabled = false;
+            hidden++;
+        }
+
+        if (hidden > 0)
+        {
+            logger.Msg($"LiveEdit: stock horizon hidden for this level, {hidden} renderer(s) off");
+        }
+    }
+
+    private static void RestoreStockHorizon()
+    {
+        foreach (var prior in StockHorizonPrior)
+        {
+            if (prior.Key != null)
+            {
+                prior.Key.enabled = prior.Value;
+            }
+        }
+
+        StockHorizonPrior.Clear();
+    }
+
+    // The installed manifests for the packs a level's placements come from, one entry per pack, null when not installed.
+    private static IEnumerable<PackManifest?> ReferencedPackManifests(IReadOnlyList<EditOp> edits)
+    {
+        var packs = new List<string>();
+        foreach (var op in edits.Where(op => op.OpType == PlaceObject.OpType))
+        {
+            var place = PlaceObject.FromEditOp(op);
+            foreach (var raw in new[] { place.CatalogId }.Concat(place.Attachments.Select(child => child.CatalogId)))
+            {
+                if (CatalogId.TryParse(raw, out var id, out _) && id.Namespace == CatalogNamespace.Bundle)
+                {
+                    var pack = id.Segments[0];
+                    if (!packs.Contains(pack))
+                    {
+                        packs.Add(pack);
+                    }
+                }
+            }
+        }
+
+        return packs.Select(PackPrefabs.Manifest);
     }
 
     // Where the level authors the player starting at, or null to leave the player where the game put it.

@@ -15,7 +15,8 @@ public readonly record struct PackManifest(
     string Version,
     IReadOnlyList<string> Assets,
     string KitVersion = null,
-    IReadOnlyList<string> KitAssetPrefixes = null)
+    IReadOnlyList<string> KitAssetPrefixes = null,
+    bool HideStockHorizon = false)
 {
     public const string FileName = "manifest.json";
 
@@ -49,7 +50,8 @@ public readonly record struct PackManifest(
         {
             throw new InvalidOperationException("kitVersion requires nonempty kitAssetPrefixes.");
         }
-        return new PackManifest(id, name, author, version, assets, kitVersion, prefixes);
+        var hideStockHorizon = root.ContainsKey("hideStockHorizon") ? ReadBoolean(root, "hideStockHorizon") : false;
+        return new PackManifest(id, name, author, version, assets, kitVersion, prefixes, hideStockHorizon);
     }
 
     public bool IsKitAsset(string asset) => Assets.Contains(asset) && KitAssetPrefixes != null && KitAssetPrefixes.Any(prefix => asset.StartsWith(prefix, StringComparison.Ordinal));
@@ -69,6 +71,25 @@ public readonly record struct PackManifest(
         catch (JsonException ex)
         {
             throw new InvalidOperationException($"manifest field '{field}' must be a string.", ex);
+        }
+    }
+
+    // Strict read: a value that is not a JSON boolean, including a JSON null, is an error rather than false.
+    private static bool ReadBoolean(JsonObject root, string field)
+    {
+        var node = root[field];
+        if (node is not JsonValue)
+        {
+            throw new InvalidOperationException($"manifest field '{field}' must be a boolean.");
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<bool>(node);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException($"manifest field '{field}' must be a boolean.", ex);
         }
     }
 

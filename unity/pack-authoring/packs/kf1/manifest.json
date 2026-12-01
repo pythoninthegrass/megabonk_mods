@@ -3,5 +3,6 @@
   "name": "Killing Floor: Mountain Pass",
   "author": "pythoninthegrass",
   "version": "1.0.0",
-  "assets": ["MountainPass"]
+  "assets": ["MountainPass"],
+  "hideStockHorizon": true
 }

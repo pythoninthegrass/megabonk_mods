@@ -7,10 +7,37 @@ public class PackManifestParseTests
         string name = "Test Pack",
         string author = "tester",
         string version = "1.2.3",
-        string assets = null)
+        string assets = null,
+        string extra = null)
     {
         var assetList = assets ?? "[\"Rock\", \"Chest\"]";
-        return $"\"id\": \"{id}\", \"name\": \"{name}\", \"author\": \"{author}\", \"version\": \"{version}\", \"assets\": {assetList}";
+        var tail = extra == null ? string.Empty : $", {extra}";
+        return $"\"id\": \"{id}\", \"name\": \"{name}\", \"author\": \"{author}\", \"version\": \"{version}\", \"assets\": {assetList}{tail}";
+    }
+
+    [Fact]
+    public void Parse_WithoutHideStockHorizon_DefaultsFalse()
+    {
+        var manifest = PackManifest.Parse($"{{{Manifest()}}}", "testpack");
+
+        Assert.False(manifest.HideStockHorizon);
+    }
+
+    [Fact]
+    public void Parse_HideStockHorizonTrue_ReturnsTrue()
+    {
+        var manifest = PackManifest.Parse($"{{{Manifest(extra: "\"hideStockHorizon\": true")}}}", "testpack");
+
+        Assert.True(manifest.HideStockHorizon);
+    }
+
+    [Theory]
+    [InlineData("\"hideStockHorizon\": \"true\"")]
+    [InlineData("\"hideStockHorizon\": 1")]
+    [InlineData("\"hideStockHorizon\": null")]
+    public void Parse_HideStockHorizonNotBoolean_Throws(string field)
+    {
+        Assert.Throws<InvalidOperationException>(() => PackManifest.Parse($"{{{Manifest(extra: field)}}}", "testpack"));
     }
 
     [Fact]
