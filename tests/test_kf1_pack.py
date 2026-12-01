@@ -283,6 +283,37 @@ def test_the_pack_inputs_on_disk_are_complete():
         assert (kf1.WORK / relative).is_file()
 
 
+def test_the_native_alpha_flags_reach_the_exported_materials():
+    """mesh.json is generated from the oracle's audit log, so a material the game alpha-blends cannot be left a cutout.
+
+    The log is only read by prepare, so a mesh.json older than the log puts every soft alpha gradient back on the
+    binary-alpha heuristic, which renders a fade as a hard 50% dither.
+    """
+    if not (kf1.WORK / kf1.MESH_NAME).is_file():
+        pytest.skip("prepare has not run on this box")
+    log = kf1.WORK / "native-materials.log"
+    if not log.is_file():
+        pytest.skip("the native material audit has not run on this box")
+    flags = {}
+    for line in log.read_text(errors="replace").splitlines():
+        parts = line.split()
+        if len(parts) == 5 and parts[0] == "TEXTURE":
+            keys = ("masked", "alphaTexture", "twoSided")
+            flags[parts[1].lower()] = dict(zip(keys, (part == "True" for part in parts[2:])))
+    assert flags, log
+    mesh = json.loads((kf1.WORK / kf1.MESH_NAME).read_text())
+    offenders = []
+    for material in mesh["materials"]:
+        entry = flags.get(material.get("name", "").lower())
+        if not entry or not entry["alphaTexture"] or entry["masked"]:
+            continue
+        # A native blend style or additive pass outranks the texture flag, so only the two
+        # opaque-family modes can be wrong here.
+        if material.get("alphaMode") in ("OPAQUE", "MASK"):
+            offenders.append((material.get("name"), material.get("alphaMode")))
+    assert offenders == []
+
+
 def test_the_only_additive_passes_in_the_level_are_the_terrain_layers():
     """The pack lights its additive materials because their weights sum to one; that holds only for the splat layers.
 
