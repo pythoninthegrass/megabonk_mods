@@ -1302,6 +1302,31 @@ def is_fog_sheet(mesh):
     return "fog" in mesh.rsplit(".", 1)[-1].casefold()
 
 
+SKY_BACKDROP_RADIUS = 10.0
+
+
+def mesh_radius(gltf, data, primitive, scale3):
+    """The greatest distance from a primitive's own centre to one of its vertices, after its actor's scale, in metres."""
+    index = primitive["attributes"].get("POSITION")
+    if index is None:
+        return math.inf
+    points = geometry.read_accessor(gltf, data, index)
+    if not points:
+        return math.inf
+    center = [sum(point[k] for point in points) / len(points) for k in range(3)]
+    # same axis swap as mesh_point: glTF Y is Unreal Z, so it takes the actor's third scale
+    reach = [max(abs(point[k] - center[k]) for point in points) * scale3[[0, 2, 1][k]] for k in range(3)]
+    return math.sqrt(sum(n * n for n in reach)) * MESH_UNITS * SCALE
+
+
+def is_backdrop(gltf, data, actor):
+    """True when a sky-zone actor's own geometry is big enough to be the level's backdrop rather than a prop."""
+    return any(
+        mesh_radius(gltf, data, primitive, actor["scale"]) >= SKY_BACKDROP_RADIUS
+        for primitive in gltf["meshes"][0]["primitives"]
+    )
+
+
 def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled=None, *, layers):
     """The survival level's mesh document: terrain, static meshes and the brush world."""
     if compiled is None and csg:
@@ -1315,9 +1340,11 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
     for actor in actors:
         if actor["mesh"] is None:
             continue
-        sky = sky_origin is not None and actor.get("zone") == SKY_ZONE
-        flags = {"sky": True} if sky else {"selfLit": True} if is_fog_sheet(actor["mesh"]) else {}
         path, gltf, data = load_mesh(meshes, actor["mesh"], loaded)
+        # The level parked 3 m fog-ring pebbles beside the sky zone origin too; riding on the camera, those paint
+        # the whole lower sky, so only a piece large enough to be a backdrop may be pinned to the eye.
+        sky = sky_origin is not None and actor.get("zone") == SKY_ZONE and is_backdrop(gltf, data, actor)
+        flags = {"sky": True} if sky else {"selfLit": True} if is_fog_sheet(actor["mesh"]) else {}
         primitives = []
         for primitive in gltf["meshes"][0]["primitives"]:
             slot = primitive.get("material", 0)

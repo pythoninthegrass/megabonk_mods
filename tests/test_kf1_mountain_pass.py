@@ -212,10 +212,11 @@ def test_enlarge_vehicles_does_not_mutate_its_input():
     assert actors[0]["scale"] == (1, 1, 1)
 
 
-def write_unit_triangle(meshes, package, name, group="StaticMesh"):
+def write_unit_triangle(meshes, package, name, group="StaticMesh", span=1.0):
+    """A single triangle whose vertices reach `span`, in the glTF metres umodel writes; the converter scales by MESH_UNITS and SCALE."""
     folder = meshes / package / group
     folder.mkdir(parents=True, exist_ok=True)
-    data = struct.pack("<9f3H2x", 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 2)
+    data = struct.pack("<9f3H2x", 0, 0, 0, 0, span, 0, span, 0, 0, 0, 1, 2)
     (folder / f"{name}.bin").write_bytes(data)
     gltf = {
         "buffers": [{"uri": f"{name}.bin", "byteLength": len(data)}],
@@ -224,7 +225,7 @@ def write_unit_triangle(meshes, package, name, group="StaticMesh"):
             {"buffer": 0, "byteOffset": 36, "byteLength": 6},
         ],
         "accessors": [
-            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [span, span, 0]},
             {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"},
         ],
         "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
@@ -1917,9 +1918,9 @@ def test_parse_actors_records_the_zone_class_each_mesh_sits_in():
     ]
 
 
-def sky_mesh(tmp_path, actors):
+def sky_mesh(tmp_path, actors, span=1.0):
     meshes = tmp_path / "out"
-    write_unit_triangle(meshes, "KF-MountainPass", "GUP-OuterHill")
+    write_unit_triangle(meshes, "KF-MountainPass", "GUP-OuterHill", span=span)
     heights = [[32768] * 2 for _ in range(2)]
     terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
     return kf1.unpack_map(meshes, actors, heights, terrain, layers=terrain_layer_fixture(meshes))
@@ -1927,12 +1928,25 @@ def sky_mesh(tmp_path, actors):
 
 def test_sky_zone_pieces_are_placed_relative_to_the_sky_zone_origin_in_a_sky_node(tmp_path):
     actors = kf1.parse_actors(sky_zone_text(), sky_classes())
-    mesh = sky_mesh(tmp_path, actors)
+    mesh = sky_mesh(tmp_path, actors, span=4000.0)
     (piece,) = [node for node in mesh["meshes"] if node["name"] == "Piece"]
     assert piece["sky"] is True
     positions = piece["primitives"][0]["positions"]
     assert positions[:3] == pytest.approx([0, 0, 100 * kf1.SCALE])
     assert mesh["materials"][piece["primitives"][0]["material"]]["sky"] is True
+
+
+def test_a_sky_zone_piece_too_small_to_be_a_backdrop_keeps_the_place_it_was_authored_at(tmp_path):
+    """The level placed 3 m fog-ring pebbles beside the sky zone origin; pinning those to the eye paints the lower sky."""
+    actors = kf1.parse_actors(
+        sky_zone_text(zone="SkyZoneInfo", name="Pebble") + sky_zone_text(zone="ZoneInfo", name="Ground"), sky_classes()
+    )
+    mesh = sky_mesh(tmp_path, actors, span=1.0)
+    nodes = {node["name"]: node for node in mesh["meshes"]}
+    pebble, ground = nodes["Pebble"], nodes["Ground"]
+    assert not pebble.get("sky")
+    assert not mesh["materials"][pebble["primitives"][0]["material"]].get("sky")
+    assert pebble["primitives"][0]["positions"] == ground["primitives"][0]["positions"]
 
 
 def test_pieces_outside_the_sky_zone_keep_world_placement_and_no_sky_flag(tmp_path):
@@ -1946,7 +1960,7 @@ def test_pieces_outside_the_sky_zone_keep_world_placement_and_no_sky_flag(tmp_pa
 
 def test_a_mesh_and_skin_used_in_and_out_of_the_sky_zone_get_separate_materials(tmp_path):
     actors = kf1.parse_actors(sky_zone_text() + sky_zone_text(zone="ZoneInfo", name="Ground"), sky_classes())
-    mesh = sky_mesh(tmp_path, actors)
+    mesh = sky_mesh(tmp_path, actors, span=4000.0)
     nodes = {node["name"]: node for node in mesh["meshes"]}
     assert nodes["Piece"]["primitives"][0]["material"] != nodes["Ground"]["primitives"][0]["material"]
 
