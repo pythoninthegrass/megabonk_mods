@@ -761,9 +761,27 @@ def test_floor_placement_refuses_points_with_no_floor_nearby():
         kf1.floor_placement(triangles, (0, 0, 900), (0, 0, 0), 1, reach=100)
 
 
+def test_floor_slope_measures_the_tilt_of_the_floor_under_a_point():
+    assert geometry.floor_slope(with_surfaces(ground(-4, -4, 4, 4)), (0, 1, 0)) == pytest.approx(0.0)
+    assert geometry.floor_slope(with_surfaces(ramp(0, 0, 2, 2, 0.0, 2.0)), (1, 3, 1)) == pytest.approx(45.0)
+    assert geometry.floor_slope(with_surfaces(ground(-4, -4, 4, 4)), (100, 0, 100)) is None
+
+
+def test_floor_slope_measures_the_highest_floor_and_not_a_steeper_one_under_it():
+    steep = ramp(-2, -2, 2, 2, -4.0, -2.0)  # 27 degrees
+    assert geometry.floor_slope(with_surfaces(ground(-4, -4, 4, 4) + steep), (0.5, 1, 0.5)) == pytest.approx(0.0)
+    assert geometry.floor_slope(with_surfaces(steep), (0.5, 1, 0.5)) == pytest.approx(26.57, abs=0.01)
+
+
 def ground(x0, z0, x1, z1, y=0.0):
     """A horizontal slab top between two corners, wound up in the way the floor queries expect."""
     corners = [(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)]
+    return [(corners[0], corners[2], corners[1]), (corners[0], corners[3], corners[2])]
+
+
+def ramp(x0, z0, x1, z1, low, high):
+    """A tilted slab top rising from one x edge to the other, so its tilt is atan2(high - low, x1 - x0)."""
+    corners = [(x0, low, z0), (x1, high, z0), (x1, high, z1), (x0, low, z1)]
     return [(corners[0], corners[2], corners[1]), (corners[0], corners[3], corners[2])]
 
 
@@ -1008,6 +1026,25 @@ def test_make_level_drops_anchor_spots_the_player_cannot_walk_to():
     assert level["edits"] == [kf1.bundle_placement_edit()]
     assert sorted(item.split()[0] for item in skipped) == ["KFAmmoPickup", "KFRandomItemSpawn", "ShopVolume"]
     assert all("unreachable from the player spawn" in item for item in skipped)
+
+
+def test_make_level_drops_anchor_spots_on_a_face_too_steep_to_stand_on():
+    steep = ramp(4, -2, 6, 2, 0.0, 1.4)  # 35 degrees: the player slides off it
+    gentle = ramp(-6, -2, -4, 2, 0.0, 0.6)  # 17 degrees
+    triangles = ground(-30, -30, 30, 30) + steep + gentle
+    actors = anchored_actors(
+        ("PlayerStart", (0, 0, 0), 0),
+        ("ZombieVolume", (10, 0, 0), 0),
+        ("ShopVolume", (5, 1.4, 0), 0),
+        ("ShopVolume", (-5, 0.6, 0), 0),
+        ("KFAmmoPickup", (5, 1.4, 0), 0),
+    )
+    skipped = []
+    level = kf1.make_level(with_surfaces(triangles), actors, skipped)
+    assert [round(spot[0]) for spot in level["shrineSpots"]] == [-5]
+    assert level["powerupSpots"] == []
+    assert sorted(item.split()[0] for item in skipped) == ["KFAmmoPickup", "ShopVolume"]
+    assert all("too steep to stand on" in item for item in skipped)
 
 
 def test_make_level_fills_shrines_from_reachable_path_nodes_when_a_shop_is_sealed():

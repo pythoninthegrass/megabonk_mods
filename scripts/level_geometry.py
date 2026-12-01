@@ -12,6 +12,7 @@ STEP_HEIGHT = 1.925  # 50 Unreal units at the KF1 port's scale: how high the pla
 DROP_HEIGHT = 5.0  # how far off a ledge the player steps down and keeps walking
 CROUCH_HEIGHT = 2.0  # the clearance a crouching player needs, so anything above it is not a wall
 LEVEL_TOLERANCE = 0.5  # surfaces closer than this in one cell column are the same floor
+STAND_SLOPE_DEGREES = 30.0  # steepest face the player stays on: a 24 degree anchor holds, a 36 degree one slides off
 MAX_LEVELS = 6  # runaway guard for how many floors one cell column may hold
 BOSS_PORTAL_HIDDEN_CHILDREN = ["BottomPiece"]
 
@@ -409,7 +410,8 @@ def _fence(axis, line, first, last, heights, ceiling, cell, drop, step_tolerance
     return [{"center": [x, (ceiling + floor) / 2, z], "size": [(last - first + 1) * cell + 2, ceiling - floor, 2], "yaw": yaw}]
 
 
-def floor_height(triangles, point):
+def _highest_face(triangles, point):
+    """The highest floor face below a point's ceiling, as its height and its tilt in degrees."""
     x, ceiling, z = point
     result = None
     for ((ax, ay, az), (bx, by, bz), (cx, cy, cz)), _surface in triangles:
@@ -424,9 +426,29 @@ def floor_height(triangles, point):
         if min(u, v) < -1e-6 or u + v > 1 + 1e-6:
             continue
         height = ay + u * (by - ay) + v * (cy - ay)
-        if height <= ceiling and (result is None or height > result):
-            result = height
+        if height <= ceiling and (result is None or height > result[0]):
+            result = (height, _tilt((ax, ay, az), (bx, by, bz), (cx, cy, cz), normal_y))
     return result
+
+
+def _tilt(a, b, c, normal_y):
+    """The angle between a face's normal and straight up, in degrees."""
+    ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+    vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+    normal = (uy * vz - uz * vy, normal_y, ux * vy - uy * vx)
+    length = math.sqrt(sum(component * component for component in normal))
+    return math.degrees(math.acos(min(1.0, max(-1.0, normal_y / length)))) if length else 0.0
+
+
+def floor_height(triangles, point):
+    face = _highest_face(triangles, point)
+    return None if face is None else face[0]
+
+
+def floor_slope(triangles, point):
+    """The tilt of the highest floor face below a point, or None where there is no floor."""
+    face = _highest_face(triangles, point)
+    return None if face is None else face[1]
 
 
 def read_accessor(gltf, data, index):

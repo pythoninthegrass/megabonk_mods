@@ -3,6 +3,7 @@
 import glob
 import json
 import kf1_mountain_pass as kf1
+import level_geometry as geometry
 import pytest
 import shutil
 import subprocess
@@ -330,3 +331,22 @@ def test_the_only_additive_passes_in_the_level_are_the_terrain_layers():
         if mesh["materials"][primitive["material"]].get("alphaMode") == "ADD"
     }
     assert additive == {"Terrain"}
+
+
+def test_every_written_anchor_rests_on_a_face_gentle_enough_to_stand_on():
+    """An anchor on a cliff wall holds nobody: the one the drop probe caught was a 36 degree brush face.
+
+    The player slides off a face that steep and falls away from the anchor, so every spot the converter writes
+    has to rest on a face the player stays on.
+    """
+    if not (kf1.WORK / kf1.MESH_NAME).is_file() or not (kf1.WORK / kf1.LEVEL_NAME).is_file():
+        pytest.skip("prepare has not run on this box")
+    terrain = kf1.collision_triangles(json.loads((kf1.WORK / kf1.MESH_NAME).read_text())["collision"])
+    level = json.loads((kf1.WORK / kf1.LEVEL_NAME).read_text())
+    anchors = [level["spawn"]["position"], *level["shrineSpots"], *level["powerupSpots"]]
+    steep = []
+    for spot in anchors:
+        slope = geometry.floor_slope(terrain, (spot[0], spot[1] + 0.5, spot[2]))
+        if slope is not None and slope > geometry.STAND_SLOPE_DEGREES:
+            steep.append((spot, round(slope, 1)))
+    assert steep == []

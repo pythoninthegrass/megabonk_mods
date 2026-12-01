@@ -518,6 +518,11 @@ def make_level(terrain, actors, skipped=None, heights=None):
     def reachable(spot, clearance=0):
         return reach.status(spot, floor=spot[1] - clearance) == "reachable"
 
+    def too_steep(spot, clearance=0):
+        """Whether the face a spot rests on is steeper than the player stays on, so they slide off it."""
+        slope = geometry.floor_slope(terrain, (spot[0], spot[1] - clearance + 0.5, spot[2]))
+        return slope is not None and slope > geometry.STAND_SLOPE_DEGREES
+
     def place_each(cls, clearance=0):
         spots = []
         for actor in named(cls):
@@ -531,6 +536,9 @@ def make_level(terrain, actors, skipped=None, heights=None):
                 continue
             if not reachable(spot, clearance):
                 skipped.append(f"{cls} {actor['name']}: unreachable from the player spawn")
+                continue
+            if too_steep(spot, clearance):
+                skipped.append(f"{cls} {actor['name']}: the face it rests on is too steep to stand on")
                 continue
             spots.append(spot)
         return spots
@@ -571,7 +579,7 @@ def make_level(terrain, actors, skipped=None, heights=None):
             spot = place(node)
         except ValueError:
             continue
-        if buried(spot) or not reachable(spot) or spot in occupied:
+        if buried(spot) or not reachable(spot) or too_steep(spot) or spot in occupied:
             continue
         shrine_spots.append(spot)
         occupied.append(spot)
