@@ -1,10 +1,10 @@
 ---
 id: TASK-086.03.02
 title: Rebuild the BSP faithfully with ordered additive and subtractive operations
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-27 18:27'
-updated_date: '2026-11-30T08:04:00Z'
+updated_date: '2026-12-01T01:09:00Z'
 labels:
   - level
   - kf1
@@ -27,17 +27,17 @@ Second, faithful version of the BSP: apply the additive and subtractive `Brush` 
 <!-- AC:BEGIN -->
 - [x] #1 Subtractive brushes carve the additive geometry in level order, and unit tests cover a carved box and a doorway
 - [x] #2 Interior faces hidden by the boolean operations are removed from the render mesh
-- [ ] #3 A before-and-after screenshot of a building interior from the running game shows the difference from the approximate version
-- [ ] #4 Load time and collision behavior are checked and any brush that fails falls back to the approximate geometry
+- [x] #3 A before-and-after screenshot of a building interior from the running game shows the difference from the approximate version
+- [x] #4 Load time and collision behavior are checked and any brush that fails falls back to the approximate geometry
 - [x] #5 The five all-black six-face solids (Brush23, Brush39, Brush173, Brush186, Brush245) are resolved against the compiled map: faces that survive ordered subtraction are restored to the render mesh and collision, or their omission is justified in docs/kf1-mountain-pass.md
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
+- [x] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -108,4 +108,31 @@ Update 2026-11-28
 Pose comparison from the accepted capture (2026-11-30): the `interior` pose shows the bunker corridor **open to the sky** in the port. The corridor axis, the caged window panels and the wall ribs agree with the original, but there is no roof and no far end wall, so flat sky and a hillside show through the space the original encloses. That is faces that should survive ordered subtraction being dropped rather than hidden faces being kept, so the AC#2 removal needs checking against the source brush set for that room in both directions. AC#3's before-and-after interior screenshot now has a matched original frame to compare against: `.tools/kf1/oracle/replay-final/shots/Shot00008.png` against `port/interior.png`.
 
 Matched road captures in replay-final and replay-slots-before show identical fin/prism silhouettes over the tarmac. They were flat terrain green in replay-final and painted rock/brown in the current build; track this as a terrain/BSP boundary artifact, independent of static-slot and brush-texture recovery.
+
+Update 2026-11-30 (in-game check for AC3 and AC4)
+- AC3 done with a matched pair on the current build. Fourteen enclosed brush rooms were found by ranking floor area per 4-unit cell of `mesh.json` and spreading them apart; four got fixed `camera` poses under both builds. `.tools/evidence/ac3-02-carved-R12.png` shows an open concrete corridor where `ac3-02-approximate-R12.png` shows a solid face; `R8` is a room in one and open to the terrain in the other. `R3` and `R14` are the other pairs.
+- AC4 collision: natural falls from four units above each room's own floor. The compiled map rests the player on the carved floor in 13 of 14, within 0.08 units and typically 0.01. The approximate map agrees in 4 of 14: six park the player on an internal slab (+1.39 to +4.93) and four let them through (-0.39 to -11.06). The one compiled miss, `-134, -62`, rests 5.11 high because the drop point sits inside that room's upper slab, so the probe measures the slab. Table in `docs/kf1-mountain-pass.md`.
+- AC4 load time: three loads of the compiled level reach `KillFloor: armed` in 1.83 to 2.06 s, the same range as the approximate build (2.06 s). `BepInEx/LogOutput.log` carries no timestamps, so this is the harness round trip from the `load` call to the polled `state`, which is the measurement the harness can make. The bundle is 112,121,397 bytes (windows) against 55.1 MB for the old `kf1preview` bundle.
+- Enclosure measured on the collider, not by eye: a ray up from inside each probed room meets a downward triangle at 9.09 (twice in the `Brush9` corridor), 9.36 (`R12`) and 8.31 (`R10`). An unlit ceiling and a missing one look the same in a frame, so the ray is the check. The `interior` pose's open-to-the-sky reading is a shading question, not a hole in the collider.
+- Teleporting the body into a brush makes the controller push it out and the probe reads about one unit high; the earlier `+0.99` on every room was that, not a floor offset. Drop from above instead. Documented with the probe recipe.
+- The per-brush fallback is now pinned by a test: `test_a_brush_the_boolean_cannot_close_still_renders_beside_the_compiled_skin` fails if `unpack_map` stops appending `Compiled.uncarved` (`AssertionError: assert ['Terrain', 'Room'] == ['Terrain', 'Room', 'Floor']` when the argument is replaced with an empty list). The T3D builders moved to `tests/kf1_t3d.py` so both BSP and converter tests use one copy.
+- `prepare --csg` is byte-deterministic: `mesh.json` and the level JSON from a second run compare identical with `cmp`. `prepare` still defaults to the approximate map; the installed pack is the compiled one, so re-run `prepare --csg` before `task kf1:pack` after any approximate experiment.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Ordered subtraction is implemented in scripts/kf1_bsp.py and wired through unpack_map via prepare --csg; it is the map the pack ships.
+
+Engine: manifold3d folds the 461 brushes in T3D actor order into watertight components (7,736 skin triangles, 1,236 of them from subtractive polygons, 32 nearest-face attributions, 38 brushes falling back individually, no dropped cutters, about 8 s). Attribution is by plane plus polygon outline, preferring the additive face so a carved room keeps its wall texture and a doorway gets jambs and a lintel.
+
+Verified in the running game against the approximate build:
+- Collision: natural falls in 14 enclosed rooms rest on the carved floor in 13 under the compiled map (within 0.08 units), against 4 under the approximate map, where 6 rooms park the player on an internal slab and 4 let them through.
+- Look: matched camera poses in four rooms, .tools/evidence/ac3-02-{carved,approximate}-<room>.png. The R12 corridor is a solid face in one and an open corridor in the other.
+- Load: 1.83 to 2.06 s to KillFloor: armed under both builds; bundle 112,121,397 bytes (windows).
+- Enclosure: rays up from inside the probed rooms meet collision at 8.31 to 9.36, so a black ceiling in a frame is shading, not a hole.
+
+Fallback: an open shell the boolean cannot close keeps the approximate triangulation and still reaches the render mesh and collision beside the compiled skin, pinned by test_a_brush_the_boolean_cannot_close_still_renders_beside_the_compiled_skin. The five all-black solids stay out of both meshes with their reasoning recorded in docs/kf1-mountain-pass.md.
+
+Left open on purpose: prepare still defaults to the approximate map, so a build box has to run prepare --csg. Flipping the default is its own change.
+<!-- SECTION:FINAL_SUMMARY:END -->
