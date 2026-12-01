@@ -242,6 +242,35 @@ def terrain_triangles(heights, origin, scale):
     return collision_triangles({"positions": positions, "indices": indices})
 
 
+def quad_visibility(words, quads):
+    """The author's per-quad visibility as a flat grid: index row * quads + column, bit 0 of a word the lowest index, absent words all hidden. None when the export carries no bitmap."""
+    if not words:
+        return None
+    visible = bytearray(quads * quads)
+    for index, word in words.items():
+        for bit in range(32):
+            quad = index * 32 + bit
+            if (word >> bit) & 1 and quad < len(visible):
+                visible[quad] = 1
+    return visible
+
+
+def quad_is_visible(visible, row, column, quads):
+    """Whether a quad is drawn: the author's bitmap when the export carries one, every quad otherwise."""
+    return visible is None or bool(visible[row * quads + column])
+
+
+def terrain_visible_indices(size, indices, visible):
+    """terrain_mesh's triangles with the hidden quads' six indices dropped, so the base keeps that mesh's winding and order."""
+    quads = size - 1
+    kept = []
+    for quad in range(quads * quads):
+        if not quad_is_visible(visible, quad // quads, quad % quads, quads):
+            continue
+        kept.extend(indices[quad * 6 : quad * 6 + 6])
+    return kept
+
+
 def rotation_to_up(up, yaw):
     """Rows of the rotation that spins a mesh by yaw about its own up axis, then tips that axis onto up."""
     ux, uy, uz = up
@@ -273,13 +302,15 @@ def _unit(vector):
     return tuple(n / length for n in vector)
 
 
-def deco_instances(heights, deco, mask, offset, seed=0):
+def deco_instances(heights, deco, mask, offset, seed=0, visible=None):
     """One layer's scattered instances in Unreal units: a quad holds up to MaxPerQuad, each chosen with the weight times the drawn density."""
     rng = random.Random(f"{seed}:{deco['slot']}")
     low, high = deco["density"]
     instances = []
     for row in range(len(heights) - 1):
         for column in range(len(heights[row]) - 1):
+            if not quad_is_visible(visible, row, column, len(heights) - 1):
+                continue
             weight = min(max(mask[row][column], 0.0), 1.0)
             if weight <= 0:
                 continue
@@ -401,12 +432,14 @@ def terrain_layer_colors(shares):
     return colors
 
 
-def terrain_layer_primitive(heights, shares, positions, uv, material):
+def terrain_layer_primitive(heights, shares, positions, uv, material, visible=None):
     """The cells a layer paints, over only the grid vertices those cells need, weighted in the vertex color."""
     size = len(heights[0])
     kept, vertices, colors, uvs, indices = {}, [], [], [], []
     for row in range(len(heights) - 1):
         for column in range(size - 1):
+            if not quad_is_visible(visible, row, column, size - 1):
+                continue
             corners = (
                 row * size + column,
                 row * size + column + 1,
@@ -426,7 +459,7 @@ def terrain_layer_primitive(heights, shares, positions, uv, material):
     return {"positions": vertices, "indices": indices, "uv": uvs, "rgba": colors, "material": material}
 
 
-def terrain_layer_primitives(meshes, heights, layers, materials):
+def terrain_layer_primitives(meshes, heights, layers, materials, visible=None):
     """One primitive per paintable layer, lowest slot first. The base is opaque, each later layer adds over it."""
     slots = paintable_layers(layers)
     if not slots:
@@ -436,12 +469,14 @@ def terrain_layer_primitives(meshes, heights, layers, materials):
     index = material_index(meshes)
     positions, indices = terrain_mesh(heights, ORIGIN, SCALE)
     positions = [round(n, 4) for n in positions]
+    if visible is not None:
+        indices = terrain_visible_indices(len(heights), indices, visible)
     primitives = []
     for order, slot in enumerate(slots):
         materials.append(terrain_layer_material(index, meshes, layers[slot], bool(order)))
         uv = terrain_layer_uv(heights, layers[slot])
         if order:
-            primitives.append(terrain_layer_primitive(heights, weights[slot], positions, uv, len(materials) - 1))
+            primitives.append(terrain_layer_primitive(heights, weights[slot], positions, uv, len(materials) - 1, visible))
             continue
         primitives.append(
             {
@@ -803,9 +838,11 @@ def parse_terrain_layers(text):
         }
     heightmap = re.search(r"^    TerrainMap=Texture'([^']+)'$", body, re.M)
     offset = re.search(r"^    DecoLayerOffset=([-\d.]+)$", body, re.M)
+    words = re.findall(r"^    QuadVisibilityBitmap\((\d+)\)=(-?\d+)$", body, re.M)
     return {
         "heightmap": heightmap[1] if heightmap else "",
         "deco_offset": float(offset[1]) if offset else 0.0,
+        "quad_words": {int(index): int(word) & 0xFFFFFFFF for index, word in words},
         "layers": layers,
         "deco_layers": deco_layers,
     }
@@ -1285,7 +1322,7 @@ def level_anchors(level):
     return [tuple(anchor) for anchor in anchors]
 
 
-def append_decoration(meshes, mesh, heights, terrain, level):
+def append_decoration(meshes, mesh, heights, terrain, level, visible=None):
     """Scatter each decoration layer over the terrain into one Decoration mesh; returns the instance count per slot."""
     deco = terrain["deco_layers"]
     masks = terrain_masks(meshes, heights, {slot: {"mask": layer["density_map"]} for slot, layer in deco.items()})
@@ -1293,7 +1330,9 @@ def append_decoration(meshes, mesh, heights, terrain, level):
     primitives, counts = [], {}
     for slot, layer in sorted(deco.items()):
         instances = clear_of_anchors(
-            deco_instances(heights, layer, masks[slot], terrain["deco_offset"]), anchors, DECO_ANCHOR_CLEARANCE
+            deco_instances(heights, layer, masks[slot], terrain["deco_offset"], visible=visible),
+            anchors,
+            DECO_ANCHOR_CLEARANCE,
         )
         counts[slot] = len(instances)
         primitives.extend(
@@ -1333,7 +1372,7 @@ def is_backdrop(gltf, data, actor):
     )
 
 
-def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled=None, *, layers):
+def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled=None, *, layers, visible=None):
     """The survival level's mesh document: terrain, static meshes and the brush world."""
     if compiled is None and csg:
         compiled = kf1_bsp.compile_brushes(brushes)
@@ -1341,7 +1380,7 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
     index = material_index(meshes)
     lookup, loaded = {}, {}
     slots = Counter()
-    rendered = [{"name": "Terrain", "primitives": terrain_layer_primitives(meshes, heights, layers, materials)}]
+    rendered = [{"name": "Terrain", "primitives": terrain_layer_primitives(meshes, heights, layers, materials, visible)}]
     sky_origin = next((actor["location"] for actor in actors if actor.get("class") == SKY_ZONE), None)
     for actor in actors:
         if actor["mesh"] is None:
@@ -1437,11 +1476,19 @@ def prepare(source, meshes, output, csg=False):
     brushes = parse_brushes(text)
     compiled = kf1_bsp.compile_brushes(brushes) if csg else None
     terrain_layers = parse_terrain_layers(text)
+    visible = quad_visibility(terrain_layers["quad_words"], len(heights) - 1)
     mesh = unpack_map(
-        meshes, enlarge_vehicles(actors), heights, terrain, brushes, compiled=compiled, layers=terrain_layers["layers"]
+        meshes,
+        enlarge_vehicles(actors),
+        heights,
+        terrain,
+        brushes,
+        compiled=compiled,
+        layers=terrain_layers["layers"],
+        visible=visible,
     )
     level = make_level(collision_triangles(mesh["collision"]), actors, skipped, heights=heights)
-    counts = append_decoration(meshes, mesh, heights, terrain_layers, level)
+    counts = append_decoration(meshes, mesh, heights, terrain_layers, level, visible)
     print("Decoration instances: " + ", ".join(f"slot {slot} {count}" for slot, count in sorted(counts.items())))
     slots = mesh.pop("staticMaterialSlots")
     (output / "static_material_slots.json").write_text(json.dumps(slots, indent=2) + "\n")

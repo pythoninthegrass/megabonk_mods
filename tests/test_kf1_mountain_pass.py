@@ -1197,7 +1197,7 @@ TERRAIN_DECO = {
 }
 
 
-def terrain_actor(layers=TERRAIN_LAYERS, deco=TERRAIN_DECO):
+def terrain_actor(layers=TERRAIN_LAYERS, deco=TERRAIN_DECO, visibility=None):
     """A TerrainInfo1 actor as UCC batchexport writes it, with only the given numeric slots."""
 
     def layer(slot, diffuse, mask, uscale, vscale):
@@ -1226,7 +1226,9 @@ def terrain_actor(layers=TERRAIN_LAYERS, deco=TERRAIN_DECO):
         "    TerrainMap=Texture'KF-MountainPass.Terrain_Main'\n"
         + "".join(layer(slot, *layers[slot]) for slot in sorted(layers))
         + "".join(deco_layer(slot, *deco[slot]) for slot in sorted(deco))
-        + "    DecoLayerOffset=-4.000000\nEnd Actor\n"
+        + "    DecoLayerOffset=-4.000000\n"
+        + "".join(f"    QuadVisibilityBitmap({index})={word}\n" for index, word in sorted((visibility or {}).items()))
+        + "End Actor\n"
     )
 
 
@@ -1576,6 +1578,88 @@ def test_terrain_layer_primitives_name_a_missing_diffuse(tmp_path):
     write_tga(meshes, layers[0]["mask"], constant_mask(255))
     with pytest.raises(ValueError, match="Fixture.Diffuse0"):
         kf1.terrain_layer_primitives(meshes, [[32768] * 2 for _ in range(2)], layers, [])
+
+
+def test_quad_visibility_orders_words_as_row_major_quads():
+    """Word n carries quads 32n..32n+31, bit 0 first, laid out a whole row of the grid at a time."""
+    assert list(kf1.quad_visibility({0: 0b1000}, 3)) == [0, 0, 0, 1, 0, 0, 0, 0, 0]
+
+
+def test_quad_visibility_reads_bit_zero_as_the_lowest_quad():
+    assert [index for index, bit in enumerate(kf1.quad_visibility({0: 0b10000001}, 3)) if bit] == [0, 7]
+
+
+def test_quad_visibility_treats_absent_words_as_hidden_and_words_past_the_grid_as_absent():
+    visible = kf1.quad_visibility({0: -1, 2: 0b11}, 8)
+    assert sum(visible) == 32
+    assert not any(visible[32:])
+
+
+def test_quad_visibility_draws_every_quad_when_the_export_omits_the_bitmap():
+    assert kf1.quad_visibility({}, 4) is None
+
+
+def test_parse_terrain_layers_keeps_the_quad_visibility_bitmap():
+    assert kf1.parse_terrain_layers(terrain_actor(visibility={0: -1, 3: 0b11}))["quad_words"] == {
+        0: 0xFFFFFFFF,
+        3: 3,
+    }
+    assert kf1.parse_terrain_layers(terrain_actor())["quad_words"] == {}
+
+
+def test_terrain_visible_indices_keep_terrain_mesh_triangles_for_the_marked_quads():
+    heights = [[32768] * 4 for _ in range(4)]
+    _, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    visible = kf1.quad_visibility({0: 0b0101}, 3)
+    assert kf1.terrain_visible_indices(4, indices, visible) == indices[0:6] + indices[12:18]
+
+
+def test_terrain_layer_primitives_drop_hidden_quads_from_every_layer(tmp_path):
+    meshes = tmp_path / "out"
+    heights = [[32768] * 3 for _ in range(3)]
+    layers = terrain_layer_fixture(meshes, coverages=(255, 255))
+    primitives = kf1.terrain_layer_primitives(meshes, heights, layers, [], visible=kf1.quad_visibility({0: 0b0011}, 2))
+    assert all(len(primitive["indices"]) == 12 for primitive in primitives)
+    assert set(primitives[0]["indices"]) == set(range(6))
+    assert len(primitives[1]["positions"]) == 18
+
+
+def test_terrain_layer_primitives_still_draw_the_base_under_a_layer_that_covers_it(tmp_path):
+    """The base is the only opaque surface: a cell the added layers fully cover has to keep its base triangles."""
+    meshes = tmp_path / "out"
+    heights = [[32768] * 3 for _ in range(3)]
+    layers = terrain_layer_fixture(meshes, coverages=(0, 255))
+    base, painted = kf1.terrain_layer_primitives(meshes, heights, layers, [], visible=kf1.quad_visibility({0: 0b1111}, 2))
+    assert base["rgba"] == [0, 0, 0, 255] * 9
+    assert len(base["indices"]) == 4 * 6
+    assert len(painted["indices"]) == 4 * 6
+
+
+def test_unpack_map_hides_terrain_triangles_but_not_their_collision(tmp_path):
+    meshes = tmp_path / "out"
+    heights = [[32768] * 5 for _ in range(5)]
+    terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
+    mesh = kf1.unpack_map(
+        meshes,
+        [],
+        heights,
+        terrain,
+        layers=terrain_layer_fixture(meshes),
+        visible=kf1.quad_visibility({0: 0b1}, 4),
+    )
+    base, painted = mesh["meshes"][0]["primitives"]
+    assert len(base["indices"]) == len(painted["indices"]) == 6
+    assert len(mesh["collision"]["indices"]) == 4 * 4 * 6
+    assert len(mesh["collision"]["positions"]) == 3 * 5 * 5
+
+
+def test_decoration_stays_off_hidden_quads():
+    heights, layer = flat_heights(3), deco_layer(density=[2.0, 2.0], max_per_quad=4)
+    visible = kf1.quad_visibility({0: 0b0001}, 2)
+    hidden = kf1.deco_instances(heights, layer, uniform_mask(1.0, 3), 0, visible=visible)
+    assert len(hidden) == 2
+    assert all(-kf1.SAMPLE_UNITS <= x < 0 and -kf1.SAMPLE_UNITS <= y < 0 for x, y, _ in (i["location"] for i in hidden))
+    assert len(kf1.deco_instances(heights, layer, uniform_mask(1.0, 3), 0)) == 8
 
 
 def terrain_baseline(heights):
