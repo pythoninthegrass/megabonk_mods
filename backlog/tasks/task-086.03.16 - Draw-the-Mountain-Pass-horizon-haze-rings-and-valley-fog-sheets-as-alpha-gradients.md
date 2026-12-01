@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-30T23:20:00Z'
+updated_date: '2026-12-01T04:44:00Z'
 labels:
   - kf1
   - level
@@ -37,3 +38,11 @@ GUP-MountainFogRing2 is a 32x256 grey texture whose alpha is a gradient (0 to 25
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The cyan under the dome is fixed (TASK-086.03.15): it was the stock WorldEdgeTop skirt saturating in the game's built-in fog, now hidden by the kf1 pack's hideStockHorizon manifest field. The six poses re-shot in .tools/kf1/lighting/kf1shader-no-horizon/ measure 0.00% cyan across all six, and the log confirms 2 renderers off on kf1 while a stock example-forest run keeps both.
+
+What is left at the horizon is this task's: under the sky dome the band reads as a flat dark olive sheet, and lake has a green wall down its left edge. Both are pack geometry, not stock objects, so the alpha-gradient fix and the OuterHill/OuterTrees coverage check are what stand between the port and the original's valley haze.
+<!-- SECTION:NOTES:END -->
