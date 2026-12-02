@@ -1,9 +1,10 @@
 ---
 id: TASK-086.03.23
 title: Make the Mountain Pass keyed foliage cards cut instead of painting black
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-01T22:03:00Z'
+updated_date: '2026-12-02T01:21:00Z'
 labels:
   - kf1
   - textures
@@ -14,9 +15,8 @@ documentation:
   - docs/kf1-mountain-pass.md#which-quads-the-terrain-is-allowed-to-draw
 modified_files:
   - scripts/kf1_mountain_pass.py
-  - unity/pack-authoring/Assets/Editor/Kf1MountainPassPack.cs
+  - scripts/kf1_alpha_census.py
   - tests/test_kf1_mountain_pass.py
-  - tests/test_kf1_pack.py
   - docs/kf1-mountain-pass.md
 parent_task_id: TASK-086.03
 priority: medium
@@ -43,18 +43,32 @@ Scope: static-mesh sheets only. Terrain layers, the valley fog sheets, the horiz
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A census, kept in a sampler that the task names, lists every static-mesh material the converter emits with a declared alphaMode against its diffuse texture's alpha statistics, and separates the sheets whose texture proves a key from the solid sheets that merely have dark texels
-- [ ] #2 Every sheet the census proves keyed cuts its background in a capture: no flat black rectangle over the ground at the trader pose's lower left or the exterior pose's frame corners
-- [ ] #3 Sheets that must stay solid do: the wreck, the bus and any other census-negative surface keep the pixel count they have today, pinned by a test that names at least one such surface
-- [ ] #4 Tests cover the promotion decision, including a texture that is opaque throughout and a texture whose dark region is interior rather than border, so an unrelated sheet cannot silently become translucent
+- [x] #1 A census, kept in a sampler that the task names, lists every static-mesh material the converter emits with a declared alphaMode against its diffuse texture's alpha statistics, and separates the sheets whose texture proves a key from the solid sheets that merely have dark texels
+- [x] #2 Every sheet the census proves keyed cuts its background in a capture: no flat black rectangle over the ground at the trader pose's lower left or the exterior pose's frame corners
+- [x] #3 Sheets that must stay solid do: the wreck, the bus and any other census-negative surface keep the pixel count they have today, pinned by a test that names at least one such surface
+- [x] #4 Tests cover the promotion decision, including a texture that is opaque throughout and a texture whose dark region is interior rather than border, so an unrelated sheet cannot silently become translucent
 - [ ] #5 The port/native comparison does not regress: the 18-row pose table's ground rows stay within the tolerance docs/kf1-mountain-pass.md records for them, and the near field at lake (deck and pier) is unchanged
-- [ ] #6 docs/kf1-mountain-pass.md records which sheets were promoted and the measured share of near-black pixels before and after, and the TODO entry for the foliage card is removed rather than left stale
+- [x] #6 docs/kf1-mountain-pass.md records which sheets were promoted and the measured share of near-black pixels before and after, and the TODO entry for the foliage card is removed rather than left stale
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Census emitted static surfaces against texture alpha, recover the authored foliage shader flags from the stock package if possible, and preserve those flags for the two named shader fallbacks. Pin authored shader precedence, alpha retention/cutoff and opaque vehicle controls with failing tests. Regenerate and rebuild the pack, compare the six matched poses with the stride-fixed baseline, and document the measured cutouts.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+UCC batchexport recovered both shader definitions directly from WyreTex.utx. Both use OB_Masked. WyreMiddleFoliage_shdr uses the same oscillator for diffuse and opacity and names WyreFoliageTex as its fallback; FoliageB_shdr uses FoliageBTex directly. The converter preserves qualified shader identities, prefers complete exports, and restores missing blend metadata. The census lists all 240 emitted static/deco material slots. Only the two fir material records changed, and every mesh, perimeter and collision record is byte-for-byte equivalent across the prepare runs. The Windows and Linux bundles built and task check passed.
+
+Installed the pack and recaptured all six verified poses. Trader lower-left crop (60,710)-(520,982) pixels below luma 25 fell from 22.36% to 1.15%; the flat rectangle behind the left guardrail at exterior also cleared. The remaining textured dark patches at the exterior right edge did not respond to the material change. Lake deck crop mean luma changed from 44.214 to 44.212, and no existing non-fir material or geometry changed. All six ground bands retained their prior pass/fail status at the 25% oracle threshold, but trader moved from 1.035 to 1.063, beyond the 0.003 capture-repeatability scale and marginally farther from the original. Leave the strict no-regression criterion open; the luma increase is exposed ground replacing black pixels. task check passed (3,315 tests), and a second prepare with the final converter reproduced the built mesh input byte-for-byte.
+<!-- SECTION:NOTES:END -->

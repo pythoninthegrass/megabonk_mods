@@ -263,6 +263,75 @@ def test_exported_shader_finds_diffuse_in_named_package_with_cutout_alpha(tmp_pa
     assert material["alphaMode"] == "MASK"
 
 
+@pytest.mark.parametrize(
+    ("shader", "diffuse"),
+    [
+        ("WyreTex.Static.WyreMiddleFoliage_shdr", "WyreTex.Static.WyreFoliageTex"),
+        ("WyreTex.Statics.FoliageB_shdr", "WyreTex.Statics.FoliageBTex"),
+    ],
+)
+def test_missing_fir_shader_keeps_its_authored_mask_with_native_texture_flags(tmp_path, shader, diffuse):
+    meshes = tmp_path / "out"
+    image = Image.new("RGBA", (4, 4), (0, 0, 0, 0))
+    image.putpixel((2, 2), (0, 0, 0, 255))
+    texture = write_tga(meshes, diffuse, image)
+    (tmp_path / "native-materials.log").write_text(f"TEXTURE {diffuse} False False False\n")
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, shader, {}, qualified=True)
+
+    assert material["name"] == shader
+    assert material["alphaMode"] == "MASK"
+    assert material["alphaCutoff"] == pytest.approx(128 / 255)
+    assert material["depthWrite"] == "On"
+    assert material["texture"] == texture.relative_to(tmp_path).as_posix()
+    assert "colorKey" not in material
+
+
+def test_real_fir_shader_export_takes_precedence_over_fallback(tmp_path):
+    meshes = tmp_path / "out"
+    diffuse = "WyreTex.Statics.FoliageBTex"
+    write_tga(meshes, diffuse, Image.new("RGB", (4, 4), (20, 40, 10)))
+    shader = meshes / "WyreTex/Statics/FoliageB_shdr.props.txt"
+    shader.parent.mkdir(parents=True, exist_ok=True)
+    shader.write_text(f"Diffuse = Texture'{diffuse}'\nOutputBlending = OB_Masked\nAlphaRef = 64\n")
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "WyreTex.Statics.FoliageB_shdr", {}, qualified=True)
+
+    assert material["alphaCutoff"] == pytest.approx(64 / 255)
+
+
+def test_diffuse_only_fir_shader_export_cannot_erase_the_authored_mask(tmp_path):
+    meshes = tmp_path / "out"
+    diffuse = "WyreTex.Statics.FoliageBTex"
+    write_tga(meshes, diffuse, Image.new("RGBA", (4, 4), (20, 40, 10, 0)))
+    shader = meshes / "WyreTex/Statics/FoliageB_shdr.mat"
+    shader.parent.mkdir(parents=True, exist_ok=True)
+    shader.write_text(f"DiffuseSource={diffuse}\n")
+    (tmp_path / "native-materials.log").write_text(f"TEXTURE {diffuse} False False False\n")
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, "WyreTex.Statics.FoliageB_shdr", {}, qualified=True)
+
+    assert material["alphaMode"] == "MASK"
+    assert material["alphaCutoff"] == pytest.approx(128 / 255)
+
+
+def test_bus_texture_keeps_all_pixels_when_dark_texels_are_inside_the_border(tmp_path):
+    meshes = tmp_path / "out"
+    diffuse = "KillingFloorTextures.Vehicles.KFTWBusTex"
+    image = Image.new("RGBA", (4, 4), (120, 100, 80, 255))
+    image.putpixel((2, 2), (0, 0, 0, 255))
+    texture = write_tga(meshes, diffuse, image)
+    (tmp_path / "native-materials.log").write_text(f"TEXTURE {diffuse} False False False\n")
+
+    material = kf1.static_material(kf1.material_index(meshes), meshes, diffuse, {}, qualified=True)
+
+    assert material["alphaMode"] == "OPAQUE"
+    assert "alphaCutoff" not in material
+    with Image.open(tmp_path / material["texture"]) as imported:
+        assert imported.tobytes() == image.tobytes()
+        assert material["texture"] == texture.relative_to(tmp_path).as_posix()
+
+
 def masked_texture(meshes, reference, pixels):
     """A masked texture written the way the export writes one, with the props sidecar that asks for a cutout."""
     texture = meshes / "Props/Texture" / f"{reference}.tga"
@@ -2008,6 +2077,7 @@ def test_append_decoration_adds_one_mesh_with_both_layers_and_leaves_the_anchors
     assert decoration["name"] == "Decoration"
     assert len(decoration["primitives"]) >= 2
     assert sum(len(p["positions"]) for p in decoration["primitives"]) > 0
+    assert mesh["materials"][decoration["primitives"][0]["material"]]["alphaMode"] == "MASK"
 
 
 def test_decoration_never_exceeds_max_per_quad_and_fills_it_when_density_is_high():

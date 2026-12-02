@@ -41,8 +41,14 @@ SCALE = 3.85 / 100  # Match Megabonk's standing capsule to the KFHumanPawn cylin
 SAMPLE_UNITS = 64
 DECO_ANCHOR_CLEARANCE = 150 * SCALE  # Megabonk units kept free around each shrine, chest, power-up and spawn
 DECO_SLOT_SKINS = {
-    # The fir card's shader files are not exported, so its slots name their diffuse textures directly.
-    "WyreStatics.Forest.WyreMiddleFoliage": {0: "WyreTex.Static.WyreFoliageTex", 1: "WyreTex.Statics.FoliageBTex"},
+    "WyreStatics.Forest.WyreMiddleFoliage": {
+        0: "WyreTex.Static.WyreMiddleFoliage_shdr",
+        1: "WyreTex.Statics.FoliageB_shdr",
+    },
+}
+FIR_SHADER_FALLBACKS = {
+    "wyretex.static.wyremiddlefoliage_shdr": "WyreTex.Static.WyreFoliageTex",
+    "wyretex.statics.foliageb_shdr": "WyreTex.Statics.FoliageBTex",
 }
 VEHICLE_SCALE = 1.2  # KF1's vehicles read too small against Megabonk's player.
 VEHICLE_MESHES = frozenset(
@@ -1245,23 +1251,26 @@ def surface_flags(material, properties):
 
 def resolve_surface(index, meshes, reference, qualified, ancestors):
     paths = surface_paths(index, meshes, reference, qualified)
-    if not paths:
+    path = paths.get(".tga") or paths.get(".mat") or paths.get(".txt")
+    fallback = FIR_SHADER_FALLBACKS.get(reference.casefold())
+    if (path is None and fallback is None) or path in ancestors:
         return None
-    path = paths.get(".tga") or paths.get(".mat") or paths[".txt"]
-    if path in ancestors:
-        return None
-    properties = source_properties(paths, meshes, reference)
-    package = path.relative_to(meshes).parts[0]
+    package = reference.partition(".")[0]
+    properties = {}
+    if path:
+        ancestors = ancestors | {path}
+        properties = source_properties(paths, meshes, reference)
+        package = path.relative_to(meshes).parts[0]
 
     def input_surface(value, scope=package, explicit=True):
         if match := re.fullmatch(r"\w+'([^']+)'", value.strip()):
             value = match[1]
         if value and value != "None":
-            child = f"{scope}.{value}" if scope else value
-            return resolve_surface(index, meshes, child, explicit, ancestors | {path})
+            child = f"{scope}.{value}" if scope and not value.casefold().startswith(f"{scope.casefold()}.") else value
+            return resolve_surface(index, meshes, child, explicit, ancestors)
         return None
 
-    if path.suffix == ".tga":
+    if path and path.suffix == ".tga":
         properties.update(index.texture_flags.get(reference.casefold(), {}))
         material = {"texture": str(path.relative_to(meshes.parent)), "wrapS": 10497, "wrapT": 10497}
         if not ("bMasked" in properties or "bAlphaTexture" in properties):
@@ -1269,9 +1278,13 @@ def resolve_surface(index, meshes, reference, qualified, ancestors):
                 if "A" in image.getbands() and image.getextrema()[-1][0] < 128 <= image.getextrema()[-1][1]:
                     material.update(alphaMode="MASK", alphaCutoff=0.5)
     else:
-        exported = dict(re.findall(r"^(\w+)=(.+)$", path.read_text(errors="replace"), re.M)) if path.suffix == ".mat" else {}
+        exported = dict(re.findall(r"^(\w+)=(.+)$", path.read_text(errors="replace"), re.M)) if path and path.suffix == ".mat" else {}
         candidates = [(properties.get(key, ""), package, True) for key in ("Material", "Diffuse", "Material1", "FallbackMaterial")]
         candidates.extend(((exported.get("DiffuseSource", ""), "", True), (exported.get("Diffuse", ""), package, False)))
+        if fallback:
+            candidates.append((fallback, "", True))
+            if not (properties.get("FrameBufferBlending") or properties.get("OutputBlending")):
+                properties["OutputBlending"] = "OB_Masked"
         material = next((result for args in candidates if (result := input_surface(*args))), None)
         if material is None:
             return None
