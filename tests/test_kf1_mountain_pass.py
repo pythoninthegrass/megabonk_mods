@@ -2346,6 +2346,40 @@ def test_walkable_terrain_leaves_no_floor_far_beyond_the_border():
     assert geometry.floor_height(terrain, (0.0, 1.0, 28.0)) is None
 
 
+def cut_off_island_fixture():
+    """Border terrain where a standing slab reaches the drawn center and a second slab, past a gap, is cut off from it."""
+    heights, visible = border_fixture()
+    positions, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    kept = kf1.walkable_terrain_indices(heights, indices, visible)
+    slabs = ground(-6, -6, 6, 6) + ground(8, -6, 12, 6)
+    reach = geometry.walkable_reach(slabs, (0, 0, 0))
+    return heights, positions, kept, visible, reach
+
+
+def test_reachable_terrain_indices_drop_undrawn_quads_the_player_cannot_reach():
+    heights, positions, kept, visible, reach = cut_off_island_fixture()
+    pruned = kf1.reachable_terrain_indices(heights, positions, kept, visible, reach)
+    terrain = kf1.collision_triangles({"positions": positions, "indices": pruned})
+    assert geometry.floor_height(terrain, (8.6, 1.0, -1.2)) is None
+    assert geometry.floor_height(terrain, (0.0, 1.0, 0.0)) == pytest.approx(0.0)
+    assert geometry.floor_height(terrain, (-1.2, 1.0, 3.7)) == pytest.approx(0.0)
+
+
+def test_reachable_terrain_indices_keep_unreachable_drawn_quads():
+    heights, positions, kept, _visible, reach = cut_off_island_fixture()
+    quads = len(heights) - 1
+    visible = bytearray(quads * quads)
+    visible[16 * quads + 12] = 1
+    pruned = kf1.reachable_terrain_indices(heights, positions, kept, visible, reach)
+    terrain = kf1.collision_triangles({"positions": positions, "indices": pruned})
+    assert geometry.floor_height(terrain, (8.6, 1.0, -1.2)) == pytest.approx(0.0)
+
+
+def test_reachable_terrain_indices_keep_everything_without_a_visibility_bitmap():
+    heights, positions, kept, _visible, reach = cut_off_island_fixture()
+    assert kf1.reachable_terrain_indices(heights, positions, kept, None, reach) == kept
+
+
 def test_unpack_map_prunes_terrain_collision_beyond_the_border(tmp_path):
     meshes = tmp_path / "out"
     heights, visible = border_fixture()

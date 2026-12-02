@@ -317,6 +317,24 @@ def walkable_terrain_indices(heights, indices, visible, margin=BORDER_MARGIN):
     return kept
 
 
+def reachable_terrain_indices(heights, positions, indices, visible, reach):
+    """Terrain indices minus the undrawn quads whose standing spot the player cannot walk to; drawn and steep quads stay."""
+    if visible is None:
+        return indices
+    size, quads = len(heights), len(heights) - 1
+    kept = []
+    for start in range(0, len(indices), 6):
+        quad = indices[start : start + 6]
+        row, column = divmod(quad[0], size)
+        if not visible[row * quads + column]:
+            corners = [positions[3 * i : 3 * i + 3] for i in (quad[0], quad[1], quad[2], quad[5])]
+            center = [sum(corner[axis] for corner in corners) / 4 for axis in range(3)]
+            if reach.status(center, floor=center[1]) == "unreachable":
+                continue
+        kept.extend(quad)
+    return kept
+
+
 def quad_is_visible(visible, row, column, quads):
     """Whether a quad is drawn: the author's bitmap when the export carries one, every quad otherwise."""
     return visible is None or bool(visible[row * quads + column])
@@ -1562,9 +1580,11 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
         rendered.append({"name": actor["name"], "primitives": primitives} | ({"sky": True} if sky else {}))
     positions, indices = terrain_mesh(heights, ORIGIN, SCALE)
     indices = walkable_terrain_indices(heights, indices, visible)
+    terrain_end = len(indices)
     if compiled is not None:
         append_compiled(meshes, compiled, {brush["name"]: brush for brush in brushes}, materials, rendered, positions, indices, index)
     append_brushes(meshes, compiled.uncarved if compiled is not None else brushes, materials, rendered, positions, indices, index)
+    indices = drop_unreachable_terrain(heights, positions, indices, terrain_end, actors, visible)
     return {
         "meshes": rendered,
         "materials": materials,
@@ -1577,6 +1597,20 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
             )
         ],
     }
+
+
+def drop_unreachable_terrain(heights, positions, indices, terrain_end, actors, visible):
+    """The collision indices with the undrawn terrain quads cut off from the first PlayerStart removed, leaving the brush tail alone."""
+    start = next((actor for actor in actors if actor.get("class") == "PlayerStart"), None)
+    if start is None or visible is None:
+        return indices
+    triangles = collision_triangles({"positions": positions, "indices": indices})
+    try:
+        spawn = floor_placement(triangles, start["location"], ORIGIN, SCALE, SPAWN_CLEARANCE)
+    except ValueError:
+        return indices
+    reach = geometry.walkable_reach([points for points, _surface in triangles], spawn, kill_floor=KILL_FLOOR_Y)
+    return reachable_terrain_indices(heights, positions, indices[:terrain_end], visible, reach) + indices[terrain_end:]
 
 
 def pack_textures(work):
