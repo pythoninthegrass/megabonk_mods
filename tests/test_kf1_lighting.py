@@ -668,47 +668,6 @@ def side_frames():
     return native, port
 
 
-def regions():
-    return {
-        "sky": {"native": (0.0, 0.0, 1.0, 0.5), "port": (0.0, 0.0, 1.0, 0.5)},
-        "ground": {"native": (0.0, 0.5, 1.0, 1.0), "port": (0.0, 0.5, 1.0, 1.0)},
-    }
-
-
-def test_pose_rows_keep_sky_and_ground_separate_rather_than_averaging_them(tmp_path):
-    native, port = side_frames()
-    native_path, port_path = tmp_path / "native.png", tmp_path / "port.png"
-    native.save(native_path)
-    port.save(port_path)
-
-    rows = lighting.pose_rows("trader", {"native": native_path, "port": port_path}, regions())
-
-    by_region = {row["region"]: row for row in rows}
-    assert set(by_region) == {"sky", "ground"}
-    assert by_region["ground"]["native"] == pytest.approx(by_region["ground"]["port"])
-    assert by_region["ground"]["ratio"] == pytest.approx(1.0)
-    assert by_region["sky"]["ratio"] > 3.0
-    assert all(row["pose"] == "trader" for row in rows)
-
-
-def test_pose_rows_measure_inside_the_viewport_of_the_side_that_has_padding(tmp_path):
-    native, port = side_frames()
-    padded = Image.new("RGB", (80, 40), (0, 0, 0))
-    padded.paste(native, (0, 0))
-    native_path, port_path = tmp_path / "native.png", tmp_path / "port.png"
-    padded.save(native_path)
-    port.save(port_path)
-
-    rows = lighting.pose_rows(
-        "lake",
-        {"native": native_path, "port": port_path},
-        {"sky": {"native": (0.0, 0.0, 1.0, 0.5), "port": (0.0, 0.0, 1.0, 0.5)}},
-    )
-
-    assert rows[0]["native"] == pytest.approx(lighting.region_luma(native, (0, 0, 40, 10)))
-    assert rows[0]["native"] != pytest.approx(lighting.region_luma(padded, (0, 0, 80, 20)))
-
-
 def test_port_capture_commands_aim_the_port_camera_where_the_original_stood(tmp_path):
     record = tmp_path / "verified-poses.json"
     record.write_text(
@@ -731,8 +690,14 @@ def test_port_capture_commands_aim_the_port_camera_where_the_original_stood(tmp_
     assert lines[4:] == [
         "uv run scripts/run.py camera -65.800 39.200 46.500 --rot -0.000 0.000 0",
         "uv run scripts/run.py screenshot shots/spawn.png",
+        "uv run scripts/run.py query-objects Camera --fields fieldOfView"
+        " | uv run python scripts/kf1_lighting.py --frame shots/spawn.png --side port --pitch 0.00"
+        " --record-camera shots/spawn.camera.json",
         "uv run scripts/run.py camera 0.000 1.000 2.000 --rot -30.000 0.000 0",
         "uv run scripts/run.py screenshot shots/trader.png",
+        "uv run scripts/run.py query-objects Camera --fields fieldOfView"
+        " | uv run python scripts/kf1_lighting.py --frame shots/trader.png --side port --pitch 30.00"
+        " --record-camera shots/trader.camera.json",
     ]
 
 
@@ -749,6 +714,14 @@ def test_compare_capture_can_take_the_port_frames_from_a_fresh_capture(tmp_path)
     fresh = tmp_path / "reshoot"
     fresh.mkdir()
     Image.new("RGB", (20, 10), (51, 51, 51)).save(fresh / "spawn.png")
+    frames = {
+        oracle / "guest-native" / "png" / "spawn.png": native_camera(),
+        oracle / "replay-final" / "shots" / lighting.WINE_SHOTS["spawn"]: native_camera(viewport=(0, 0, 20, 10)),
+        oracle / "replay-final" / "port" / "spawn.png": port_camera(),
+        fresh / "spawn.png": port_camera(),
+    }
+    for frame, camera in frames.items():
+        lighting.camera_path(frame).write_text(json.dumps(camera))
 
     accepted = lighting.compare_capture(oracle, poses=["spawn"])
     rows = lighting.compare_capture(oracle, poses=["spawn"], port_dir=fresh)
@@ -758,31 +731,32 @@ def test_compare_capture_can_take_the_port_frames_from_a_fresh_capture(tmp_path)
     assert any(abs(row["sides"]["port"]["luma"] - 0.2) > 0.01 for row in accepted)
 
 
-def test_a_missing_side_or_region_is_an_error_not_a_zero(tmp_path):
-    native, _ = side_frames()
-    native_path = tmp_path / "native.png"
-    native.save(native_path)
-
-    with pytest.raises(KeyError):
-        lighting.pose_rows("lake", {"native": native_path}, regions())
-    with pytest.raises(ValueError, match="lake"):
-        lighting.pose_rows("lake", {"native": native_path, "port": native_path}, {})
+def test_cameras_that_share_no_elevation_are_an_error_not_an_empty_table():
+    """A mismatched pose pair has to fail loudly rather than report a band nobody can see."""
+    with pytest.raises(ValueError, match="no ray can be matched"):
+        lighting.shared_bands({"native": native_camera(pitch=-80.0), "port": port_camera(pitch=80.0)})
 
 
 def test_pose_measurements_report_each_side_inside_its_own_viewport(tmp_path):
+    """The guest capture pads its canvas, so a band has to be placed relative to the rendered pixels."""
     native, port = side_frames()
     padded = Image.new("RGB", (80, 40), (0, 0, 0))
-    padded.paste(native, (0, 0))
+    padded.paste(native, (10, 6))
     native_path, port_path = tmp_path / "native.png", tmp_path / "port.png"
     padded.save(native_path)
     port.save(port_path)
+    cameras = {"native": native_camera(), "port": port_camera()}
 
-    rows = lighting.pose_measurements("spawn", {"native": native_path, "port": port_path})
+    rows = lighting.pose_measurements("spawn", {"native": native_path, "port": port_path}, cameras)
 
-    assert [row["region"] for row in rows] == list(lighting.VIEWPORT_THIRDS)
-    assert rows[0]["viewport"] == {"native": (0, 0, 40, 20), "port": (0, 0, 20, 10)}
-    assert rows[0]["sides"]["native"]["rgb"] == pytest.approx(lighting.region_means(native, (0, 0, 40, 7)), abs=1e-4)
-    assert rows[0]["sides"]["native"]["luma"] == pytest.approx(lighting.region_luma(native, (0, 0, 40, 7)))
+    band = lighting.shared_bands(cameras)[0]
+    left, top, right, bottom = lighting.band_box(native_camera(), band)
+    assert [row["region"] for row in rows] == list(lighting.RAY_REGIONS)
+    assert rows[0]["viewport"] == {"native": (10, 6, 50, 26), "port": (0, 0, 20, 10)}
+    assert rows[0]["sides"]["native"]["luma"] == pytest.approx(
+        lighting.region_luma(native, (round(left * 40), round(top * 20), round(right * 40), round(bottom * 20)))
+    )
+    assert rows[0]["sides"]["native"]["luma"] != pytest.approx(lighting.region_luma(padded))
     assert rows[0]["port_ratio"] == pytest.approx(rows[0]["sides"]["port"]["luma"] / rows[0]["sides"]["native"]["luma"])
 
 
@@ -940,3 +914,284 @@ def test_the_kf2_target_asks_for_the_blacks_and_chroma_the_port_lacks():
     assert lighting.KF2_TONE_TARGET["dark"] > 5.0
     assert lighting.KF2_TONE_TARGET["saturation"] > 35.0
     assert lighting.KF2_TONE_TARGET["p95"] > 100.0
+
+
+def port_camera(**overrides):
+    """The port side's camera: the live fieldOfView Unity reports, vertical, with the capture's aspect."""
+    camera = {"side": "port", "fov": 85.0, "axis": "vertical", "pitch": 0.0, "viewport": (0, 0, 1512, 982)}
+    camera.update(overrides)
+    return camera
+
+
+def native_camera(**overrides):
+    """The original's camera: the vertical angle the reference frames were shot at, at its own aspect."""
+    camera = {"side": "native", "fov": 73.7, "axis": "vertical", "pitch": 0.0, "viewport": (0, 0, 2084, 775)}
+    camera.update(overrides)
+    return camera
+
+
+def test_the_authored_axis_and_the_aspect_give_both_angles():
+    vertical, horizontal = lighting.camera_angles(port_camera())
+    assert vertical == pytest.approx(85.0)
+    assert horizontal == pytest.approx(math.degrees(2 * math.atan(math.tan(math.radians(42.5)) * (1512 / 982))))
+
+    vertical, horizontal = lighting.camera_angles(port_camera(fov=90.0, axis="horizontal"))
+    assert horizontal == pytest.approx(90.0)
+    assert vertical == pytest.approx(math.degrees(2 * math.atan(math.tan(math.radians(45.0)) / (1512 / 982))))
+
+
+def test_a_ray_on_the_view_axis_lands_at_the_frame_centre_whatever_the_camera():
+    for camera in (port_camera(), native_camera(), port_camera(fov=60.0), native_camera(pitch=-7.0)):
+        assert lighting.ray_fractions(camera, elevation=camera["pitch"], azimuth=0.0) == pytest.approx((0.5, 0.5))
+
+
+def test_rows_are_linear_in_the_tangent_of_the_angle_above_the_axis():
+    camera = port_camera(pitch=-7.0)
+    vertical_tangent = math.tan(math.radians(85.0 / 2))
+    for elevation in (-20.0, -7.0, 0.0, 12.0):
+        column, row = lighting.ray_fractions(camera, elevation=elevation, azimuth=0.0)
+        assert column == pytest.approx(0.5)
+        assert row == pytest.approx(0.5 - math.tan(math.radians(elevation + 7.0)) / (2 * vertical_tangent))
+    above = lighting.ray_fractions(camera, elevation=10.0, azimuth=0.0)[1]
+    below = lighting.ray_fractions(camera, elevation=-24.0, azimuth=0.0)[1]
+    assert (0.5 - above) == pytest.approx(below - 0.5)
+
+
+def test_a_camera_looking_down_lifts_the_world_toward_the_top_of_the_frame():
+    """The verified pitched poses look down, so a level ray has to sample above the frame centre."""
+    level = lighting.ray_fractions(port_camera(pitch=0.0), elevation=0.0, azimuth=0.0)[1]
+    road = lighting.ray_fractions(port_camera(pitch=-7.0), elevation=0.0, azimuth=0.0)[1]
+    trader = lighting.ray_fractions(port_camera(pitch=-4.4), elevation=0.0, azimuth=0.0)[1]
+
+    assert level == pytest.approx(0.5)
+    assert road < trader < 0.5
+
+
+def test_columns_are_linear_in_the_tangent_of_the_azimuth():
+    camera = port_camera()
+    horizontal_tangent = math.tan(math.radians(lighting.camera_angles(camera)[1] / 2))
+    for azimuth in (-30.0, 0.0, 25.0):
+        column, row = lighting.ray_fractions(camera, elevation=0.0, azimuth=azimuth)
+        assert row == pytest.approx(0.5)
+        assert column == pytest.approx(0.5 + math.tan(math.radians(azimuth)) / (2 * horizontal_tangent))
+    left = lighting.ray_fractions(camera, elevation=0.0, azimuth=-20.0)[0]
+    right = lighting.ray_fractions(camera, elevation=0.0, azimuth=20.0)[0]
+    assert (0.5 - left) == pytest.approx(right - 0.5)
+
+
+def test_the_shared_bands_are_thirds_of_the_elevation_both_cameras_can_see():
+    cameras = {"native": native_camera(pitch=-7.0), "port": port_camera(pitch=-7.0)}
+    bands = lighting.shared_bands(cameras)
+    floor = max(lighting.visible_elevation(camera)[0] for camera in cameras.values())
+    ceiling = min(lighting.visible_elevation(camera)[1] for camera in cameras.values())
+
+    assert [band["region"] for band in bands] == ["lower", "middle", "upper"]
+    assert bands[0]["elevation"][0] == pytest.approx(floor)
+    assert bands[-1]["elevation"][1] == pytest.approx(ceiling)
+    assert (ceiling - floor) / 3 == pytest.approx(bands[0]["elevation"][1] - floor)
+    for lower, upper in zip(bands, bands[1:], strict=False):
+        assert lower["elevation"][1] == pytest.approx(upper["elevation"][0])
+    for band in bands:
+        for camera in cameras.values():
+            assert band["elevation"][0] >= lighting.visible_elevation(camera)[0] - 1e-9
+            assert band["elevation"][1] <= lighting.visible_elevation(camera)[1] + 1e-9
+
+
+def test_the_shared_azimuth_window_is_the_narrower_frame():
+    """The Wine capture is the same engine at 1.6, so it is the side that limits the azimuth."""
+    cameras = {"native": native_camera(), "wine": native_camera(viewport=(0, 0, 1280, 800)), "port": port_camera()}
+    narrowest = min(lighting.camera_angles(camera)[1] / 2 for camera in cameras.values())
+    bands = lighting.shared_bands(cameras)
+
+    assert narrowest == pytest.approx(lighting.camera_angles(cameras["wine"])[1] / 2)
+    for band in bands:
+        assert band["azimuth"] == pytest.approx((-narrowest, narrowest))
+
+
+def test_a_pitched_camera_narrows_the_shared_band_to_what_every_side_sees():
+    level = lighting.shared_bands({"native": native_camera(), "port": port_camera()})
+    pitched = lighting.shared_bands({"native": native_camera(pitch=-7.0), "port": port_camera(pitch=-7.0)})
+
+    assert pitched[0]["elevation"][0] < level[0]["elevation"][0]
+    assert pitched[-1]["elevation"][1] < level[-1]["elevation"][1]
+    assert pitched[-1]["elevation"][1] == pytest.approx(73.7 / 2 - 7.0)
+
+
+def test_a_band_outside_one_side_of_the_frame_is_rejected_by_name():
+    band = {"region": "upper", "elevation": (30.0, 40.0), "azimuth": (-20.0, 20.0)}
+
+    with pytest.raises(ValueError, match="native"):
+        lighting.band_box(native_camera(), band)
+    assert lighting.band_box(port_camera(), band) == pytest.approx(
+        (
+            0.5 - math.tan(math.radians(20.0)) / (2 * math.tan(math.radians(lighting.camera_angles(port_camera())[1] / 2))),
+            0.5 - math.tan(math.radians(40.0)) / (2 * math.tan(math.radians(42.5))),
+            0.5 + math.tan(math.radians(20.0)) / (2 * math.tan(math.radians(lighting.camera_angles(port_camera())[1] / 2))),
+            0.5 - math.tan(math.radians(30.0)) / (2 * math.tan(math.radians(42.5))),
+        )
+    )
+
+
+def test_a_band_whose_azimuth_leaves_a_frame_is_rejected_too():
+    band = {"region": "middle", "elevation": (-5.0, 5.0), "azimuth": (-70.0, 70.0)}
+
+    with pytest.raises(ValueError, match="port"):
+        lighting.band_box(port_camera(), band)
+
+
+def test_a_camera_record_reads_the_viewport_from_the_frame_that_shows_it(tmp_path):
+    """Padding is capture noise, so the aspect and viewport have to come off the pixels, not the record."""
+    frame = tmp_path / "spawn.png"
+    padded_frame().save(frame)
+
+    camera = lighting.camera_record("native", frame, fov=73.7, axis="vertical", pitch=-7.0, source="User.ini FOVAngle")
+
+    assert camera["viewport"] == [4, 2, 24, 12]
+    assert camera["aspect"] == pytest.approx(20 / 10)
+    assert camera["fov"] == 73.7 and camera["axis"] == "vertical" and camera["pitch"] == -7.0
+    assert camera["side"] == "native" and camera["source"] == "User.ini FOVAngle"
+
+
+def test_a_frame_without_its_camera_record_is_refused_by_name(tmp_path):
+    frame = tmp_path / "spawn.png"
+    padded_frame().save(frame)
+
+    with pytest.raises(FileNotFoundError, match="spawn.camera.json"):
+        lighting.load_camera(frame)
+
+    (tmp_path / "spawn.camera.json").write_text(json.dumps({"fov": 85.0, "axis": "vertical"}))
+    assert lighting.load_camera(frame) == {"fov": 85.0, "axis": "vertical"}
+
+
+def test_a_side_with_no_camera_cannot_be_compared(tmp_path):
+    native, port = side_frames()
+    native_path, port_path = tmp_path / "native.png", tmp_path / "port.png"
+    native.save(native_path)
+    port.save(port_path)
+
+    with pytest.raises(KeyError, match="native"):
+        lighting.pose_measurements("spawn", {"native": native_path, "port": port_path}, {"port": port_camera()})
+
+
+def test_every_measured_band_names_the_rays_it_sampled_and_the_camera_behind_them(tmp_path):
+    native, port = side_frames()
+    native_path, port_path = tmp_path / "native.png", tmp_path / "port.png"
+    native.save(native_path)
+    port.save(port_path)
+
+    rows = lighting.pose_measurements(
+        "road",
+        {"native": native_path, "port": port_path},
+        {"native": native_camera(pitch=-7.0), "port": port_camera(pitch=-7.0)},
+    )
+
+    assert [row["region"] for row in rows] == ["lower", "middle", "upper"]
+    assert all(row["rays"]["elevation"][0] < row["rays"]["elevation"][1] for row in rows)
+    assert all(row["rays"]["azimuth"][0] < row["rays"]["azimuth"][1] for row in rows)
+    assert all(row["camera"]["native"]["fov"] == 73.7 and row["camera"]["port"]["fov"] == 85.0 for row in rows)
+    assert rows[0]["port_ratio"] == pytest.approx(1.0)
+    assert rows[-1]["port_ratio"] > 3.0
+
+
+def test_the_port_capture_records_a_camera_for_the_frame_it_just_shot(tmp_path):
+    """The comparison reads each side's camera, so the capture step has to write one down while it shoots."""
+    record = tmp_path / "verified-poses.json"
+    record.write_text(
+        json.dumps(
+            [{"id": "road", "port": {"camera_position": [1.0, 2.0, 3.0], "forward": [0.0, -0.121869, 0.992546], "up": [0, 1, 0]}}]
+        )
+    )
+
+    lines = lighting.port_capture_commands(record, "shots")
+
+    assert "uv run scripts/run.py camera 1.000 2.000 3.000 --rot 7.000 0.000 0" in lines
+    assert "uv run scripts/run.py screenshot shots/road.png" in lines
+    assert any(
+        line.endswith("shots/road.camera.json") and "query-objects Camera" in line and "--pitch -7.00" in line for line in lines
+    )
+
+
+def test_the_port_camera_record_reads_its_fov_from_the_running_game():
+    """Unity's fieldOfView is the vertical angle; the record says so instead of the comparison assuming it."""
+    payload = {
+        "type": "Camera",
+        "count": 2,
+        "objects": [{"name": "MinimapCamera", "fieldOfView": 60}, {"name": "Camera", "fieldOfView": 85}],
+    }
+    frame = tmp_path_frame = None
+
+    camera = lighting.port_camera_record(payload, pitch=-7.02, viewport=(0, 0, 1512, 982))
+
+    assert camera["fov"] == 85.0
+    assert camera["axis"] == "vertical" and camera["pitch"] == -7.02 and camera["side"] == "port"
+    assert camera["aspect"] == pytest.approx(1512 / 982)
+    assert "fieldOfView" in camera["source"]
+
+    with pytest.raises(ValueError, match="no Camera"):
+        lighting.port_camera_record({"objects": [{"name": "MapCamera", "fieldOfView": 60}]}, pitch=0.0, viewport=(0, 0, 8, 8))
+
+
+def oracle_fixture(tmp_path, poses=("spawn", "trader")):
+    """A miniature oracle: three sides per pose plus the pose record the port aim came from."""
+    native, port = side_frames()
+    oracle = tmp_path / "oracle"
+    (oracle / "guest-native" / "png").mkdir(parents=True)
+    (oracle / "replay-final" / "shots").mkdir(parents=True)
+    port_dir = oracle / "replay-final" / "port"
+    port_dir.mkdir()
+    for index, pose in enumerate(poses):
+        native.save(oracle / "guest-native" / "png" / f"{pose}.png")
+        port.save(oracle / "replay-final" / "shots" / lighting.WINE_SHOTS[pose])
+        port.save(port_dir / f"{pose}.png")
+    forward = {"spawn": [0.0, 0.0, 1.0], "trader": [0.0, -math.sin(math.radians(4.4)), math.cos(math.radians(4.4))]}
+    record = tmp_path / "verified-poses.json"
+    record.write_text(
+        json.dumps(
+            [
+                {"id": pose, "port": {"camera_position": [0.0, 1.0, 2.0], "forward": forward[pose], "up": [0, 1, 0]}}
+                for pose in poses
+            ]
+        )
+    )
+    return oracle, port_dir, record
+
+
+def test_recording_the_oracle_cameras_gives_every_side_a_camera_written_down(tmp_path):
+    """compare_capture refuses to guess, so one command has to be able to write all 18 records."""
+    oracle, port_dir, record = oracle_fixture(tmp_path)
+
+    written = lighting.record_oracle_cameras(oracle, record, fov=73.74, port_dir=port_dir, port_fov=85.0)
+
+    assert len(written) == 6
+    for side, pose, pitch in (("native", "trader", -4.4), ("wine", "trader", -4.4), ("port", "trader", -4.4)):
+        path = {"native": oracle / "guest-native" / "png" / "trader.png", "wine": oracle / "replay-final" / "shots" / lighting.WINE_SHOTS["trader"], "port": port_dir / "trader.png"}[side]
+        camera = lighting.load_camera(path)
+        assert camera["side"] == side and camera["axis"] == "vertical"
+        assert camera["fov"] == (85.0 if side == "port" else 73.74)
+        assert camera["pitch"] == pytest.approx(pitch, abs=0.01)
+        assert camera["viewport"] == list(lighting.active_viewport(Image.open(path)))
+        assert camera["aspect"] == pytest.approx(
+            (camera["viewport"][2] - camera["viewport"][0]) / (camera["viewport"][3] - camera["viewport"][1])
+        )
+    assert "verified pose record" in lighting.load_camera(port_dir / "trader.png")["source"]
+    assert (oracle / "guest-native" / "png" / "spawn.camera.json").exists()
+
+
+def test_a_pose_the_capture_lacks_cannot_get_a_camera_record(tmp_path):
+    oracle, port_dir, record = oracle_fixture(tmp_path, poses=["spawn"])
+    (oracle / "replay-final" / "shots" / lighting.WINE_SHOTS["spawn"]).unlink()
+
+    with pytest.raises(FileNotFoundError, match="spawn"):
+        lighting.record_oracle_cameras(oracle, record, fov=73.74, port_dir=port_dir, port_fov=85.0)
+
+
+def test_the_recorded_cameras_are_what_the_comparison_measures_through(tmp_path):
+    oracle, port_dir, record = oracle_fixture(tmp_path, poses=["spawn"])
+    lighting.record_oracle_cameras(oracle, record, fov=73.74, port_dir=port_dir, port_fov=85.0)
+
+    rows = lighting.compare_capture(oracle, poses=["spawn"], port_dir=port_dir)
+
+    assert len(rows) == 3
+    assert [row["region"] for row in rows] == list(lighting.RAY_REGIONS)
+    assert rows[0]["camera"]["port"]["fov"] == 85.0 and rows[0]["camera"]["native"]["fov"] == 73.74
+    assert rows[0]["rays"]["elevation"][0] == pytest.approx(-73.74 / 2)

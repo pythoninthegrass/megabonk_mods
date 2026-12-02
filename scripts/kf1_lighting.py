@@ -366,9 +366,13 @@ def port_capture_commands(record_path, out_dir, drop=(400.0, 20.0, 400.0)):
         yaw = math.degrees(math.atan2(forward[0], forward[2])) % 360.0
         pitch = -math.degrees(math.asin(max(-1.0, min(1.0, forward[1]))))
         position = " ".join(f"{coordinate:.3f}" for coordinate in pose["port"]["camera_position"])
+        frame = Path(out_dir) / (pose["id"] + ".png")
         lines += [
             f"uv run scripts/run.py camera {position} --rot {pitch:.3f} {yaw:.3f} 0",
-            f"uv run scripts/run.py screenshot {Path(out_dir) / (pose['id'] + '.png')}",
+            f"uv run scripts/run.py screenshot {frame}",
+            "uv run scripts/run.py query-objects Camera --fields fieldOfView"
+            f" | uv run python scripts/kf1_lighting.py --frame {frame} --side port --pitch {-pitch:.2f}"
+            f" --record-camera {Path(out_dir) / (pose['id'] + '.camera.json')}",
         ]
     return lines
 
@@ -379,6 +383,99 @@ def active_viewport(image, threshold=2):
     if box is None:
         raise ValueError("Frame has no pixels above the padding threshold")
     return box
+
+
+def camera_record(side, path, fov, axis, pitch, source):
+    """What a capture says about its own optics, with the viewport it actually rendered measured off the frame."""
+    with Image.open(path) as opened:
+        viewport = active_viewport(opened)
+    left, top, right, bottom = viewport
+    return {
+        "side": side,
+        "fov": fov,
+        "axis": axis,
+        "pitch": pitch,
+        "viewport": list(viewport),
+        "aspect": (right - left) / (bottom - top),
+        "source": source,
+    }
+
+
+def camera_path(path):
+    """The camera record belongs beside the frame it describes."""
+    path = Path(path)
+    return path.with_name(f"{path.stem}.camera.json")
+
+
+def load_camera(path):
+    """The record beside a capture: the comparison reads the camera instead of assuming one."""
+    sidecar = camera_path(path)
+    if not sidecar.exists():
+        raise FileNotFoundError(f"{sidecar.name} is missing, so the camera behind {Path(path).name} is unknown")
+    return json.loads(sidecar.read_text())
+
+
+def pose_pitch(port_pose):
+    """Pitch in degrees, positive up, of a verified pose as the port's own forward vector reports it."""
+    return math.degrees(math.asin(max(-1.0, min(1.0, port_pose["forward"][1]))))
+
+
+def record_oracle_cameras(oracle, record, fov, port_dir=None, port_fov=85.0, poses=None):
+    """Write the camera record beside every frame of a capture set, so the comparison reads cameras, not guesses.
+
+    Both reference sides are the same engine at the same pose, so they share the original's vertical angle and
+    pitch; the port side gets its own FOV because Unity's fieldOfView is a different number again.
+    """
+    oracle = Path(oracle)
+    port_dir = oracle / "replay-final" / "port" if port_dir is None else Path(port_dir)
+    verified = json.loads(Path(record).read_text())
+    pitches = {pose["id"]: pose_pitch(pose["port"]) for pose in verified}
+    written = []
+    for pose in poses if poses is not None else list(pitches):
+        if pose not in pitches:
+            raise KeyError(f"{pose}: the pose record has no verified camera to read a pitch from")
+        frames = {
+            "native": oracle / "guest-native" / "png" / f"{pose}.png",
+            "wine": oracle / "replay-final" / "shots" / WINE_SHOTS[pose],
+            "port": port_dir / f"{pose}.png",
+        }
+        missing = sorted(frame.name for frame in frames.values() if not frame.exists())
+        if missing:
+            raise FileNotFoundError(f"{pose}: no frame for {', '.join(missing)}")
+        for side, frame in frames.items():
+            camera = camera_record(
+                side,
+                frame,
+                fov=port_fov if side == "port" else fov,
+                axis="vertical",
+                pitch=pitches[pose],
+                source=(
+                    "Camera.fieldOfView assumed at the value the running game reported, pitch from the "
+                    "verified pose record"
+                    if side == "port"
+                    else "User.ini DesiredFOV 85.0 on the 4:3 reference aspect, pitch from the verified pose record"
+                ),
+            )
+            camera_path(frame).write_text(json.dumps(camera, indent=1, sort_keys=True) + "\n")
+            written.append(camera_path(frame))
+    return written
+
+
+def port_camera_record(payload, pitch, viewport):
+    """The port camera as the running game reports it: Unity's fieldOfView is the vertical angle."""
+    main = next((camera for camera in payload.get("objects", []) if camera.get("name") == "Camera"), None)
+    if main is None:
+        raise ValueError("the live query returned no Camera object to read fieldOfView from")
+    left, top, right, bottom = viewport
+    return {
+        "side": "port",
+        "fov": main["fieldOfView"],
+        "axis": "vertical",
+        "pitch": pitch,
+        "viewport": list(viewport),
+        "aspect": (right - left) / (bottom - top),
+        "source": "Camera.fieldOfView read from the running game",
+    }
 
 
 def region_means(image, box=None):
@@ -414,31 +511,82 @@ def _viewport_box(image, box):
     )
 
 
-def pose_rows(pose, paths, regions):
-    """One row per named region: the luma each side measures inside its own viewport, and the port/native ratio."""
-    if not regions:
-        raise ValueError(f"Pose {pose} has no regions to measure")
-    missing = [side for side in SIDES if side not in paths]
-    if missing:
-        raise KeyError(missing[0])
-    rows = []
-    for region, boxes in regions.items():
-        values = {}
-        for side in SIDES:
-            with Image.open(paths[side]) as opened:
-                image = opened.convert("RGB")
-                values[side] = region_luma(image, _viewport_box(image, boxes[side]))
-        native, port = values["native"], values["port"]
-        ratio = 1.0 if native == port == 0 else (math.inf if native == 0 else port / native)
-        rows.append({"pose": pose, "region": region, "native": native, "port": port, "ratio": ratio})
-    return rows
+RAY_REGIONS = ("lower", "middle", "upper")
 
 
-VIEWPORT_THIRDS = {
-    "upper": (0.0, 0.0, 1.0, 1 / 3),
-    "middle": (0.0, 1 / 3, 1.0, 2 / 3),
-    "lower": (0.0, 2 / 3, 1.0, 1.0),
-}
+def _camera_aspect(camera):
+    """The capture's aspect: what the record states, or measured off the viewport it recorded."""
+    if "aspect" in camera:
+        return camera["aspect"]
+    left, top, right, bottom = camera["viewport"]
+    return (right - left) / (bottom - top)
+
+
+def camera_angles(camera):
+    """(vertical, horizontal) degrees: the authored FOV fixes one axis, the capture's aspect gives the other."""
+    half = math.radians(camera["fov"] / 2)
+    aspect = _camera_aspect(camera)
+    if camera["axis"] == "vertical":
+        return camera["fov"], math.degrees(2 * math.atan(math.tan(half) * aspect))
+    return math.degrees(2 * math.atan(math.tan(half) / aspect)), camera["fov"]
+
+
+def visible_elevation(camera):
+    """Elevation in degrees, positive up, of the frame's lower and upper edge."""
+    vertical, _ = camera_angles(camera)
+    return camera["pitch"] - vertical / 2, camera["pitch"] + vertical / 2
+
+
+def visible_azimuth(camera):
+    """Azimuth in degrees, positive to the right, of the frame's left and right edge."""
+    _, horizontal = camera_angles(camera)
+    return -horizontal / 2, horizontal / 2
+
+
+def ray_fractions(camera, elevation, azimuth):
+    """Where a world ray lands: viewport fractions (column, row) of a pinhole, so linear in the tangent."""
+    vertical, horizontal = camera_angles(camera)
+    column = 0.5 + math.tan(math.radians(azimuth)) / (2 * math.tan(math.radians(horizontal / 2)))
+    row = 0.5 - math.tan(math.radians(elevation - camera["pitch"])) / (2 * math.tan(math.radians(vertical / 2)))
+    return column, row
+
+
+def shared_bands(cameras, bands=len(RAY_REGIONS)):
+    """Elevation thirds of the range every side can see, inside the azimuth window the narrowest frame allows."""
+    floor = max(visible_elevation(camera)[0] for camera in cameras.values())
+    ceiling = min(visible_elevation(camera)[1] for camera in cameras.values())
+    if ceiling <= floor:
+        raise ValueError("The captures share no elevation: no ray can be matched")
+    azimuth = min(abs(edge) for camera in cameras.values() for edge in visible_azimuth(camera))
+    step = (ceiling - floor) / bands
+    return [
+        {
+            "region": region,
+            "elevation": (floor + step * index, floor + step * (index + 1)),
+            "azimuth": (-azimuth, azimuth),
+        }
+        for index, region in enumerate(RAY_REGIONS[:bands])
+    ]
+
+
+def band_box(camera, band):
+    """The band as fractions of that side's viewport, refused rather than clamped when it leaves the frame."""
+    column_left, row_top = ray_fractions(camera, band["elevation"][1], band["azimuth"][0])
+    column_right, row_bottom = ray_fractions(camera, band["elevation"][0], band["azimuth"][1])
+    floor, ceiling = visible_elevation(camera)
+    left_edge, right_edge = visible_azimuth(camera)
+    if band["elevation"][0] < floor - 1e-9 or band["elevation"][1] > ceiling + 1e-9:
+        raise ValueError(
+            f"Band {band['region']} needs elevation {band['elevation']} on the {camera['side']} side, "
+            f"which sees {floor:.1f} to {ceiling:.1f}"
+        )
+    if band["azimuth"][0] < left_edge - 1e-9 or band["azimuth"][1] > right_edge + 1e-9:
+        raise ValueError(
+            f"Band {band['region']} needs azimuth {band['azimuth']} on the {camera['side']} side, "
+            f"which sees {left_edge:.1f} to {right_edge:.1f}"
+        )
+    return column_left, row_top, column_right, row_bottom
+
 
 LUMA_WEIGHTS = np.array([0.299, 0.587, 0.114])
 
@@ -516,21 +664,32 @@ WINE_SHOTS = {  # The frames accepted by `task kf1:oracle-verify`, from replay-f
 }
 
 
-def pose_measurements(pose, paths, regions=None):
-    """Luma and mean color of every region for each side, each measured inside that side's own viewport."""
-    regions = VIEWPORT_THIRDS if regions is None else regions
+def pose_measurements(pose, paths, cameras):
+    """Luma and mean color of each matched ray band for each side, measured inside that side's own viewport."""
+    missing = [side for side in paths if side not in cameras]
+    if missing:
+        raise KeyError(missing[0])
     rows = []
-    for region, fractions in regions.items():
-        row = {"pose": pose, "region": region, "viewport": {}, "sides": {}}
+    for band in shared_bands({side: cameras[side] for side in paths}):
+        row = {
+            "pose": pose,
+            "region": band["region"],
+            "rays": {"elevation": list(band["elevation"]), "azimuth": list(band["azimuth"])},
+            "viewport": {},
+            "camera": {},
+            "sides": {},
+        }
         for side, path in paths.items():
+            camera = cameras[side]
             with Image.open(path) as opened:
                 image = opened.convert("RGB")
                 row["viewport"][side] = active_viewport(image)
-                box = _viewport_box(image, fractions)
+                box = _viewport_box(image, band_box(camera, band))
                 row["sides"][side] = {
                     "luma": region_luma(image, box),
                     "rgb": [round(channel, 4) for channel in region_means(image, box)],
                 }
+            row["camera"][side] = camera
         reference = row["sides"]["native"]["luma"]
         for side, values in row["sides"].items():
             if side != "native":
@@ -540,7 +699,11 @@ def pose_measurements(pose, paths, regions=None):
 
 
 def compare_capture(oracle, poses=POSES, port_dir=None):
-    """The three sides of every accepted pose: the guest-native reference, the Wine frame and the port render."""
+    """The three sides of every accepted pose: the guest-native reference, the Wine frame and the port render.
+
+    Each frame needs the camera record beside it, so the matched rays come from what the captures say about
+    their own optics rather than from a FOV this script remembers.
+    """
     oracle = Path(oracle)
     port_dir = oracle / "replay-final" / "port" if port_dir is None else Path(port_dir)
     rows = []
@@ -550,25 +713,27 @@ def compare_capture(oracle, poses=POSES, port_dir=None):
             "wine": oracle / "replay-final" / "shots" / WINE_SHOTS[pose],
             "port": port_dir / f"{pose}.png",
         }
-        present = {side: path for side, path in paths.items() if path.exists()}
-        if set(present) != set(paths):
-            missing = sorted(set(paths) - set(present))
+        missing = sorted(str(path) for path in paths.values() if not path.exists())
+        if missing:
             raise FileNotFoundError(f"{pose}: no frame for {', '.join(missing)}")
-        rows.extend(pose_measurements(pose, present))
+        cameras = {side: load_camera(path) for side, path in paths.items()}
+        rows.extend(pose_measurements(pose, paths, cameras))
     return rows
 
 
 def _print_comparison(rows):
     print(
-        f'{"pose":<9}{"region":<8}{"native":>8}{"wine":>8}{"port":>8}{"wine x":>9}{"port x":>8}  native rgb           port rgb           native viewport'
+        f'{"pose":<9}{"band":<8}{"elevation":>16}{"native":>8}{"wine":>8}{"port":>8}{"wine x":>9}{"port x":>8}  native rgb           port rgb'
     )
     for row in rows:
         sides = row["sides"]
+        floor, ceiling = row["rays"]["elevation"]
         print(
             f'{row["pose"]:<9}{row["region"]:<8}'
+            f'{f"{floor:+.1f}..{ceiling:+.1f}":>16}'
             f'{sides["native"]["luma"]:>8.3f}{sides["wine"]["luma"]:>8.3f}{sides["port"]["luma"]:>8.3f}'
             f'{row["wine_ratio"]:>9.2f}{row["port_ratio"]:>8.2f}  '
-            f'{tuple(sides["native"]["rgb"])} {tuple(sides["port"]["rgb"])} {tuple(row["viewport"]["native"])}'
+            f'{tuple(sides["native"]["rgb"])} {tuple(sides["port"]["rgb"])}'
         )
 
 
@@ -585,7 +750,45 @@ def main():
     parser.add_argument("--pack", type=Path, help="Write the lighting the Unity pack builder reads here as JSON")
     parser.add_argument("--poses", type=Path, help="Print the harness lines that re-shoot the port side of this pose record")
     parser.add_argument("--shots", type=Path, default=Path("port-shots"), help="Directory the pose screenshots land in")
+    parser.add_argument(
+        "--record-cameras",
+        action="store_true",
+        help="Write a camera record beside every frame of the --compare capture set",
+    )
+    parser.add_argument("--port-fov", type=float, default=85.0, help="Vertical FOV to record for the port side")
+    parser.add_argument("--frame", type=Path, help="Write a camera record for this capture")
+    parser.add_argument("--record-camera", type=Path, help="Where the camera record for --frame is written")
+    parser.add_argument("--side", default="port", help="Which side a --frame record belongs to")
+    parser.add_argument("--fov", type=float, help="The authored FOV of a --frame record, when it is not read live")
+    parser.add_argument("--axis", default="vertical", help="Which axis a --fov was authored on: vertical or horizontal")
+    parser.add_argument("--pitch", type=float, default=0.0, help="Camera pitch in degrees, positive up, for a --frame record")
+    parser.add_argument("--source", default="recorded by hand", help="Where a --frame record's numbers came from")
     args = parser.parse_args()
+    if args.record_cameras:
+        if args.compare is None:
+            parser.error("--record-cameras needs --compare")
+        if args.fov is None:
+            parser.error("--record-cameras needs --fov: a frame cannot report the angle it was shot at")
+        verified = args.poses if args.poses else args.compare / "guest-native" / "verified-poses.json"
+        for path in record_oracle_cameras(args.compare, verified, fov=args.fov, port_dir=args.port, port_fov=args.port_fov):
+            print(path)
+        return
+    if args.record_camera is not None:
+        if args.frame is None:
+            parser.error("--record-camera needs --frame")
+        if args.side == "port":
+            payload = json.loads(sys.stdin.read())
+            with Image.open(args.frame) as opened:
+                viewport = active_viewport(opened)
+            record = port_camera_record(payload, pitch=args.pitch, viewport=viewport)
+        else:
+            if args.fov is None:
+                parser.error(f"--side {args.side} needs --fov: only the running game can be queried live")
+            record = camera_record(args.side, args.frame, fov=args.fov, axis=args.axis, pitch=args.pitch, source=args.source)
+        args.record_camera.parent.mkdir(parents=True, exist_ok=True)
+        args.record_camera.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
+        print(args.record_camera)
+        return
     if args.poses is not None:
         for line in port_capture_commands(args.poses, args.shots):
             print(line)
