@@ -31,7 +31,6 @@ Shader "MegabonkLevels/KF1 Surface"
         _Kf1FogWeighted ("Scale fog by vertex weight", Float) = 0
         _Kf1Sky ("Camera-relative sky piece", Float) = 0
         _Kf1DiffuseGain ("Linear diffuse gain", Float) = 1
-        _Kf1FogGain ("Linear fog color gain", Float) = 1
         _Kf1SkyTint ("Sky zone light", Color) = (1, 1, 1, 1)
         _Kf1SunGlow ("Sun glow color at full weight", Color) = (1, 1, 1, 0)
         _Kf1SunGlowShape ("Sun glow azimuth power, amplitude", Vector) = (1, 1, 0, 0)
@@ -71,7 +70,7 @@ Shader "MegabonkLevels/KF1 Surface"
             fixed4 _Kf1SunGlow;
             float4 _Kf1FogRange, _Kf1SunDir, _Kf1SunGlowShape, _Kf1SunGlowBand, _Kf1SunGlowDirection;
             half _Kf1SunStrength, _Kf1Ambient, _Kf1Lighting, _Kf1Fill, _Kf1FogWeighted, _Kf1Sky;
-            half _Kf1DiffuseGain, _Kf1FogGain;
+            half _Kf1DiffuseGain;
 
             Varyings vert(appdata_full v)
             {
@@ -80,7 +79,7 @@ Shader "MegabonkLevels/KF1 Surface"
                 if (_Kf1Sky)
                 {
                     // UE2 draws the sky zone with the viewer at its origin and only the view rotation applied, so the
-                    // baked offsets ride on the camera. Sitting on the far plane keeps every world surface in front.
+                    // baked offsets ride on the camera. Sitting on the far plane keeps every opaque world surface in front.
                     world = mul((float3x3)unity_ObjectToWorld, v.vertex.xyz) + _WorldSpaceCameraPos;
                 }
                 o.pos = mul(UNITY_MATRIX_VP, float4(world, 1));
@@ -144,7 +143,7 @@ Shader "MegabonkLevels/KF1 Surface"
                     {
                         half fog = saturate((distance(i.worldPos, _WorldSpaceCameraPos) - _Kf1FogRange.x) / (_Kf1FogRange.y - _Kf1FogRange.x));
                         // Terrain passes sum and carry their splat weight in the vertex color, so the fog scales by it too.
-                        half fogWeight = lerp(1, i.color.r, _Kf1FogWeighted) * _Kf1FogGain;
+                        half fogWeight = lerp(1, i.color.r, _Kf1FogWeighted);
                         result.rgb = lerp(result.rgb, _Kf1FogColor.rgb * fogWeight, fog);
                     }
                 }

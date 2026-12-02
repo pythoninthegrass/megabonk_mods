@@ -799,16 +799,30 @@ def test_sky_pieces_take_the_sky_zones_fog_and_no_sun_and_self_lit_ones_take_no_
     assert "lighting != null && !spec.sky && !spec.selfLit" in builder
 
 
-def test_the_fog_sheets_have_their_own_gains_and_only_the_dome_gets_sun_glow():
+def test_only_the_sky_ring_gets_a_measured_gain_and_the_fog_colour_gain_is_gone():
+    """Native hides the ring alone and the wedge falls to plain terrain, so the veil is the ring's own. Hiding the two
+    world fog sheets moves no pixel by more than 16, so no sheet-wide brightness or fog colour gain is supported."""
     builder, shader = pack_sources()
 
     assert "public bool skyFogRing;" in builder
-    assert 'material.SetFloat("_Kf1DiffuseGain", spec.selfLit || spec.skyFogRing ? 4f : 1f);' in builder
-    assert 'material.SetFloat("_Kf1FogGain", spec.selfLit ? 2.2f : 1f);' in builder
+    assert "spec.skyFogRing ? 4f : 1f" in builder
+    assert "_Kf1FogGain" not in builder and "_Kf1FogGain" not in shader
+    assert "diffuse.rgb * i.color.rgb * _Kf1DiffuseGain" in shader
+    assert "fogWeight = lerp(1, i.color.r, _Kf1FogWeighted);" in shader
     assert "!spec.skyFogRing && lighting?.skyTint?.Length == 3" in builder
     assert "!spec.skyFogRing && lighting?.sunGlowColor?.Length == 3" in builder
-    assert "diffuse.rgb * i.color.rgb * _Kf1DiffuseGain" in shader
-    assert "fogWeight = lerp(1, i.color.r, _Kf1FogWeighted) * _Kf1FogGain;" in shader
+
+
+def test_the_sky_pieces_lose_to_the_world_through_the_depth_test_not_a_ztest_override():
+    """Native's sky zone sits behind the opaque world, which is what cuts the veil off at the boardwalk. Only the
+    shader's default LEqual is remapped for reversed Z, so a CompareFunction property would never fail."""
+    builder, shader = pack_sources()
+    sky = builder[builder.index("if (spec.sky)") :]
+
+    assert "_Kf1DepthTest" not in shader and "_Kf1DepthTest" not in builder
+    assert "ZTest" not in shader
+    assert "(int)RenderQueue.GeometryLast + 1" in sky.split("}")[0]
+    assert "spec.skyFogRing ? 1 : 0" in sky.split("}")[0]
 
 
 def test_sky_meshes_get_bounds_large_enough_that_culling_cannot_drop_them():

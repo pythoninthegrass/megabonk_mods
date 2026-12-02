@@ -43,9 +43,9 @@ public static class Kf1MountainPassPack
             material.SetFloat("_HasEmission", string.IsNullOrEmpty(spec.emissionTexture) ? 0 : 1);
             material.SetFloat("_MaskedEmission", string.IsNullOrEmpty(spec.emissionMaskTexture) ? 0 : 1);
             material.SetFloat("_Kf1AmbientGlow", spec.ambientGlow / 255f);
-            // Measured in native captures with the fog sheets isolated from the sky and terrain.
-            material.SetFloat("_Kf1DiffuseGain", spec.selfLit || spec.skyFogRing ? 4f : 1f);
-            material.SetFloat("_Kf1FogGain", spec.selfLit ? 2.2f : 1f);
+            // Measured in native captures with the sky ring isolated: its texture's 49/48/46 lands on the veil's
+            // 97/95/91. The two world fog sheets move no pixel by more than 16 when hidden, so they take no gain.
+            material.SetFloat("_Kf1DiffuseGain", spec.skyFogRing ? 4f : 1f);
             if (spec.uvPan?.Length == 6)
             {
                 material.SetVector("_UvPanU", new Vector4(spec.uvPan[0], spec.uvPan[2], spec.uvPan[4], 0));
@@ -90,10 +90,15 @@ public static class Kf1MountainPassPack
                 material.SetFloat("_DepthWrite", spec.depthWrite == "On" ? 1 : 0);
             if (spec.sky)
             {
-                // Queued just past the opaque range, where the game's own skybox has already drawn, and never writes depth.
+                // Never writes depth and pinned to the far plane in the shader, so every opaque world surface wins the
+                // depth test the way the native sky zone sits behind the map. Past the opaque range, because the game's
+                // own skybox draws after it and would paint over a sky queued before. The ring goes last so the veil
+                // covers the dome and the backdrop.
                 material.SetFloat("_Kf1Sky", 1);
                 material.SetFloat("_DepthWrite", 0);
-                material.renderQueue = (int)RenderQueue.GeometryLast + 1 + (spec.alphaMode == "OPAQUE" ? 0 : spec.alphaMode == "MASK" ? 1 : 2);
+                material.renderQueue = (int)RenderQueue.GeometryLast + 1
+                    + (spec.alphaMode == "OPAQUE" ? 0 : spec.alphaMode == "MASK" ? 1 : 2)
+                    + (spec.skyFogRing ? 1 : 0);
                 if (lighting != null)
                     BindFog(material, lighting.skyFogColor, lighting.skyFogStart, lighting.skyFogEnd);
                 if (!spec.skyFogRing && lighting?.skyTint?.Length == 3)
