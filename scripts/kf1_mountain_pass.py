@@ -13,7 +13,6 @@ from build_thps_level import (
     BOSS_SPAWN_SCALE,
     CHEST_LUCK_RANGE,
     GUARANTEED_SHRINE_KINDS,
-    SHRINE_COUNT,
     SHRINE_KINDS,
 )
 from collections import Counter
@@ -72,6 +71,11 @@ SPAWN_CLEARANCE = 2.0
 CHEST_CLEARANCE = 0.5
 REACH = 100
 BURY_TOLERANCE = 1.0  # Megabonk units a spot may sit under the generated terrain before it counts as underground
+SHRINE_TOTAL = 14  # Shrines per run, the base game's SpawnInteractables count; a starting value to tune
+CHEST_COUNT = 46  # Chests per level, the base game's SpawnInteractables count; a starting value to tune
+CHEST_SPACING = 8.0  # Megabonk units a chest keeps from every other chest, shrine, power-up, spawn and boss spawner
+BORDER_MARGIN = 10.0  # Megabonk units past the last drawn terrain quad before ground counts as the dark border
+VENDOR_COORDINATES = ((137, 3, -168), (-157, 18, -9), (-133, 13, 191))  # Trader buildings, in Megabonk units
 
 
 def srgb_to_linear(value):
@@ -186,6 +190,12 @@ def world_point(point, origin, scale):
     return [scale * y, scale * z, scale * x]
 
 
+def unreal_point(point, origin, scale):
+    """The Unreal point a Megabonk position came from: the inverse of world_point."""
+    x, y, z = point
+    return [z / scale + origin[0], x / scale + origin[1], y / scale + origin[2]]
+
+
 def rotation_matrix(pitch, yaw, roll):
     """Unreal's rotator in 65536ths of a turn, as rows: roll about X, then pitch about Y, then yaw about Z."""
     (sp, cp), (sy, cy), (sr, cr) = ((math.sin(a), math.cos(a)) for a in (n * math.tau / 65536 for n in (pitch, yaw, roll)))
@@ -263,6 +273,22 @@ def quad_visibility(words, quads):
             if row < quads and column < quads:
                 visible[row * quads + column] = 1
     return visible
+
+
+def beyond_dark_border(heights, visible, spot, margin=BORDER_MARGIN):
+    """Whether a Megabonk position is more than margin units from every drawn terrain quad."""
+    if visible is None:
+        return False
+    quads, half, step = len(heights) - 1, len(heights) // 2, SAMPLE_UNITS * SCALE
+    column, row = spot[2] / step + half, spot[0] / step + half
+    reach = math.ceil(margin / step) + 1
+    for r in range(max(0, int(row) - reach), min(quads, int(row) + reach + 1)):
+        for c in range(max(0, int(column) - reach), min(quads, int(column) + reach + 1)):
+            if visible[r * quads + c]:
+                gap = math.hypot(max(c - column, 0, column - c - 1), max(r - row, 0, row - r - 1))
+                if gap * step <= margin:
+                    return False
+    return True
 
 
 def quad_is_visible(visible, row, column, quads):
@@ -530,7 +556,7 @@ def bundle_placement_edit():
     return {"opType": "object.place", "target": "", "payload": json.dumps(placement, separators=(",", ":"))}
 
 
-def make_level(terrain, actors, skipped=None, heights=None):
+def make_level(terrain, actors, skipped=None, heights=None, visible=None):
     """Build level JSON from anchors the player can walk to and stand on, reporting every anchor it drops."""
     skipped = [] if skipped is None else skipped
 
@@ -566,6 +592,18 @@ def make_level(terrain, actors, skipped=None, heights=None):
         slope = geometry.floor_slope(terrain, (spot[0], spot[1] - clearance + 0.5, spot[2]))
         return slope is not None and slope > geometry.STAND_SLOPE_DEGREES
 
+    def rejection(spot, clearance=0):
+        """Why a spot cannot hold an anchor, or None when it can."""
+        if buried(spot):
+            return "buried under the terrain"
+        if beyond_dark_border(heights, visible, spot):
+            return "beyond the dark border"
+        if not reachable(spot, clearance):
+            return "unreachable from the player spawn"
+        if too_steep(spot, clearance):
+            return "the face it rests on is too steep to stand on"
+        return None
+
     def place_each(cls, clearance=0):
         spots = []
         for actor in named(cls):
@@ -574,14 +612,24 @@ def make_level(terrain, actors, skipped=None, heights=None):
             except ValueError as error:
                 skipped.append(f"{cls} {actor['name']}: {error}")
                 continue
-            if buried(spot):
-                skipped.append(f"{cls} {actor['name']}: buried under the terrain")
+            reason = rejection(spot, clearance)
+            if reason:
+                skipped.append(f"{cls} {actor['name']}: {reason}")
                 continue
-            if not reachable(spot, clearance):
-                skipped.append(f"{cls} {actor['name']}: unreachable from the player spawn")
+            spots.append(spot)
+        return spots
+
+    def place_vendors():
+        spots = []
+        for coordinate in VENDOR_COORDINATES:
+            try:
+                spot = floor_placement(terrain, unreal_point(coordinate, ORIGIN, SCALE), ORIGIN, SCALE)
+            except ValueError as error:
+                skipped.append(f"Vendor {coordinate}: {error}")
                 continue
-            if too_steep(spot, clearance):
-                skipped.append(f"{cls} {actor['name']}: the face it rests on is too steep to stand on")
+            reason = rejection(spot)
+            if reason:
+                skipped.append(f"Vendor {coordinate}: {reason}")
                 continue
             spots.append(spot)
         return spots
@@ -607,10 +655,13 @@ def make_level(terrain, actors, skipped=None, heights=None):
             raise ValueError("No ZombieVolume has a terrain floor for the boss spawner")
         skipped.append("ZombieVolume: no boss volume is reachable, keeping the farthest with a floor")
         grounded = sealed
-    shrine_spots = place_each("ShopVolume")
+    boss = max(grounded)[1]
+    guaranteed_kinds = ["shadyGuy", *GUARANTEED_SHRINE_KINDS]
+    shrine_spots = [*place_each("ShopVolume"), *place_vendors()]
+    powerup_spots = place_each("KFAmmoPickup")
     nodes = named("PathNode")
-    occupied = [spawn, max(grounded)[1], *shrine_spots]
-    while nodes and len(shrine_spots) <= SHRINE_COUNT[1] + len(GUARANTEED_SHRINE_KINDS):
+    occupied = [spawn, boss, *shrine_spots]
+    while nodes and len(shrine_spots) <= SHRINE_TOTAL:
 
         def spacing(node):
             x, _, z = world_point(node["location"], ORIGIN, SCALE)
@@ -622,10 +673,46 @@ def make_level(terrain, actors, skipped=None, heights=None):
             spot = place(node)
         except ValueError:
             continue
-        if buried(spot) or not reachable(spot) or too_steep(spot) or spot in occupied:
+        if rejection(spot) or spot in occupied:
             continue
         shrine_spots.append(spot)
         occupied.append(spot)
+
+    def spaced(spot, taken):
+        return all(math.hypot(spot[0] - x, spot[2] - z) >= CHEST_SPACING for x, _, z in taken)
+
+    taken = [spawn, boss, *shrine_spots, *powerup_spots]
+    chest_spots = []
+    for actor in named("KFRandomItemSpawn"):
+        try:
+            spot = place(actor, CHEST_CLEARANCE)
+        except ValueError as error:
+            skipped.append(f"KFRandomItemSpawn {actor['name']}: {error}")
+            continue
+        reason = rejection(spot, CHEST_CLEARANCE) or (None if spaced(spot, taken) else "too close to another placement")
+        if reason:
+            skipped.append(f"KFRandomItemSpawn {actor['name']}: {reason}")
+            continue
+        chest_spots.append(spot)
+        taken.append(spot)
+    chest_nodes = named("PathNode")
+    while chest_nodes and len(chest_spots) < CHEST_COUNT:
+
+        def chest_spacing(node):
+            x, _, z = world_point(node["location"], ORIGIN, SCALE)
+            return min(math.hypot(x - px, z - pz) for px, _, pz in taken)
+
+        node = max(chest_nodes, key=chest_spacing)
+        chest_nodes.remove(node)
+        try:
+            spot = place(node, CHEST_CLEARANCE)
+        except ValueError:
+            continue
+        if rejection(spot, CHEST_CLEARANCE) or not spaced(spot, taken):
+            continue
+        chest_spots.append(spot)
+        taken.append(spot)
+    chest_spots = chest_spots[:CHEST_COUNT]
     return {
         "schemaVersion": 4,
         "baseline": "none",
@@ -638,26 +725,23 @@ def make_level(terrain, actors, skipped=None, heights=None):
         "grid": {"width": 15, "depth": 15, "cells": [{"x": 7, "z": 7, "height": -3}]},
         "spawn": {"position": spawn, "rotation": [0, (start["rotation"][1] * 360 / 65536) % 360, 0]},
         "bossSpawner": {
-            "position": max(grounded)[1],
+            "position": boss,
             "rotation": [0, 0, 0],
             "hiddenChildren": geometry.BOSS_PORTAL_HIDDEN_CHILDREN,
         },
         "killFloorY": KILL_FLOOR_Y,
         "noGrass": True,
-        "extraShrines": SHRINE_COUNT[0],
-        "extraShrinesMax": SHRINE_COUNT[1],
+        "extraShrines": SHRINE_TOTAL - len(guaranteed_kinds),
+        "extraShrinesMax": SHRINE_TOTAL - len(guaranteed_kinds),
         "extraShrineKinds": SHRINE_KINDS,
-        "guaranteedShrineKinds": list(GUARANTEED_SHRINE_KINDS),
+        "guaranteedShrineKinds": guaranteed_kinds,
         "chestLuckRange": list(CHEST_LUCK_RANGE),
         "shrineSpots": shrine_spots,
-        "powerupSpots": place_each("KFAmmoPickup"),
+        "powerupSpots": powerup_spots,
         "packs": {PACK_ID: PACK_VERSION},
         "edits": [
             bundle_placement_edit(),
-            *(
-                geometry.object_edit("interactable/chest", spot, UPRIGHT_PITCH)
-                for spot in place_each("KFRandomItemSpawn", CHEST_CLEARANCE)
-            ),
+            *(geometry.object_edit("interactable/chest", spot, UPRIGHT_PITCH) for spot in chest_spots),
         ],
     }
 
@@ -1508,7 +1592,7 @@ def prepare(source, meshes, output, csg=False):
         layers=terrain_layers["layers"],
         visible=visible,
     )
-    level = make_level(collision_triangles(mesh["collision"]), actors, skipped, heights=heights)
+    level = make_level(collision_triangles(mesh["collision"]), actors, skipped, heights=heights, visible=visible)
     counts = append_decoration(meshes, mesh, heights, terrain_layers, level, visible)
     print("Decoration instances: " + ", ".join(f"slot {slot} {count}" for slot, count in sorted(counts.items())))
     slots = mesh.pop("staticMaterialSlots")

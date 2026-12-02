@@ -244,3 +244,14 @@ def test_boundary_walls_leave_the_pit_open_to_the_kill_floor():
     for x in range(-46, -21):
         for z in range(72, 112):
             assert not any(_covers(wall, x, z) for wall in walls), (x, z)
+
+
+def test_local_arena_level_output_is_unchanged_by_the_other_levels_shrine_budgets():
+    source = colors.WORK / "export/maps/30"
+    if not (source / "spawns.json").exists():
+        pytest.skip("Run task conker:extract to create the local Colors fixture")
+    runs = json.loads((source / "collision.json").read_text())
+    spawns = json.loads((source / "spawns.json").read_text())
+    level = colors.make_level(runs, spawns, {"version": "1.0.0"})
+    digest = hashlib.sha256(json.dumps(level, sort_keys=True).encode()).hexdigest()
+    assert digest == "66f4a708abf1248c64aece7d5965a9b312ca64adb332d7010290ea4af64fef5c"

@@ -944,6 +944,14 @@ def test_walkable_reach_seeds_from_the_nearest_floor_when_the_point_is_off_it():
     assert geometry.walkable_reach(triangles, (5.5, 0, 0)).status((0, 0, 0)) == "reachable"
 
 
+REAL_VENDOR_COORDINATES = kf1.VENDOR_COORDINATES
+
+
+@pytest.fixture(autouse=True)
+def no_vendors_unless_a_test_sets_them(monkeypatch):
+    monkeypatch.setattr(kf1, "VENDOR_COORDINATES", ())
+
+
 def level_actors(*specs):
     return kf1.parse_actors(
         "\n".join(
@@ -956,6 +964,10 @@ def level_actors(*specs):
 
 def level_terrain():
     return kf1.terrain_triangles([[32768] * 8 for _ in range(8)], kf1.ORIGIN, kf1.SCALE)
+
+
+def wide_terrain():
+    return kf1.terrain_triangles([[32768] * 32 for _ in range(32)], kf1.ORIGIN, kf1.SCALE)
 
 
 def export_point(spot):
@@ -982,11 +994,11 @@ def test_make_level_anchors_spawn_boss_shrines_chests_and_powerups_on_the_floor(
         ("ZombieVolume", 64, 0, 0),
         ("ZombieVolume", -192, 0, 0),
         ("ShopVolume", 128, 0, 0),
-        ("KFRandomItemSpawn", -128, 0, 0),
-        ("KFRandomItemSpawn", 0, 128, 0),
+        ("KFRandomItemSpawn", -640, 0, 0),
+        ("KFRandomItemSpawn", 0, 640, 0),
         ("KFAmmoPickup", 0, -128, 0),
     )
-    level = kf1.make_level(level_terrain(), actors)
+    level = kf1.make_level(wide_terrain(), actors)
     assert level["spawn"]["position"][1] == pytest.approx(2, abs=0.01)
     assert level["spawn"]["rotation"] == [0, 90, 0]
     assert level["bossSpawner"]["position"][2] == pytest.approx(kf1.SCALE * -192, abs=0.01)
@@ -1015,7 +1027,7 @@ def test_shrine_spots_include_grounded_path_nodes_beyond_the_maximum_shrine_coun
         ("ZombieVolume", 64, 0, 0),
         ("ShopVolume", -64, 0, 0),
         ("PathNode", 8000, 0, 0),
-        *(("PathNode", x, 128, 0) for x in range(-192, 193, 32)),
+        *(("PathNode", x, y, 0) for x in range(-192, 193, 32) for y in (-128, 128)),
     )
     level = kf1.make_level(level_terrain(), actors)
     spots = level["shrineSpots"]
@@ -2244,3 +2256,148 @@ def test_valley_fog_sheets_are_self_lit_and_stay_in_the_world(tmp_path):
     assert material["selfLit"] is True
     assert not valley.get("sky")
     assert not material.get("sky")
+
+
+def border_fixture():
+    """Heights and a visibility grid where only the quads around the center are drawn."""
+    quads = 26
+    visible = bytearray(quads * quads)
+    for row in range(11, 15):
+        for column in range(11, 15):
+            visible[row * quads + column] = 1
+    return terrain_grid(lambda x, z: 0.0), visible
+
+
+def test_beyond_dark_border_measures_the_distance_to_the_nearest_drawn_quad():
+    heights, visible = border_fixture()
+    assert not kf1.beyond_dark_border(heights, visible, (0.0, 0.0, 0.0))
+    assert not kf1.beyond_dark_border(heights, visible, (0.0, 0.0, 12.0))
+    assert kf1.beyond_dark_border(heights, visible, (0.0, 0.0, 20.0))
+    assert kf1.beyond_dark_border(heights, visible, (-20.0, 0.0, 0.0))
+
+
+def test_beyond_dark_border_is_off_without_a_visibility_bitmap():
+    heights, _visible = border_fixture()
+    assert not kf1.beyond_dark_border(heights, None, (0.0, 0.0, 20.0))
+
+
+def test_make_level_drops_and_reports_spots_beyond_the_dark_border():
+    heights, visible = border_fixture()
+    actors = anchored_actors(
+        ("PlayerStart", (0, 0, 0), 0),
+        ("ZombieVolume", (4, 0, 0), 0),
+        ("ShopVolume", (0, 0, 12), 0),
+        ("ShopVolume", (0, 0, 20), 0),
+        ("KFAmmoPickup", (12, 0, 0), 0),
+        ("KFAmmoPickup", (-20, 0, 0), 0),
+        ("KFRandomItemSpawn", (-12, 0, 0), 0),
+        ("KFRandomItemSpawn", (0, 0, -20), 0),
+        ("PathNode", (0, 0, 21), 0),
+    )
+    skipped = []
+    level = kf1.make_level(with_surfaces(ground(-30, -30, 30, 30)), actors, skipped, heights=heights, visible=visible)
+    chests = [json.loads(edit["payload"])["position"] for edit in level["edits"][1:]]
+    assert [round(spot[2]) for spot in level["shrineSpots"]] == [12]
+    assert [round(spot[0]) for spot in level["powerupSpots"]] == [12]
+    assert [round(chest["x"]) for chest in chests] == [-12]
+    beyond = [item for item in skipped if "beyond the dark border" in item]
+    assert sorted(item.split()[0] for item in beyond) == ["KFAmmoPickup", "KFRandomItemSpawn", "ShopVolume"]
+
+
+def test_the_hat_frog_egg_point_is_beyond_the_dark_border_margin():
+    assert kf1.BORDER_MARGIN < 44.6
+    assert kf1.BORDER_MARGIN > 7.4
+
+
+def test_make_level_places_the_vendor_coordinates_that_pass_and_reports_the_rest(monkeypatch):
+    heights = terrain_grid(lambda x, z: 0.0)
+    monkeypatch.setattr(kf1, "VENDOR_COORDINATES", ((6, 0, 4), (25, 3, 0), (100, 0, 100)))
+    visible = border_fixture()[1]
+    actors = anchored_actors(("PlayerStart", (0, 0, 0), 0), ("ZombieVolume", (4, 0, 0), 0))
+    skipped = []
+    level = kf1.make_level(with_surfaces(ground(-30, -30, 30, 30)), actors, skipped, heights=heights, visible=visible)
+    assert [tuple(spot) for spot in level["shrineSpots"]] == [(6.0, 0.0, 4.0)]
+    vendor = [item for item in skipped if item.startswith("Vendor")]
+    assert len(vendor) == 2
+    assert any(item.startswith("Vendor (100, 0, 100):") and "No floor" in item for item in vendor)
+    assert any(item.startswith("Vendor (25, 3, 0):") and "beyond the dark border" in item for item in vendor)
+
+
+def test_make_level_reports_a_vendor_coordinate_buried_under_the_terrain(monkeypatch):
+    heights = terrain_grid(lambda x, z: 3.0 if x > 2 else 0.0)
+    monkeypatch.setattr(kf1, "VENDOR_COORDINATES", ((6, 0, 4),))
+    actors = anchored_actors(("PlayerStart", (0, 0, 0), 0), ("ZombieVolume", (-4, 0, 0), 0))
+    skipped = []
+    level = kf1.make_level(with_surfaces(ground(-30, -30, 30, 30)), actors, skipped, heights=heights)
+    assert level["shrineSpots"] == []
+    assert skipped == ["Vendor (6, 0, 4): buried under the terrain"]
+
+
+def test_vendor_coordinates_are_the_three_trader_buildings():
+    assert REAL_VENDOR_COORDINATES == ((137, 3, -168), (-157, 18, -9), (-133, 13, 191))
+
+
+def test_the_shrine_budget_reaches_the_base_game_count_with_shady_guy_guaranteed():
+    level = kf1.make_level(level_terrain(), level_actors(("PlayerStart", 0, 0, 0), ("ZombieVolume", 64, 0, 0)))
+    assert kf1.SHRINE_TOTAL == 14
+    assert "shadyGuy" in level["guaranteedShrineKinds"]
+    assert level["extraShrines"] == level["extraShrinesMax"]
+    assert level["extraShrines"] + len(level["guaranteedShrineKinds"]) == kf1.SHRINE_TOTAL
+    assert level["extraShrineKinds"] == ["charge"]
+
+
+def open_field_actors():
+    """A spawn, a boss volume, and a 21 by 21 grid of path nodes ten units apart on open ground."""
+    return anchored_actors(
+        ("PlayerStart", (0, 0, 0), 0),
+        ("ZombieVolume", (95, 0, 95), 0),
+        ("KFAmmoPickup", (3, 0, 3), 0),
+        ("KFRandomItemSpawn", (-3, 0, 3), 0),
+        *(("PathNode", (x, 0, z), 0) for x in range(-100, 101, 10) for z in range(-100, 101, 10)),
+    )
+
+
+def test_make_level_fills_chests_and_shrine_spots_to_the_base_game_density():
+    level = kf1.make_level(with_surfaces(ground(-300, -300, 300, 300)), open_field_actors())
+    chests = [json.loads(edit["payload"])["position"] for edit in level["edits"][1:]]
+    assert kf1.CHEST_COUNT == 46
+    assert len(chests) == kf1.CHEST_COUNT
+    assert len(level["shrineSpots"]) >= kf1.SHRINE_TOTAL
+    assert all(chest["y"] == pytest.approx(kf1.CHEST_CLEARANCE) for chest in chests)
+
+
+def test_chests_keep_their_distance_from_each_other_and_from_shrine_and_powerup_spots():
+    level = kf1.make_level(with_surfaces(ground(-300, -300, 300, 300)), open_field_actors())
+    chests = [(c["x"], c["z"]) for c in (json.loads(e["payload"])["position"] for e in level["edits"][1:])]
+    others = [(x, z) for x, _, z in level["shrineSpots"] + level["powerupSpots"]]
+    for index, chest in enumerate(chests):
+        for other in chests[index + 1 :] + others:
+            assert math.dist(chest, other) >= kf1.CHEST_SPACING - 1e-6
+
+
+def test_chests_stop_at_the_count_when_the_map_has_more_candidates():
+    actors = open_field_actors()
+    level = kf1.make_level(with_surfaces(ground(-300, -300, 300, 300)), actors)
+    assert len(level["edits"]) - 1 == kf1.CHEST_COUNT
+    assert len(set(tuple(sorted(json.loads(e["payload"])["position"].items())) for e in level["edits"][1:])) == kf1.CHEST_COUNT
+
+
+def test_level_actors_with_few_nodes_make_fewer_chests_not_an_error():
+    actors = level_actors(("PlayerStart", 0, 0, 0), ("ZombieVolume", 64, 0, 0), ("PathNode", -64, 0, 0))
+    level = kf1.make_level(level_terrain(), actors)
+    assert len(level["edits"]) - 1 <= kf1.CHEST_COUNT
+
+
+@needs_kf1_export
+def test_the_generated_level_on_disk_holds_the_base_game_density_inside_the_border():
+    level = json.loads((kf1.WORK / kf1.LEVEL_NAME).read_text())
+    chests = [json.loads(edit["payload"])["position"] for edit in level["edits"][1:]]
+    spots = level["shrineSpots"] + level["powerupSpots"] + [[c["x"], c["y"], c["z"]] for c in chests]
+    source = kf1.WORK / "export"
+    heights = kf1.read_heightmap((source / "Terrain_Main.bmp").read_bytes())
+    text = (source / "KF-MountainPass.t3d").read_text(encoding="latin-1")
+    visible = kf1.quad_visibility(kf1.parse_terrain_layers(text)["quad_words"], len(heights) - 1)
+    assert len(chests) == kf1.CHEST_COUNT
+    assert len(level["shrineSpots"]) >= kf1.SHRINE_TOTAL
+    assert not any(kf1.beyond_dark_border(heights, visible, tuple(spot)) for spot in spots)
+    assert all(math.dist((spot[0], spot[2]), (4, -284)) > 20 for spot in spots)

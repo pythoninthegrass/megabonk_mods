@@ -3,6 +3,7 @@ Self-test for scripts/build_thps_level.py.
 """
 
 import build_thps_level as b
+import hashlib
 import itertools
 import json
 import math
@@ -735,3 +736,8 @@ def test_every_shrine_spot_lies_inside_the_warehouse_footprint() -> None:
         assert abs(x - wx) < width / 2
         assert abs(z - wz) < depth / 2
         assert y > b.KILL_FLOOR_Y
+
+
+def test_warehouse_level_output_is_unchanged_by_the_other_levels_shrine_budgets() -> None:
+    digest = hashlib.sha256(json.dumps(b.build_level(), sort_keys=True).encode()).hexdigest()
+    assert digest == "301ea3136094ea35cd45e3c1b8fe3febac27e0d677118db63c57cecf828bc656"
