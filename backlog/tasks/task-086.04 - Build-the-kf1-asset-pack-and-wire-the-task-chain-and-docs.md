@@ -4,7 +4,7 @@ title: Build the kf1 asset pack and wire the task chain and docs
 status: In Progress
 assignee: []
 created_date: '2026-11-27 08:20'
-updated_date: '2026-11-28 02:56'
+updated_date: '2026-12-02T06:49:00Z'
 labels:
   - level
   - kf1
@@ -85,6 +85,18 @@ AC #4 partial: a player teleported to [-340, 80, 0], 25 units past the west terr
 
 Maintainer widened the vehicle set: TWBus, Ambulance and GUP-CamperTrailer now get the same 1.2 scale (the helicopter still does not). Follow-ups split out as TASK-086.04.01 (roofed shrine) and TASK-086.04.02 (edge verification); AC #3 and #4 here stay open until those close or the maintainer decides otherwise.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+created: 2026-12-02T06:49:00Z
+
+---
+
+Manual Mountain Pass playtest: the van at (161, 2, -172) renders only as a grayish outline. Include this van in the existing vehicle render verification; confirm the full body is visible in game and the intended vehicle scale is preserved.
+
+---
+<!-- COMMENTS:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

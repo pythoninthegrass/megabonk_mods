@@ -4,7 +4,7 @@ title: Lift the level's key light to the KF2 Mountain Pass tone
 status: To Do
 assignee: []
 created_date: '2026-12-01T16:55:00Z'
-updated_date: '2026-12-01T19:18:00Z'
+updated_date: '2026-12-02T06:49:00Z'
 labels:
   - kf1
   - lighting
@@ -69,6 +69,14 @@ created: 2026-12-01T19:18:00Z
 ---
 
 So lifting the key light moves the level away from both references, not toward them: the port is already 11 luma above KF2's mean and 11 above KF1's. The constants stand, and AC3 stays open because the valley-floor fog will move the tone again. The fog's own cost is local: within eight RGB units of the world fog color sits 0.2 to 7.9% of the port's world band, deleting those pixels shifts the median by at most 2.0 luma and raises `interior`, and the on-fog pixels are desaturated. Thinning the fog would take depth and leave exposure as it is.
+
+---
+
+created: 2026-12-02T06:49:00Z
+
+---
+
+Manual Mountain Pass playtest: the playable area still looks too dark, and brightness and saturation differ from both KF1 and KF2. Both reference games also show patches of sun through the clouds that break up the lighting. During the existing tone comparison, check the localized sunlit patches separately from the aggregate luma and saturation metrics.
 
 ---
 <!-- COMMENTS:END -->

@@ -4,13 +4,15 @@ title: Reproduce the fog that fills the Mountain Pass valley floor
 status: In Progress
 assignee: []
 created_date: '2026-12-01T06:03:00Z'
-updated_date: '2026-12-02T02:33:00Z'
+updated_date: '2026-12-02T06:49:00Z'
 labels:
   - kf1
   - lighting
 dependencies:
   - TASK-086.03.16
   - TASK-086.03.22
+references:
+  - TASK-086.03.25
 modified_files:
   - scripts/kf1_mountain_pass.py
   - tests/test_kf1_lighting.py
@@ -101,3 +103,15 @@ Four-way native controls separated the two layers. In the deepest bands the worl
 
 Built Windows and Linux bundles and installed the Windows pack for live verification. Across the four native-ablation-selected bands, mean absolute RGB errors fall from 36.60/30.74/23.27/26.66 to 0.68/0.59/5.17/5.19. Exact port rays trace the lower residual to opaque GUP-ViewpointPlatform (StaticMeshActor2421): 171 of 2,002 and 117 of 1,290 native veil rays intersect its mesh in the deeper bands. Excluding those intersections gives 0.53 and 0.38 RGB units of error on shared veil rays. Port deck/pier differences average 0.47/0.49 units. Re-shot six matched poses, confirmed stock forest does not load the KF1 shader, and passed task check (2,949 .NET and 3,317 Python passes; one skip and one expected failure). The full-wedge criterion remains open: the native backdrop alone reaches a gain of 1.49 and the port's platform coverage raises the full-band variance. A platform silhouette change is outside the current veil work; seek approval before revising the criterion or filing related geometry work.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+created: 2026-12-02T06:49:00Z
+
+---
+
+Manual Mountain Pass playtest: shrines appear light blue/cyan at long horizontal and vertical distances and return to their normal color up close. This is a diagnostic cross-reference for world/object fog; it does not measure the native KF1 lake wedge or establish a failure of AC #4. Keep the authored zone fog and the existing lake-wedge criteria unchanged.
+
+---
+<!-- COMMENTS:END -->

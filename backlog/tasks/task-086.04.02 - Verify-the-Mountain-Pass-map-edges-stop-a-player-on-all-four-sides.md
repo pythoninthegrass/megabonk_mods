@@ -4,10 +4,15 @@ title: Verify the Mountain Pass map edges stop a player on all four sides
 status: To Do
 assignee: []
 created_date: '2026-11-28 02:55'
+updated_date: '2026-12-02T06:49:00Z'
 labels:
   - level
   - kf1
 dependencies: []
+references:
+  - TASK-086.03.30
+  - TASK-086.04.04
+  - TASK-086.04.05
 parent_task_id: TASK-086.04
 priority: medium
 ordinal: 313000
@@ -35,3 +40,15 @@ In the Killing Floor 1 Mountain Pass level, killFloorY is -72 at runtime and abo
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+created: 2026-12-02T06:49:00Z
+
+---
+
+Manual Mountain Pass playtest: trace the logical playable perimeter with invisible collision that follows the scenery and the KF1/KF2 layout where possible. The wall is missing at (-111, 38, 250); there is an invisible floor at (4, -19, -284). Include both points in the walking, hoverboarding, and drop checks. The egg and recovery behavior are tracked separately.
+
+---
+<!-- COMMENTS:END -->
