@@ -800,8 +800,8 @@ def test_sky_pieces_take_the_sky_zones_fog_and_no_sun_and_self_lit_ones_take_no_
 
 
 def test_only_the_sky_ring_gets_a_measured_gain_and_the_fog_colour_gain_is_gone():
-    """Native hides the ring alone and the wedge falls to plain terrain, so the veil is the ring's own. Hiding the two
-    world fog sheets moves no pixel by more than 16, so no sheet-wide brightness or fog colour gain is supported."""
+    """Native hides both sky-zone ring copies and the whole wedge falls to plain terrain, so the veil is the ring's own.
+    Hiding the two world fog sheets moves no pixel by more than 16, so no sheet-wide brightness or fog color gain is supported."""
     builder, shader = pack_sources()
 
     assert "public bool skyFogRing;" in builder
@@ -811,6 +811,14 @@ def test_only_the_sky_ring_gets_a_measured_gain_and_the_fog_colour_gain_is_gone(
     assert "fogWeight = lerp(1, i.color.r, _Kf1FogWeighted);" in shader
     assert "!spec.skyFogRing && lighting?.skyTint?.Length == 3" in builder
     assert "!spec.skyFogRing && lighting?.sunGlowColor?.Length == 3" in builder
+
+
+def test_the_fog_ring_draws_both_faces_because_the_eye_sits_inside_the_pitched_copy():
+    """The level's second ring copy is authored with Rotation=(Pitch=-32768), so the valley floor is veiled by that
+    dome's inner surface; culling back faces leaves every ray below the horizon plain."""
+    builder, _ = pack_sources()
+
+    assert "spec.doubleSided || spec.skyFogRing ? CullMode.Off : CullMode.Back" in builder
 
 
 def test_the_sky_pieces_lose_to_the_world_through_the_depth_test_not_a_ztest_override():

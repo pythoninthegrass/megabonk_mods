@@ -122,6 +122,7 @@ ACTOR_PROPERTY = re.compile(r"^    (Location|Rotation|DrawScale3D|DrawScale|Stat
 ACTOR_MESH = re.compile(r"StaticMesh'([^']+)'")
 ACTOR_ZONE = re.compile(r"Zone=(\w+)'")
 SKY_ZONE = "SkyZoneInfo"
+SKY_FOG_RING_MESH = "HemispheresSM.FogRing.Hedgehog_fogring2"  # Placed twice in the sky zone, once pitched over, and it is the whole valley veil.
 
 
 def verify_export(t3d):
@@ -1403,11 +1404,8 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
             continue
         path, gltf, data = load_mesh(meshes, actor["mesh"], loaded)
         in_sky_zone = sky_origin is not None and actor.get("zone") == SKY_ZONE
-        sky_fog_ring = (
-            in_sky_zone
-            and actor["name"] == "StaticMeshActor3407"
-            and actor["mesh"] == "HemispheresSM.FogRing.Hedgehog_fogring2"
-        )
+        # Both copies of the ring dome are the veil: the upright one veils the sky above the horizon, its pitched-over twin the valley floor below it.
+        sky_fog_ring = in_sky_zone and actor["mesh"] == SKY_FOG_RING_MESH
         # The native lower fog ring wraps the sky camera despite its small radius.
         sky = in_sky_zone and (sky_fog_ring or is_backdrop(gltf, data, actor))
         flags = {"sky": True} if sky else {"selfLit": True} if is_fog_sheet(actor["mesh"]) else {}

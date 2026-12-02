@@ -2103,13 +2103,14 @@ def test_terrain_layers_read_max_per_quad_and_random_yaw():
 SKY_ORIGIN = (16000.0, -2000.0, -50.0)
 
 
-def sky_zone_text(mesh="KF-MountainPass.GUP-OuterHill", location=(16100.0, -2000.0, -50.0), zone="SkyZoneInfo", name="Piece"):
+def sky_zone_text(mesh="KF-MountainPass.GUP-OuterHill", location=(16100.0, -2000.0, -50.0), zone="SkyZoneInfo", name="Piece", rotation=None):
+    rotation_line = "" if rotation is None else f"    Rotation=(Pitch={rotation['Pitch']},Yaw=0,Roll=0)\n"
     return f"""Begin Actor Class=SkyZoneInfo Name=SkyZoneInfo1
     Location=(X={SKY_ORIGIN[0]},Y={SKY_ORIGIN[1]},Z={SKY_ORIGIN[2]})
 End Actor
 Begin Actor Class=StaticMeshActor Name={name}
     StaticMesh=StaticMesh'{mesh}'
-    Region=(Zone={zone}'KF-MountainPass.{zone}1',iLeaf=708,ZoneNumber=9)
+{rotation_line}    Region=(Zone={zone}'KF-MountainPass.{zone}1',iLeaf=708,ZoneNumber=9)
     Location=(X={location[0]},Y={location[1]},Z={location[2]})
 End Actor
 """
@@ -2169,13 +2170,14 @@ def test_pieces_outside_the_sky_zone_keep_world_placement_and_no_sky_flag(tmp_pa
     assert "sky" not in mesh["materials"][ground["primitives"][0]["material"]]
 
 
-def test_only_the_native_lower_sky_ring_bypasses_the_backdrop_size_gate(tmp_path):
+def test_both_native_sky_fog_rings_bypass_the_backdrop_size_gate(tmp_path):
+    """The level paints the valley with two copies of the ring dome, one pitched over; gluing only the upright one to the eye veils the sky and leaves the valley floor bare."""
     meshes = tmp_path / "out"
     write_unit_triangle(meshes, "HemispheresSM", "Hedgehog_fogring2", group="FogRing")
     ring = "HemispheresSM.FogRing.Hedgehog_fogring2"
     text = (
         sky_zone_text(mesh=ring, name="StaticMeshActor3407")
-        + sky_zone_text(mesh=ring, name="StaticMeshActor3406")
+        + sky_zone_text(mesh=ring, name="StaticMeshActor3406", rotation={"Pitch": -32768})
         + sky_zone_text(mesh=ring, name="Valley", zone="ZoneInfo")
     )
     actors = kf1.parse_actors(text, sky_classes())
@@ -2183,14 +2185,19 @@ def test_only_the_native_lower_sky_ring_bypasses_the_backdrop_size_gate(tmp_path
     terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
     mesh = kf1.unpack_map(meshes, actors, heights, terrain, layers=terrain_layer_fixture(meshes))
     nodes = {node["name"]: node for node in mesh["meshes"]}
-    lower = nodes["StaticMeshActor3407"]
-    assert lower["sky"] is True
-    assert lower["primitives"][0]["positions"][:3] == pytest.approx([0, 0, 100 * kf1.SCALE])
-    assert mesh["materials"][lower["primitives"][0]["material"]]["skyFogRing"] is True
-    for name in ("StaticMeshActor3406", "Valley"):
+    for name in ("StaticMeshActor3407", "StaticMeshActor3406"):
         node = nodes[name]
-        assert not node.get("sky")
-        assert not mesh["materials"][node["primitives"][0]["material"]].get("skyFogRing")
+        assert node["sky"] is True
+        assert node["primitives"][0]["positions"][:3] == pytest.approx([0, 0, 100 * kf1.SCALE])
+        assert mesh["materials"][node["primitives"][0]["material"]]["skyFogRing"] is True
+    upright = nodes["StaticMeshActor3407"]["primitives"][0]["positions"]
+    pitched = nodes["StaticMeshActor3406"]["primitives"][0]["positions"]
+    assert pitched[:3] == pytest.approx(upright[:3])  # Both copies ride on the eye, so they share one origin.
+    offset = upright[:3]
+    assert [p - u for p, u in zip(pitched, upright)] == pytest.approx([-2 * (u - o) for u, o in zip(upright, offset * 3)])
+    valley = nodes["Valley"]
+    assert not valley.get("sky")
+    assert not mesh["materials"][valley["primitives"][0]["material"]].get("skyFogRing")
 
 
 def test_a_mesh_and_skin_used_in_and_out_of_the_sky_zone_get_separate_materials(tmp_path):

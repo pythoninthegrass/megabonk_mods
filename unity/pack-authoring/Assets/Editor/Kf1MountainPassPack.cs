@@ -51,7 +51,8 @@ public static class Kf1MountainPassPack
                 material.SetVector("_UvPanU", new Vector4(spec.uvPan[0], spec.uvPan[2], spec.uvPan[4], 0));
                 material.SetVector("_UvPanV", new Vector4(spec.uvPan[1], spec.uvPan[3], spec.uvPan[5], 0));
             }
-            material.SetFloat("_Cull", (float)(spec.doubleSided ? CullMode.Off : CullMode.Back));
+            // The pitched ring copy veils the valley floor from the inside, so the veil is never back-face culled.
+            material.SetFloat("_Cull", (float)(spec.doubleSided || spec.skyFogRing ? CullMode.Off : CullMode.Back));
             material.SetFloat("_Cutoff", spec.alphaCutoff);
             material.SetFloat("_UseAlpha", UsesAlpha(spec) ? 1 : 0);
             if (spec.alphaCoverage && spec.alphaMode is not ("MASK" or "BLEND"))
