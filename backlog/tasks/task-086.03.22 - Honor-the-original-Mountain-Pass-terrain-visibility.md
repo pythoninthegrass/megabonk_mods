@@ -4,7 +4,7 @@ title: Honor the original Mountain Pass terrain visibility
 status: Done
 assignee: []
 created_date: '2026-12-01T21:03:00Z'
-updated_date: '2026-12-01T21:47:00Z'
+updated_date: '2026-12-02T00:55:00Z'
 labels:
   - kf1
   - terrain
@@ -60,7 +60,15 @@ Steps:
 3. Filter render quads in terrain_layer_primitive (used by every layer, base included) and skip hidden quads in deco_instances.
 4. Keep terrain_mesh, collision_triangles, floor_placement and walls on the full heightmap so collision, reachable placements, the deck and the pier are untouched.
 5. Rebuild the bundle, relaunch, capture the six landmark poses, document the interpretation in docs/kf1-mountain-pass.md.
+
+Regression at world (-128, 37, -69): render mask clears quad (76, 99) while the collider remains. Add a failing test for bitmap rows at the 256-sample heightmap stride and discard padding-column bits. Fix the decoder, regenerate and build the pack, and check the reported location and lake coverage before closing.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The reported location maps to row 76, column 99. The repaired mesh contains both base triangles for that cell with the same 138,590 collision triangles as before. The corrected bitmap restores all 221 sampled first terrain hits at spawn (84 with the wrong stride) and leaves all 20 sampled first hits on the spurious left lake wall hidden. task check: 3,310 passed, 1 skipped, 1 xfailed; lint passed. The live check requires loading the rebuilt pack in a fresh run.
+<!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
@@ -85,4 +93,8 @@ Steps:
 - The veil's own brightness and color, which belongs to the fog task: with the wall out of the way the sheet reads far brighter and warmer than the original's.
 - The keyed decoration cards that draw black, visible at the `trader` bottom edge now that the grass cards which covered them stand on hidden quads.
 - The haze figures quoted in the earlier lighting sections were measured through the wall and need re-taking before the sun glow's amplitude is adjusted again.
+
+## Bitmap stride regression fixed
+
+The original 255-bit stride conflated the drawable grid with the 256-sample heightmap. The decoder now discards the last sample column and row and packs valid bits for the render grid. The reported forest tile at (-128.07, 37.20, -69.12) renders after reinstall and relaunch, and the player stays supported. The six live captures in `.tools/kf1/lighting/kf1shader-stride-fix/` confirm the textured spawn apron and the open haze wedge beside the lake boardwalk. The spawn lower fog-color share fell from 54.2% to 0.52%. The generated level JSON is byte-identical and the old 255-stride measurements are labeled historical in the docs. `task check` passed (3,310 passing tests).
 <!-- SECTION:FINAL_SUMMARY:END -->

@@ -243,15 +243,18 @@ def terrain_triangles(heights, origin, scale):
 
 
 def quad_visibility(words, quads):
-    """The author's per-quad visibility as a flat grid: index row * quads + column, bit 0 of a word the lowest index, absent words all hidden. None when the export carries no bitmap."""
+    """Decode the heightmap-strided bitmap into a packed grid of drawable quads."""
     if not words:
         return None
+    stride = quads + 1
     visible = bytearray(quads * quads)
     for index, word in words.items():
         for bit in range(32):
-            quad = index * 32 + bit
-            if (word >> bit) & 1 and quad < len(visible):
-                visible[quad] = 1
+            if not (word >> bit) & 1:
+                continue
+            row, column = divmod(index * 32 + bit, stride)
+            if row < quads and column < quads:
+                visible[row * quads + column] = 1
     return visible
 
 

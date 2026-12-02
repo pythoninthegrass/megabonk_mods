@@ -1580,19 +1580,25 @@ def test_terrain_layer_primitives_name_a_missing_diffuse(tmp_path):
         kf1.terrain_layer_primitives(meshes, [[32768] * 2 for _ in range(2)], layers, [])
 
 
-def test_quad_visibility_orders_words_as_row_major_quads():
-    """Word n carries quads 32n..32n+31, bit 0 first, laid out a whole row of the grid at a time."""
-    assert list(kf1.quad_visibility({0: 0b1000}, 3)) == [0, 0, 0, 1, 0, 0, 0, 0, 0]
+def test_quad_visibility_uses_the_heightmap_stride_and_skips_the_last_column():
+    assert list(kf1.quad_visibility({0: 0b11000}, 3)) == [0, 0, 0, 1, 0, 0, 0, 0, 0]
+
+
+def test_quad_visibility_keeps_the_mountain_pass_forest_quad_at_row_76_column_99():
+    bit = 76 * 256 + 99
+    visible = kf1.quad_visibility({bit // 32: 1 << (bit % 32)}, 255)
+    assert kf1.quad_is_visible(visible, 76, 99, 255)
+    assert sum(visible) == 1
 
 
 def test_quad_visibility_reads_bit_zero_as_the_lowest_quad():
-    assert [index for index, bit in enumerate(kf1.quad_visibility({0: 0b10000001}, 3)) if bit] == [0, 7]
+    assert [index for index, bit in enumerate(kf1.quad_visibility({0: 0b10000001}, 4)) if bit] == [0, 6]
 
 
 def test_quad_visibility_treats_absent_words_as_hidden_and_words_past_the_grid_as_absent():
-    visible = kf1.quad_visibility({0: -1, 2: 0b11}, 8)
-    assert sum(visible) == 32
-    assert not any(visible[32:])
+    visible = kf1.quad_visibility({0: -1, 3: 0b11}, 7)
+    assert sum(visible) == 28
+    assert not any(visible[28:])
 
 
 def test_quad_visibility_draws_every_quad_when_the_export_omits_the_bitmap():
@@ -1629,7 +1635,7 @@ def test_terrain_layer_primitives_still_draw_the_base_under_a_layer_that_covers_
     meshes = tmp_path / "out"
     heights = [[32768] * 3 for _ in range(3)]
     layers = terrain_layer_fixture(meshes, coverages=(0, 255))
-    base, painted = kf1.terrain_layer_primitives(meshes, heights, layers, [], visible=kf1.quad_visibility({0: 0b1111}, 2))
+    base, painted = kf1.terrain_layer_primitives(meshes, heights, layers, [], visible=kf1.quad_visibility({0: 0b11011}, 2))
     assert base["rgba"] == [0, 0, 0, 255] * 9
     assert len(base["indices"]) == 4 * 6
     assert len(painted["indices"]) == 4 * 6
