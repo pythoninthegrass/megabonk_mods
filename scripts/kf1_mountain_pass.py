@@ -111,6 +111,7 @@ LEVEL_FIELDS = frozenset(
         "killFloorY",
         "noGrass",
         "extraShrines",
+        "randomizePlacementsEachRun",
         "extraShrinesMax",
         "extraShrineKinds",
         "guaranteedShrineKinds",
@@ -738,6 +739,7 @@ def make_level(terrain, actors, skipped=None, heights=None, visible=None):
         "chestLuckRange": list(CHEST_LUCK_RANGE),
         "shrineSpots": shrine_spots,
         "powerupSpots": powerup_spots,
+        "randomizePlacementsEachRun": True,
         "packs": {PACK_ID: PACK_VERSION},
         "edits": [
             bundle_placement_edit(),

@@ -2401,3 +2401,9 @@ def test_the_generated_level_on_disk_holds_the_base_game_density_inside_the_bord
     assert len(level["shrineSpots"]) >= kf1.SHRINE_TOTAL
     assert not any(kf1.beyond_dark_border(heights, visible, tuple(spot)) for spot in spots)
     assert all(math.dist((spot[0], spot[2]), (4, -284)) > 20 for spot in spots)
+
+
+def test_the_level_rerolls_shrine_and_powerup_placement_each_run():
+    level = kf1.make_level(level_terrain(), level_actors(("PlayerStart", 0, 0, 0), ("ZombieVolume", 64, 0, 0)))
+    assert level["randomizePlacementsEachRun"] is True
+    assert "randomizePlacementsEachRun" in kf1.LEVEL_FIELDS
