@@ -292,6 +292,31 @@ def beyond_dark_border(heights, visible, spot, margin=BORDER_MARGIN):
     return True
 
 
+def walkable_terrain_indices(heights, indices, visible, margin=BORDER_MARGIN):
+    """terrain_mesh's triangles minus the quads more than margin units from every drawn quad, so ground beyond the border is a chasm."""
+    if visible is None:
+        return indices
+    quads, step = len(heights) - 1, SAMPLE_UNITS * SCALE
+    reach = math.ceil(margin / step) + 1
+    offsets = [
+        (dr, dc)
+        for dr in range(-reach, reach + 1)
+        for dc in range(-reach, reach + 1)
+        if math.hypot(max(abs(dc) - 1, 0), max(abs(dr) - 1, 0)) * step <= margin
+    ]
+    near = bytearray(quads * quads)
+    for drawn in (quad for quad in range(quads * quads) if visible[quad]):
+        row, column = divmod(drawn, quads)
+        for dr, dc in offsets:
+            if 0 <= row + dr < quads and 0 <= column + dc < quads:
+                near[(row + dr) * quads + column + dc] = 1
+    kept = []
+    for quad in range(quads * quads):
+        if near[quad]:
+            kept.extend(indices[quad * 6 : quad * 6 + 6])
+    return kept
+
+
 def quad_is_visible(visible, row, column, quads):
     """Whether a quad is drawn: the author's bitmap when the export carries one, every quad otherwise."""
     return visible is None or bool(visible[row * quads + column])
@@ -1536,6 +1561,7 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
                 converted["rgba"] = [round(v * 255) for v in color] * (len(converted["positions"]) // 3)
         rendered.append({"name": actor["name"], "primitives": primitives} | ({"sky": True} if sky else {}))
     positions, indices = terrain_mesh(heights, ORIGIN, SCALE)
+    indices = walkable_terrain_indices(heights, indices, visible)
     if compiled is not None:
         append_compiled(meshes, compiled, {brush["name"]: brush for brush in brushes}, materials, rendered, positions, indices, index)
     append_brushes(meshes, compiled.uncarved if compiled is not None else brushes, materials, rendered, positions, indices, index)

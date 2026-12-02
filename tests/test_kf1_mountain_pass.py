@@ -2304,6 +2304,58 @@ def test_make_level_drops_and_reports_spots_beyond_the_dark_border():
     assert sorted(item.split()[0] for item in beyond) == ["KFAmmoPickup", "KFRandomItemSpawn", "ShopVolume"]
 
 
+def test_walkable_terrain_indices_drop_quads_beyond_the_border_margin():
+    heights, visible = border_fixture()
+    _, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    kept = kf1.walkable_terrain_indices(heights, indices, visible)
+    quads, step = len(heights) - 1, kf1.SAMPLE_UNITS * kf1.SCALE
+    assert 0 < len(kept) < len(indices)
+    for quad in range(quads * quads):
+        row, column = divmod(quad, quads)
+        drawn = [(r, c) for r in range(quads) for c in range(quads) if visible[r * quads + c]]
+        gap = min(math.hypot(max(abs(c - column) - 1, 0), max(abs(r - row) - 1, 0)) for r, c in drawn) * step
+        present = any(kept[k : k + 6] == indices[quad * 6 : quad * 6 + 6] for k in range(0, len(kept), 6))
+        assert present == (gap <= kf1.BORDER_MARGIN)
+
+
+def test_walkable_terrain_indices_keep_everything_without_a_visibility_bitmap():
+    heights, _visible = border_fixture()
+    _, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    assert kf1.walkable_terrain_indices(heights, indices, None) == indices
+
+
+def test_walkable_terrain_keeps_the_floor_under_every_spot_inside_the_border():
+    heights, visible = border_fixture()
+    positions, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    kept = kf1.walkable_terrain_indices(heights, indices, visible)
+    terrain = kf1.collision_triangles({"positions": positions, "indices": kept})
+    for x in range(-40, 41, 2):
+        for z in range(-40, 41, 2):
+            spot = (float(x), 0.0, float(z))
+            floor = geometry.floor_height(terrain, (x, 1.0, z))
+            if kf1.beyond_dark_border(heights, visible, spot):
+                continue
+            assert floor == pytest.approx(0.0), spot
+
+
+def test_walkable_terrain_leaves_no_floor_far_beyond_the_border():
+    heights, visible = border_fixture()
+    positions, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    kept = kf1.walkable_terrain_indices(heights, indices, visible)
+    terrain = kf1.collision_triangles({"positions": positions, "indices": kept})
+    assert geometry.floor_height(terrain, (0.0, 1.0, 28.0)) is None
+
+
+def test_unpack_map_prunes_terrain_collision_beyond_the_border(tmp_path):
+    meshes = tmp_path / "out"
+    heights, visible = border_fixture()
+    terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
+    mesh = kf1.unpack_map(meshes, [], heights, terrain, layers=terrain_layer_fixture(meshes), visible=visible)
+    _, full = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    assert len(mesh["collision"]["indices"]) == len(kf1.walkable_terrain_indices(heights, full, visible))
+    assert len(mesh["collision"]["indices"]) < len(full)
+
+
 def test_the_hat_frog_egg_point_is_beyond_the_dark_border_margin():
     assert kf1.BORDER_MARGIN < 44.6
     assert kf1.BORDER_MARGIN > 7.4
