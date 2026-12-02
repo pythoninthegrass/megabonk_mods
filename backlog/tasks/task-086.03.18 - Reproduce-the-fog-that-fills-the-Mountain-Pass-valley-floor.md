@@ -4,7 +4,7 @@ title: Reproduce the fog that fills the Mountain Pass valley floor
 status: In Progress
 assignee: []
 created_date: '2026-12-01T06:03:00Z'
-updated_date: '2026-12-01T21:03:00Z'
+updated_date: '2026-12-02T02:33:00Z'
 labels:
   - kf1
   - lighting
@@ -33,10 +33,10 @@ Below the boardwalk at lake the original lifts the whole valley to a flat pale s
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 The converter records `AmbientGlow` for every pack mesh that declares one, with the two valley sheets and the horizon haze rings carrying their authored 150 and 170
-- [ ] #2 The pack builder binds that value to the built material so a glowing sheet draws lit rather than at texture times fog color
+- [x] #2 Reproduce the native sky-zone backdrop contribution to the Mountain Pass veil. Preserve the pack’s authored AmbientGlow binding and keep the backdrop behind the world geometry.
 - [x] #3 Tests assert the parsed glow values and the property or keyword that carries them into the material
 - [ ] #4 Over the `lake` left wedge, azimuth -38 to -12 degrees, the port's veil from -1 to -9 degrees below the horizontal reaches the original's band: per-channel gain over the fog color between 1.28 and 1.46, the three channels agreeing to within 0.05, and a per-pixel standard deviation no higher than the original's in the same bands
-- [ ] #5 The near field is held: the deck and pier bands at `lake` do not move, so the lift is the veil and not a global brightening
+- [x] #5 The near field is held: the deck and pier bands at `lake` do not move, so the lift is the veil and not a global brightening
 - [x] #6 The zone fog color and range are unchanged, and stock materials and stock maps are unaffected
 <!-- AC:END -->
 
@@ -58,6 +58,14 @@ Below the boardwalk at lake the original lifts the whole valley to a flat pale s
 Before a shading change, confirm the map-wide terrain visibility change is in scope. A render-only trial should apply the exported bitmap to terrain and its decoration, then test world and camera-relative rings at the matched lake pose. Verify the six reference poses and near field before changing collision or placement.
 
 Terrain rendering and decoration coverage are tracked separately in TASK-086.03.22. Resume ring placement, glow isolation, and matched veil/near-field verification after it provides a terrain render that honors the authored visibility mask.
+
+With terrain visibility fixed, remeasure all four lake wedge bands using current camera records, and trace exact perspective rays through the generated mesh. Confirm which surfaces can contribute (including the sky backdrop) before using controlled KF1 and port captures to isolate the cause. Preserve the near field and authored zone fog; no global exposure fit.
+
+The approved visible criterion now targets the native backdrop. Isolate individual sky actors with a positive control that removes their rendered geometry, then choose the smallest port rendering change supported by the captures. Write a failing regression test before production changes; build and capture the current lake pose, check the veil and unchanged deck/pier and sky, and compare all six poses and stock isolation before claiming parity.
+
+Restore the confirmed lower ring as a camera-relative alpha backdrop using its exported positions and texture. Use the measured approximately 2× diffuse response in display RGB and bind the existing sky-zone fog; leave the world rings and the dome’s sun tint alone. Verify the new material draws after the dome at far depth without writing depth.
+
+Use the isolated world-sheet captures to match the veil where the sheets overlap the restored sky ring. Apply the 4× linear diffuse gain to both fog layers and the measured approximately 2.2× linear fog-color gain only to the self-lit world sheets. Keep the original fog uniforms, geometry, alpha ramps and ordinary materials unchanged. Rebuild and measure the same ray mask and near-field samples.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -76,4 +84,20 @@ The direct interpretation of the export bitmap (one bit per heightmap sample, om
 After installing the rebuilt bundle, a fresh lake capture left the upper veil at RGB 61.30/57.94/42.97 (before: 61.46/57.96/42.97). Sampled deck pixels moved by 0.47 RGB units on average, with a maximum of 3; this validates the binding-only build, not near-field parity of a future veil fix. The running stock forest shader report contained no KF1 shader. The authored fog remains RGB 67/65/62, −77 to 385 m.
 
 A local UnrealScript ring ablation compiled, but the D3DDrv Wine launch stopped at engine initialization before reaching the map in two isolated-prefix attempts, including one with Megabonk stopped and a fresh prefix. There is no controlled original-game result yet for the world-ring, sky-ring or AmbientGlow toggles. Do not infer glow or bloom behavior from those attempts.
+
+After the terrain visibility fix, the current port’s upper lake wedge measures RGB 173.70/121.12/88.83 with per-channel standard deviations 40.30/16.87/11.48, versus native 98.00/97.00/91.85 and 0.00/0.00/0.35, using the recorded camera projections. Exact intersections put the dome behind all 70 upper-band samples, with no world-ring hits; the second band intersects world ring 2026 on 61 of 70 rays. A controlled native repeat with ring, dome, and zone fog toggles is running on the GPU guest. No pack or shader change yet.
+
+Two native Direct3D ablation runs captured 16 logged shots at exactly the requested lake pose (loc -2750/4700/60, yaw 32768, pitch 0); local artifacts are under .tools/kf1/oracle/fog-ablation/{extended,sky}/. Use the warmed-up repeat controls: first shot darkens the whole frame by roughly two RGB units. Zeroing glow on all four rings exactly matches the warmed-up upper band. Disabling or recoloring ZoneInfo7 changes the deck and lower wedge while leaving the upper band unchanged. Changing SkyZoneInfo1 fog red from 121 to 230 lifts the upper RGB red from 98 to 101 and open-sky red from 122.97 to 184.93. Shrinking and hiding all five sky-zone actors gives upper veil and sky both RGB 92/86/63, with sampled deck and pier unchanged. The native upper veil belongs to the backdrop draw; this group toggle does not distinguish which actor produces it.
+
+The current acceptance criterion for visible ring AmbientGlow embeds an unsupported implementation assumption. Recommend replacing it with reproducing the native sky-zone backdrop contribution, retaining the authored glow binding and unchanged world fog, and comparing veil-only samples separately from terrain and boardwalk pixels in the lower bands. Await scope confirmation before changing criteria or production shading. Updated the Mountain Pass docs with the measured evidence.
+
+Actor isolation using both bHidden and SetDrawScale(0.001) identified StaticMeshActor3407. Removing only that actor makes the warmed-up upper veil fall from 98/97/92 to 4/4/3, leaving the sampled deck and pier pixels identical. Removing actor 3406 or the dome leaves that band unchanged. The 3407 ring intersects the upper sample rays at 1.2–1.5 m axial depth; the source texture is RGB 49/48/46 and alpha is 255 on those rays. Native with sky fog disabled is RGB 97/95/91, consistent with doubling the captured diffuse RGB before sky-zone fog.
+
+The initial port build restored the ring’s placement and left deck/pier changes at capture noise (0.45/0.50 RGB units mean), but the shader color-space branch yielded upper RGB 72/70/66. The game samples this bundle’s texture in linear light; a rebuild uses 4× linear diffuse, equivalent to the measured 2× display RGB on the ring texture. Native world/sky two-layer controls also show both world rings leave the upper band untouched and darken the lower veil by less than one RGB unit with the sky ring present; by difference their estimated foreground is about RGB 97/95/91 in the lower two bands. Use that as a reference if the lower bands remain too dark.
+
+The rebuilt Windows pack with 4× linear diffuse renders the native backdrop geometry: 3,255 upper rays average RGB 98.87/96.33/92.10 versus native 98.00/97.00/91.85; mean absolute channel error is 0.67 (was 36.60). The deck and pier differ by 0.48 and 0.50 RGB units on average between port captures, with maxima of 2 and 4 and unchanged geometry. The six matched poses were captured; middle luma ratio moves 1.12 to 1.03 at lake and 1.13 to 1.08 at exterior. The stock forest shader report contains no KF1 Surface shader. Artifacts: .tools/kf1/lighting/kf1shader-sky-ring-linear/. In the deepest two bands, native ring-affected rays average about RGB 98/95/91; port averages 74/72/68 and 68/66/63. Keep the full-wedge criterion open during world-sheet investigation.
+
+Four-way native controls separated the two layers. In the deepest bands the world-sheet foreground is about RGB 95/94/90 with outdoor fog disabled and 97/95/91 with the authored fog; raising the fog red byte from 67 to 150 raises the recovered foreground's red to about 150 while green and blue stay unchanged. That supports a boosted fog endpoint on those self-lit sheets, not a new global distance fog value or an additive glow.
+
+Built Windows and Linux bundles and installed the Windows pack for live verification. Across the four native-ablation-selected bands, mean absolute RGB errors fall from 36.60/30.74/23.27/26.66 to 0.68/0.59/5.17/5.19. Exact port rays trace the lower residual to opaque GUP-ViewpointPlatform (StaticMeshActor2421): 171 of 2,002 and 117 of 1,290 native veil rays intersect its mesh in the deeper bands. Excluding those intersections gives 0.53 and 0.38 RGB units of error on shared veil rays. Port deck/pier differences average 0.47/0.49 units. Re-shot six matched poses, confirmed stock forest does not load the KF1 shader, and passed task check (2,949 .NET and 3,317 Python passes; one skip and one expected failure). The full-wedge criterion remains open: the native backdrop alone reaches a gain of 1.49 and the port's platform coverage raises the full-band variance. A platform silhouette change is outside the current veil work; seek approval before revising the criterion or filing related geometry work.
 <!-- SECTION:NOTES:END -->

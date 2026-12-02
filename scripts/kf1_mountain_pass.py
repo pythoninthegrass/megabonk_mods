@@ -1402,10 +1402,17 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
         if actor["mesh"] is None:
             continue
         path, gltf, data = load_mesh(meshes, actor["mesh"], loaded)
-        # The level parked 3 m fog-ring pebbles beside the sky zone origin too; riding on the camera, those paint
-        # the whole lower sky, so only a piece large enough to be a backdrop may be pinned to the eye.
-        sky = sky_origin is not None and actor.get("zone") == SKY_ZONE and is_backdrop(gltf, data, actor)
+        in_sky_zone = sky_origin is not None and actor.get("zone") == SKY_ZONE
+        sky_fog_ring = (
+            in_sky_zone
+            and actor["name"] == "StaticMeshActor3407"
+            and actor["mesh"] == "HemispheresSM.FogRing.Hedgehog_fogring2"
+        )
+        # The native lower fog ring wraps the sky camera despite its small radius.
+        sky = in_sky_zone and (sky_fog_ring or is_backdrop(gltf, data, actor))
         flags = {"sky": True} if sky else {"selfLit": True} if is_fog_sheet(actor["mesh"]) else {}
+        if sky_fog_ring:
+            flags["skyFogRing"] = True
         if "ambientGlow" in actor:
             flags["ambientGlow"] = actor["ambientGlow"]
         primitives = []

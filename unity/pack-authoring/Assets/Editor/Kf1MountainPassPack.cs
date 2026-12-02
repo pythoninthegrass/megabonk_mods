@@ -43,6 +43,9 @@ public static class Kf1MountainPassPack
             material.SetFloat("_HasEmission", string.IsNullOrEmpty(spec.emissionTexture) ? 0 : 1);
             material.SetFloat("_MaskedEmission", string.IsNullOrEmpty(spec.emissionMaskTexture) ? 0 : 1);
             material.SetFloat("_Kf1AmbientGlow", spec.ambientGlow / 255f);
+            // Measured in native captures with the fog sheets isolated from the sky and terrain.
+            material.SetFloat("_Kf1DiffuseGain", spec.selfLit || spec.skyFogRing ? 4f : 1f);
+            material.SetFloat("_Kf1FogGain", spec.selfLit ? 2.2f : 1f);
             if (spec.uvPan?.Length == 6)
             {
                 material.SetVector("_UvPanU", new Vector4(spec.uvPan[0], spec.uvPan[2], spec.uvPan[4], 0));
@@ -93,9 +96,9 @@ public static class Kf1MountainPassPack
                 material.renderQueue = (int)RenderQueue.GeometryLast + 1 + (spec.alphaMode == "OPAQUE" ? 0 : spec.alphaMode == "MASK" ? 1 : 2);
                 if (lighting != null)
                     BindFog(material, lighting.skyFogColor, lighting.skyFogStart, lighting.skyFogEnd);
-                if (lighting?.skyTint?.Length == 3)
+                if (!spec.skyFogRing && lighting?.skyTint?.Length == 3)
                     material.SetColor("_Kf1SkyTint", new Color(lighting.skyTint[0], lighting.skyTint[1], lighting.skyTint[2]));
-                if (lighting?.sunGlowColor?.Length == 3 && lighting.sunGlowDirection?.Length == 3 && lighting.sunGlowShape?.Length == 2
+                if (!spec.skyFogRing && lighting?.sunGlowColor?.Length == 3 && lighting.sunGlowDirection?.Length == 3 && lighting.sunGlowShape?.Length == 2
                     && lighting.sunGlowBand?.Length == 2)
                 {
                     material.SetColor("_Kf1SunGlow", new Color(lighting.sunGlowColor[0], lighting.sunGlowColor[1], lighting.sunGlowColor[2]));
@@ -347,6 +350,7 @@ public static class Kf1MountainPassPack
         public bool alphaCoverage;
         public bool weightedFog;
         public bool sky;
+        public bool skyFogRing;
         public bool selfLit;
         public int ambientGlow;
         public float[] uvPan;

@@ -477,7 +477,7 @@ def test_the_sky_glow_is_inert_for_a_level_that_has_no_sun():
 
 
 def test_the_sky_glow_reaches_only_the_dome_and_is_an_identity_when_unbound():
-    """The dome never takes the lighting branch, so the glow lives in the sky branch and defaults to no-op."""
+    """The dome's glow lives in the sky branch and defaults to a no-op."""
     builder, shader = pack_sources()
 
     sky_branch = shader.rsplit("if (_Kf1Sky)", 1)[1].split("if (_HasEmission)")[0]
@@ -799,6 +799,18 @@ def test_sky_pieces_take_the_sky_zones_fog_and_no_sun_and_self_lit_ones_take_no_
     assert "lighting != null && !spec.sky && !spec.selfLit" in builder
 
 
+def test_the_fog_sheets_have_their_own_gains_and_only_the_dome_gets_sun_glow():
+    builder, shader = pack_sources()
+
+    assert "public bool skyFogRing;" in builder
+    assert 'material.SetFloat("_Kf1DiffuseGain", spec.selfLit || spec.skyFogRing ? 4f : 1f);' in builder
+    assert 'material.SetFloat("_Kf1FogGain", spec.selfLit ? 2.2f : 1f);' in builder
+    assert "!spec.skyFogRing && lighting?.skyTint?.Length == 3" in builder
+    assert "!spec.skyFogRing && lighting?.sunGlowColor?.Length == 3" in builder
+    assert "diffuse.rgb * i.color.rgb * _Kf1DiffuseGain" in shader
+    assert "fogWeight = lerp(1, i.color.r, _Kf1FogWeighted) * _Kf1FogGain;" in shader
+
+
 def test_sky_meshes_get_bounds_large_enough_that_culling_cannot_drop_them():
     """Their baked vertices sit near the sky origin, hundreds of meters off the map, while they draw at the camera."""
     builder, _ = pack_sources()
@@ -960,7 +972,7 @@ def test_rows_are_linear_in_the_tangent_of_the_angle_above_the_axis():
 
 
 def test_a_camera_looking_down_lifts_the_world_toward_the_top_of_the_frame():
-    """The verified pitched poses look down, so a level ray has to sample above the frame centre."""
+    """The verified pitched poses look down, so a level ray has to sample above the frame center."""
     level = lighting.ray_fractions(port_camera(pitch=0.0), elevation=0.0, azimuth=0.0)[1]
     road = lighting.ray_fractions(port_camera(pitch=-7.0), elevation=0.0, azimuth=0.0)[1]
     trader = lighting.ray_fractions(port_camera(pitch=-4.4), elevation=0.0, azimuth=0.0)[1]

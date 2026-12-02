@@ -2169,6 +2169,30 @@ def test_pieces_outside_the_sky_zone_keep_world_placement_and_no_sky_flag(tmp_pa
     assert "sky" not in mesh["materials"][ground["primitives"][0]["material"]]
 
 
+def test_only_the_native_lower_sky_ring_bypasses_the_backdrop_size_gate(tmp_path):
+    meshes = tmp_path / "out"
+    write_unit_triangle(meshes, "HemispheresSM", "Hedgehog_fogring2", group="FogRing")
+    ring = "HemispheresSM.FogRing.Hedgehog_fogring2"
+    text = (
+        sky_zone_text(mesh=ring, name="StaticMeshActor3407")
+        + sky_zone_text(mesh=ring, name="StaticMeshActor3406")
+        + sky_zone_text(mesh=ring, name="Valley", zone="ZoneInfo")
+    )
+    actors = kf1.parse_actors(text, sky_classes())
+    heights = [[32768] * 2 for _ in range(2)]
+    terrain = kf1.terrain_triangles(heights, kf1.ORIGIN, kf1.SCALE)
+    mesh = kf1.unpack_map(meshes, actors, heights, terrain, layers=terrain_layer_fixture(meshes))
+    nodes = {node["name"]: node for node in mesh["meshes"]}
+    lower = nodes["StaticMeshActor3407"]
+    assert lower["sky"] is True
+    assert lower["primitives"][0]["positions"][:3] == pytest.approx([0, 0, 100 * kf1.SCALE])
+    assert mesh["materials"][lower["primitives"][0]["material"]]["skyFogRing"] is True
+    for name in ("StaticMeshActor3406", "Valley"):
+        node = nodes[name]
+        assert not node.get("sky")
+        assert not mesh["materials"][node["primitives"][0]["material"]].get("skyFogRing")
+
+
 def test_a_mesh_and_skin_used_in_and_out_of_the_sky_zone_get_separate_materials(tmp_path):
     actors = kf1.parse_actors(sky_zone_text() + sky_zone_text(zone="ZoneInfo", name="Ground"), sky_classes())
     mesh = sky_mesh(tmp_path, actors, span=4000.0)
