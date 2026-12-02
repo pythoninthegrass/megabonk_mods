@@ -1,7 +1,9 @@
+import io
 import json
 import kf1_lighting as lighting
 import math
 import pytest
+import sys
 from pathlib import Path
 from PIL import Image
 
@@ -1129,6 +1131,58 @@ def test_the_port_camera_record_reads_its_fov_from_the_running_game():
 
     with pytest.raises(ValueError, match="no Camera"):
         lighting.port_camera_record({"objects": [{"name": "MapCamera", "fieldOfView": 60}]}, pitch=0.0, viewport=(0, 0, 8, 8))
+
+
+def test_the_port_camera_record_carries_what_the_live_query_reported():
+    """The record says which camera it read and how it was set up, so the read is auditable without the game."""
+    payload = {
+        "type": "Camera",
+        "objects": [
+            {"name": "MinimapCamera", "fieldOfView": 60, "orthographic": True},
+            {
+                "name": "Camera",
+                "fieldOfView": 85,
+                "orthographic": False,
+                "pixelWidth": 1512,
+                "pixelHeight": 982,
+                "nearClipPlane": 0.2,
+                "farClipPlane": 800,
+            },
+        ],
+    }
+
+    camera = lighting.port_camera_record(payload, pitch=0.0, viewport=(0, 0, 1512, 982))
+
+    assert camera["fov"] == 85.0
+    assert camera["source"].startswith("Camera.fieldOfView 85 read from the running game")
+    assert "perspective" in camera["source"] and "1512x982" in camera["source"]
+    assert "near 0.2" in camera["source"] and "far 800" in camera["source"]
+
+    flat = {"objects": [{"name": "Camera", "fieldOfView": 60, "orthographic": True}]}
+    with pytest.raises(ValueError, match="orthographic"):
+        lighting.port_camera_record(flat, pitch=0.0, viewport=(0, 0, 8, 8))
+
+
+def test_the_port_record_cli_turns_a_live_query_and_a_frame_into_a_record(tmp_path, monkeypatch, capsys):
+    """The capture pipeline pipes the harness query into this verb, so that path is the one that must work."""
+    frame = tmp_path / "road.png"
+    Image.new("RGB", (16, 12), (30, 30, 30)).save(frame)
+    query = json.dumps({"type": "Camera", "objects": [{"name": "Camera", "fieldOfView": 85, "orthographic": False}]})
+    monkeypatch.setattr(sys, "stdin", io.StringIO(query))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["kf1_lighting.py", "--record-camera", str(tmp_path / "road.camera.json"), "--frame", str(frame),
+         "--side", "port", "--pitch", "-7.0"],
+    )
+
+    lighting.main()
+
+    record = json.loads((tmp_path / "road.camera.json").read_text())
+    assert record["fov"] == 85.0 and record["pitch"] == -7.0 and record["side"] == "port"
+    assert record["viewport"] == [0, 0, 16, 12] and record["axis"] == "vertical"
+    assert "85" in record["source"]
+    assert capsys.readouterr().out.strip() == str(tmp_path / "road.camera.json")
 
 
 def oracle_fixture(tmp_path, poses=("spawn", "trader")):

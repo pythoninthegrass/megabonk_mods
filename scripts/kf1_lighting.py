@@ -11,6 +11,7 @@ import json
 import math
 import numpy as np
 import re
+import sys
 from kf1_mountain_pass import SCALE, rotation_matrix, world_point
 from pathlib import Path
 from PIL import Image
@@ -450,8 +451,8 @@ def record_oracle_cameras(oracle, record, fov, port_dir=None, port_fov=85.0, pos
                 axis="vertical",
                 pitch=pitches[pose],
                 source=(
-                    "Camera.fieldOfView assumed at the value the running game reported, pitch from the "
-                    "verified pose record"
+                    "Camera.fieldOfView assumed at the value the running game reports for its perspective "
+                    "Camera, pitch from the verified pose record; not read from the game at capture time"
                     if side == "port"
                     else "User.ini DesiredFOV 85.0 on the 4:3 reference aspect, pitch from the verified pose record"
                 ),
@@ -466,7 +467,15 @@ def port_camera_record(payload, pitch, viewport):
     main = next((camera for camera in payload.get("objects", []) if camera.get("name") == "Camera"), None)
     if main is None:
         raise ValueError("the live query returned no Camera object to read fieldOfView from")
+    if main.get("orthographic"):
+        raise ValueError("the game's Camera is orthographic, which has no field of view to match")
     left, top, right, bottom = viewport
+    details = [f"Camera.fieldOfView {main['fieldOfView']} read from the running game while"]
+    details.append("orthographic" if main.get("orthographic") else "perspective")
+    if main.get("pixelWidth") and main.get("pixelHeight"):
+        details.append(f"{main['pixelWidth']}x{main['pixelHeight']}")
+    if main.get("nearClipPlane") is not None and main.get("farClipPlane") is not None:
+        details.append(f"near {main['nearClipPlane']} far {main['farClipPlane']}")
     return {
         "side": "port",
         "fov": main["fieldOfView"],
@@ -474,7 +483,7 @@ def port_camera_record(payload, pitch, viewport):
         "pitch": pitch,
         "viewport": list(viewport),
         "aspect": (right - left) / (bottom - top),
-        "source": "Camera.fieldOfView read from the running game",
+        "source": " ".join(details),
     }
 
 
