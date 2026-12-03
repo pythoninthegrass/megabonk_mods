@@ -4,6 +4,7 @@ title: Contain Mountain Pass players at the playable perimeter
 status: To Do
 assignee: []
 created_date: '2026-12-03T02:16:00Z'
+updated_date: '2026-12-03T03:56:00Z'
 labels:
   - kf1
   - level
@@ -12,6 +13,7 @@ references:
   - TASK-086.04.02
   - .tools/evidence/kf1-perimeter/walk-contact-sheet.png
   - .tools/evidence/kf1-perimeter/drop-contact-sheet.png
+  - .tools/evidence/kf1-bridge-outside-approach.png
 documentation:
   - docs/kf1-mountain-pass.md
 parent_task_id: TASK-086.04
@@ -51,3 +53,9 @@ The former invisible-floor point has no generated floor and is not a standing su
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Bridge-side playtest: the player reached the side of the bridge intended to be inaccessible at body position (101.106, 17.326, 226.056), cell (10, 13). Live PlayerMovement reported grounded=true on MountainPass(Clone). Screenshot: `.tools/evidence/kf1-bridge-outside-approach.png`. The route used to reach the spot was not captured.
+<!-- SECTION:NOTES:END -->
