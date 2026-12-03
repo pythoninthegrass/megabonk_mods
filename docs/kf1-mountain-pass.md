@@ -612,11 +612,30 @@ The port's camera also samples ground the original never showed, but only just. 
 
 The heightmap collision covers every quad, so before this the player and the game's own spawns could rest on ground the terrain never draws: the hat-frog egg floated at `(7.61, -21.29, -281.99)` in a seeded run and at `(-268.36, 0.0, -259.68)` and `(122.03, 0.0, 29.06)` in unseeded ones, and the player stood on nothing visible at `(254, 2, 31)`. Keeping the level's own placements off that ground does not stop the game spawning there.
 
-`walkable_terrain_indices` prunes the terrain's collision indices in `unpack_map`, before the brush collision is appended. A quad keeps its collision when it is within `BORDER_MARGIN` of a drawn quad, measured with the same quad-to-quad gap `beyond_dark_border` uses, and loses it otherwise; with no bitmap in the export every quad keeps it. A spot that passes `beyond_dark_border` therefore always rests on a kept quad, which is what keeps the two trader-building vendor spots (7.4 and 4.9 units from drawn ground) supported. The rendered mesh, the shared vertices and the perimeter walls are unchanged, so ground past the margin has nothing to stand on and the player falls to the kill floor.
+`walkable_terrain_indices` prunes the terrain's collision indices in `unpack_map`, before the brush collision is appended. A quad keeps its collision when it is within `BORDER_MARGIN` of a drawn quad, measured with the same quad-to-quad gap `beyond_dark_border` uses, and loses it otherwise; with no bitmap in the export every quad keeps it. The margin preserves the terrain under the two trader-building vendor spots (7.4 and 4.9 units from drawn ground). The rendered mesh, shared vertices, and perimeter walls are unchanged. The missing terrain collision lets the player fall, but other live colliders can still catch them outside the map.
 
 A second pass, `drop_unreachable_terrain`, removes undrawn quads the player cannot walk to. It builds the walkable reach from the first `PlayerStart` over the margin-pruned terrain plus the brush collision, then `reachable_terrain_indices` drops every undrawn quad whose center the reach reports `unreachable`. Drawn quads stay whether or not they are reachable, and so do undrawn quads with no standing floor (steep faces), which keep acting as walls for the ground beside them. This is what removes the margin strips cut off from the playable area: the game's hat-frog egg rested on one at `(-105.51, -21.29, -265.57)`, within the margin but unreachable from the spawn, on a ledge above a drop. Reachable undrawn ground, such as the road and the trader-building vendor spots, keeps its collision.
 
 `make_level` reads the pruned collision, so the floor, reachability and steepness checks see the same ground the game has. `buried` still reads the heightmap, which only matters for spots on kept ground. On the current export the terrain collision falls from 415,770 to 219,708 indices (brush collision included in both) and the level keeps its 46 chests and 15 shrine spots; the only skip reason that changes is a `KFRandomItemSpawn` that now reports no floor instead of a floor 26.6 units from it.
+
+### Where the playable edge and the perimeter diverge
+
+The pack builds its invisible `ArenaBoundary` boxes from the full heightmap's outer contour. Terrain visibility and the two collision-pruning passes do not move that contour inward. At `(-111, 38, 250)`, the drawn slope has a floor at `y = 35.80`. Heading toward positive Z crosses the last drawn quads, then undrawn ground, then a drop without hitting a box: at this X the perimeter box starts at `z = 311`, 61 units beyond the reported opening. On the opposite approach through `(4, -19, -284)`, the pack has no floor at the reported point and no perimeter wall within 31 units horizontally. This gap is wider than the gap left by a missing terrain quad.
+
+Live drops on the installed pack separate the perimeter walls from the supporting surfaces. The drop starts are feet coordinates; the observed positions are player body pivots. `WorldEdgeTop` is the hidden stock Forest skirt, whose renderer is disabled and whose collider is still enabled.
+
+| Drop start `(x, y, z)` | Observed position `(x, y, z)` | Supporting collider or outcome |
+| --- | --- | --- |
+| West `(-340, 80, 0)` | `(-318.17, 7.93, 14.24)` | Rested on `WorldEdgeTop` outside the playable map. |
+| East `(340, 80, 0)` | `(326.36, 5.96, 1.24)` | Rested on `WorldEdgeTop` outside the playable map. |
+| Negative Z `(0, 80, -340)` | First contact `(3.01, -46.36, -312.80)` | Touched `WorldEdgeTop`, then fell farther without settling. Tony McZoom settled on a separate drop near `(1.79, -41.30, -321.21)`. |
+| Positive Z `(0, 80, 340)` | `(-7.13, -44.70, 329.86)` | Rested on `WorldEdgeTop` outside the playable map. |
+| Former invisible floor `(4, -19, -284)` | Descended in place below `y = -65` | Stayed airborne and returned to its starting height before falling again. |
+| Missing wall `(-111, 38, 250)` | `(-112.24, 37.37, 250.04)` | Rested on Mountain Pass terrain. |
+
+Walking and hoverboarding from inside the arena reached unsupported ground on all four sampled routes. Representative walking body positions past support were `(-249.47, -43.62, 6.81)` west, `(210.02, -48.81, 14.20)` east, `(0, -30.18, -246.16)` toward negative Z, and `(-17.58, -46.33, 251.67)` toward positive Z. Walking outward from the missing-wall point reached `(-123.91, -22.91, 300.33)` in the chasm. An outward approach from `(4, 1, -220)` reached `(4.77, -26.31, -251.24)` in the chasm on the same route as the former invisible-floor repro.
+
+The authored kill floor is `y = -200`, but the runtime clamps it eight units above the stock catch floor at `y = -80`, so the watcher arms at `y = -72`. The observed skirt rests are above that threshold. The lowest sampled player position was `y = -70.45` on the negative-Z drop. Outside the skirt, the test drop at `(680, 80, 680)` repeatedly fell and snapped back up without a `KillFloor` death in the log. The samples confirm that players can leave the arena; they do not establish whether a body can cross `y = -72` between samples.
 
 ### Decoration layers
 
