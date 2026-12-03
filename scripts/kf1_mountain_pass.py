@@ -76,6 +76,7 @@ SHRINE_TOTAL = 14  # Shrines per run, the base game's SpawnInteractables count; 
 CHEST_COUNT = 46  # Chests per level, the base game's SpawnInteractables count; a starting value to tune
 CHEST_SPACING = 8.0  # Megabonk units a chest keeps from every other chest, shrine, power-up, spawn and boss spawner
 BORDER_MARGIN = 10.0  # Megabonk units past the last drawn terrain quad before ground counts as the dark border
+WALL_CLEARANCE = 1.0  # Megabonk units an undrawn terrain quad may stand above the drawn ground before it is an invisible wall
 VENDOR_COORDINATES = ((137, 3, -168), (-157, 18, -9), (-133, 13, 191))  # Trader buildings, in Megabonk units
 
 
@@ -575,6 +576,68 @@ def collision_triangles(collision):
     positions, indices = collision["positions"], collision["indices"]
     vertex = [positions[i : i + 3] for i in range(0, len(positions), 3)]
     return [(tuple(vertex[i] for i in indices[start : start + 3]), None) for start in range(0, len(indices), 3)]
+
+
+def drawn_triangles(rendered):
+    """Every triangle the level draws, with its actor as the surface; the sky zone's backdrop is not ground to stand under."""
+    triangles = []
+    for entry in rendered:
+        if entry.get("sky"):
+            continue
+        for primitive in entry["primitives"]:
+            points = primitive["positions"]
+            vertices = [(points[i], points[i + 1], points[i + 2]) for i in range(0, len(points), 3)]
+            faces = primitive.get("indices") or range(len(vertices))
+            surface = entry["name"]
+            triangles.extend(
+                ((vertices[faces[k]], vertices[faces[k + 1]], vertices[faces[k + 2]]), surface) for k in range(0, len(faces), 3)
+            )
+    return triangles
+
+
+def plan_shelves(drawn, widest=16):
+    """The drawn faces keyed by every cell their plan extent covers; faces wider than widest cells are checked always."""
+    shelves, wide = {}, []
+    for triangle in drawn:
+        points, _surface = triangle
+        low = (min(point[0] for point in points), min(point[2] for point in points))
+        high = (max(point[0] for point in points), max(point[2] for point in points))
+        span = [int((high[axis] - low[axis]) / geometry.CELL_SIZE) + 1 for axis in range(2)]
+        if max(span) > widest:
+            wide.append(triangle)
+            continue
+        for i in range(int(math.floor(low[0] / geometry.CELL_SIZE)), int(math.floor(high[0] / geometry.CELL_SIZE)) + 1):
+            for j in range(int(math.floor(low[1] / geometry.CELL_SIZE)), int(math.floor(high[1] / geometry.CELL_SIZE)) + 1):
+                shelves.setdefault((i, j), []).append(triangle)
+    return shelves, wide
+
+
+def stands_over_ground(quad, positions, shelves, wide, clearance):
+    """Whether either face of a terrain quad tops out more than clearance above the drawn ground beneath it."""
+    corners = [tuple(positions[3 * index + axis] for axis in range(3)) for index in (quad[0], quad[1], quad[2], quad[5])]
+    for points in (tuple(corners[0:3]), (corners[2], corners[1], corners[3])):
+        top = max(point[1] for point in points)
+        centre = (sum(point[0] for point in points) / 3, sum(point[2] for point in points) / 3)
+        key = (math.floor(centre[0] / geometry.CELL_SIZE), math.floor(centre[1] / geometry.CELL_SIZE))
+        floor = geometry.floor_height(shelves.get(key, []) + wide, (centre[0], top, centre[1]))
+        if floor is not None and top - floor > clearance:
+            return True
+    return False
+
+
+def drop_hidden_walls(heights, positions, indices, visible, drawn, clearance=WALL_CLEARANCE):
+    """The terrain collision indices minus every undrawn quad that stands clear of the ground the level draws."""
+    if visible is None or not drawn:
+        return indices
+    size, quads = len(heights), len(heights) - 1
+    shelves, wide = plan_shelves(drawn)
+    kept = []
+    for start in range(0, len(indices), 6):
+        quad = indices[start : start + 6]
+        row, column = divmod(quad[0], size)
+        if visible[row * quads + column] or not stands_over_ground(quad, positions, shelves, wide, clearance):
+            kept.extend(quad)
+    return kept
 
 
 def floor_placement(terrain, point, origin, scale, clearance=0, reach=REACH):
@@ -1594,7 +1657,10 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
     if compiled is not None:
         append_compiled(meshes, compiled, {brush["name"]: brush for brush in brushes}, materials, rendered, positions, indices, index)
     append_brushes(meshes, compiled.uncarved if compiled is not None else brushes, materials, rendered, positions, indices, index)
-    indices = drop_unreachable_terrain(heights, positions, indices, terrain_end, actors, visible)
+    terrain, brush_collision = indices[:terrain_end], indices[terrain_end:]
+    terrain = drop_hidden_walls(heights, positions, terrain, visible, drawn_triangles(rendered))
+    terrain = drop_unreachable_terrain(heights, positions, terrain, brush_collision, actors, visible)
+    indices = terrain + brush_collision
     collision = {"positions": [round(n, 4) for n in positions], "indices": indices}
     return {
         "meshes": rendered,
@@ -1610,18 +1676,18 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
     }
 
 
-def drop_unreachable_terrain(heights, positions, indices, terrain_end, actors, visible):
-    """The collision indices with the undrawn terrain quads cut off from the first PlayerStart removed, leaving the brush tail alone."""
+def drop_unreachable_terrain(heights, positions, terrain, brush_collision, actors, visible):
+    """The terrain collision indices with the undrawn quads cut off from the first PlayerStart removed; the brush tail only feeds the reach."""
     start = next((actor for actor in actors if actor.get("class") == "PlayerStart"), None)
     if start is None or visible is None:
-        return indices
-    triangles = collision_triangles({"positions": positions, "indices": indices})
+        return terrain
+    triangles = collision_triangles({"positions": positions, "indices": terrain + brush_collision})
     try:
         spawn = floor_placement(triangles, start["location"], ORIGIN, SCALE, SPAWN_CLEARANCE)
     except ValueError:
-        return indices
+        return terrain
     reach = geometry.walkable_reach([points for points, _surface in triangles], spawn, kill_floor=KILL_FLOOR_Y)
-    return reachable_terrain_indices(heights, positions, indices[:terrain_end], visible, reach) + indices[terrain_end:]
+    return reachable_terrain_indices(heights, positions, terrain, visible, reach)
 
 
 def pack_textures(work):

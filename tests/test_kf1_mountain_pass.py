@@ -2588,6 +2588,118 @@ def test_reachable_terrain_indices_keep_everything_without_a_visibility_bitmap()
     assert kf1.reachable_terrain_indices(heights, positions, kept, None, reach) == kept
 
 
+def hidden_wall_fixture(plateau=12.0, floor=0.0):
+    """Terrain whose far half rises over a brush floor the level draws while its near half the level draws itself."""
+    heights = terrain_grid(lambda x, z: plateau if x >= 0.0 else 0.0)
+    quads = len(heights) - 1
+    visible = bytearray(quads * quads)
+    for row in range(13):
+        for column in range(quads):
+            visible[row * quads + column] = 1
+    return heights, visible, with_surfaces(ground(-16, -16, 16, 16, floor))
+
+
+def test_hidden_walls_drop_undrawn_faces_standing_over_the_drawn_ground():
+    heights, visible, drawn = hidden_wall_fixture()
+    positions, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    kept = kf1.drop_hidden_walls(heights, positions, indices, visible, drawn)
+    terrain = kf1.collision_triangles({"positions": positions, "indices": kept})
+    assert geometry.floor_height(terrain, (1.0, 20.0, 0.0)) is None
+    assert geometry.floor_height(terrain, (-6.0, 1.0, 0.0)) == pytest.approx(0.0)
+
+
+def test_hidden_walls_keep_undrawn_faces_within_a_step_of_the_drawn_ground():
+    plateau = kf1.WALL_CLEARANCE - 0.2
+    heights, visible, drawn = hidden_wall_fixture(plateau)
+    positions, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    kept = kf1.drop_hidden_walls(heights, positions, indices, visible, drawn)
+    terrain = kf1.collision_triangles({"positions": positions, "indices": kept})
+    assert geometry.floor_height(terrain, (1.0, 20.0, 0.0)) == pytest.approx(plateau, abs=0.05)
+
+
+def test_hidden_walls_keep_undrawn_faces_with_nothing_drawn_beneath_them():
+    heights, visible, _drawn = hidden_wall_fixture()
+    positions, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    kept = kf1.drop_hidden_walls(heights, positions, indices, visible, with_surfaces(ground(-16, -16, 0.0, 16)))
+    terrain = kf1.collision_triangles({"positions": positions, "indices": kept})
+    assert geometry.floor_height(terrain, (1.0, 20.0, 0.0)) == pytest.approx(12.0, abs=0.05)
+
+
+def test_hidden_walls_keep_undrawn_faces_buried_under_the_drawn_ground():
+    heights, visible, drawn = hidden_wall_fixture(plateau=0.0, floor=8.0)
+    positions, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    assert kf1.drop_hidden_walls(heights, positions, indices, visible, drawn) == indices
+
+
+def test_hidden_walls_keep_everything_without_a_visibility_bitmap():
+    heights, _visible, drawn = hidden_wall_fixture()
+    positions, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    assert kf1.drop_hidden_walls(heights, positions, indices, None, drawn) == indices
+
+
+def drawn_triangles(mesh):
+    """Every triangle the pack draws, with the actor it belongs to as its surface."""
+    triangles = []
+    for entry in mesh["meshes"]:
+        for primitive in entry["primitives"]:
+            points = primitive["positions"]
+            vertices = [(points[i], points[i + 1], points[i + 2]) for i in range(0, len(points), 3)]
+            faces = primitive.get("indices") or range(len(vertices))
+            triangles.extend(((vertices[faces[k]], vertices[faces[k + 1]], vertices[faces[k + 2]]), entry["name"]) for k in range(0, len(faces), 3))
+    return triangles
+
+
+def top_over(triangles, x, z):
+    """The highest point of any triangle whose plan extent covers a column, or None where nothing reaches it."""
+    tops = [
+        max(point[1] for point in face)
+        for face, _surface in triangles
+        if min(point[0] for point in face) <= x <= max(point[0] for point in face)
+        and min(point[2] for point in face) <= z <= max(point[2] for point in face)
+    ]
+    return max(tops, default=None)
+
+
+# Where the player met walls he could not see: the plaza's north edge, on the near side of the barricade at (100, 2, 172).
+INVISIBLE_WALL_SPOTS = ((95.0, 165.0), (95.0, 167.0), (100.0, 166.0), (103.0, 169.0), (106.0, 168.0))
+
+
+def test_the_installed_collision_has_no_wall_above_the_ground_the_level_draws():
+    mesh = installed_pack()
+    collision = kf1.collision_triangles(mesh["collision"])
+    drawn = drawn_triangles(mesh)
+    for x, z in INVISIBLE_WALL_SPOTS:
+        floor, ceiling = top_over(drawn, x, z), top_over(collision, x, z)
+        assert floor is not None and ceiling is not None, (x, z)
+        assert ceiling - floor <= kf1.WALL_CLEARANCE, (x, z, floor, ceiling)
+
+
+def authored_spots(level):
+    """Every position the level places by hand: shrine spots, power-up spots and each placed interactable."""
+    spots = [tuple(spot) for spot in level["shrineSpots"] + level["powerupSpots"]]
+    for edit in level["edits"]:
+        payload = json.loads(edit.get("payload") or "{}")
+        position, catalog = payload.get("position"), payload.get("catalogId", "")
+        if position and not catalog.startswith("bundle:"):
+            spots.append((position["x"], position["y"], position["z"]))
+    return spots
+
+
+def test_the_installed_authored_spots_stand_on_ground_the_level_draws():
+    """A spot the player reaches only by walking undrawn collision is a chest behind an invisible wall."""
+    level = json.loads((kf1.WORK / kf1.LEVEL_NAME).read_text())
+    reach = geometry.walkable_reach(
+        [points for points, _surface in kf1.drawn_triangles(installed_pack()["meshes"])],
+        level["spawn"]["position"],
+        kill_floor=kf1.KILL_FLOOR_Y,
+    )
+    spots = authored_spots(level)
+    assert len(spots) >= 46, len(spots)
+    for spot in spots:
+        assert reach.status(spot, floor=geometry.STEP_HEIGHT) == "reachable", spot
+    assert reach.status((7.61, -21.29, -281.99), floor=geometry.STEP_HEIGHT) != "reachable"
+
+
 def test_unpack_map_prunes_terrain_collision_beyond_the_border(tmp_path):
     meshes = tmp_path / "out"
     heights, visible = border_fixture()
