@@ -1189,11 +1189,219 @@ def test_make_level_needs_a_spawn_and_a_boss_volume(missing):
         kf1.make_level(level_terrain(), actors)
 
 
-def test_walls_come_from_the_shared_perimeter_of_the_terrain():
+RECORDED_FALLS = {
+    "west": ((-222, -11, 0), (-249.47, -43.62, 6.81)),
+    "east": ((151, 1, 0), (210.02, -48.81, 14.2)),
+    "negative z": ((0, 1, -220), (0, -30.18, -246.16)),
+    "positive z": ((0, 51, 200), (-17.58, -46.33, 251.67)),
+    "missing wall": ((-111, 38, 250), (-123.91, -22.91, 300.33)),
+    "former invisible floor": ((4, 1, -220), (4.77, -26.31, -251.24)),
+}
+
+BRIDGE_SIDE_STAND = (101.106, 17.326, 226.056)
+
+
+CELL = geometry.CELL_SIZE
+BODY = 0.5  # the player's capsule radius, so a box only stops him if it covers the space his body takes
+
+
+def wall_covers(wall, x, z, inset=0.0):
+    """Whether a boundary box covers a plan point, given the yaw the perimeter emits."""
+    centre, size = wall["center"], wall["size"]
+    dx, dz = x - centre[0], z - centre[2]
+    if wall["yaw"]:
+        yaw = math.radians(-wall["yaw"])
+        dx, dz = dx * math.cos(yaw) - dz * math.sin(yaw), dx * math.sin(yaw) + dz * math.cos(yaw)
+    return abs(dx) < size[0] / 2 - inset and abs(dz) < size[2] / 2 - inset
+
+
+def wall_blocks(wall, x, z, floor, clearance=0.0):
+    """Whether a boundary box fills the space a player standing on that floor would take."""
+    return (
+        wall_covers(wall, x, z, inset=clearance)
+        and wall["center"][1] - wall["size"][1] / 2 < floor + 1.0
+        and wall["center"][1] + wall["size"][1] / 2 > floor + 3.0
+    )
+
+
+def walls_by_cell(walls):
+    """Boundary boxes bucketed by the cells their footprint reaches, so a check reads a handful."""
+    bucketed = {}
+    for wall in walls:
+        centre, size = wall["center"], wall["size"]
+        run, thickness = size[0] / 2, size[2] / 2
+        half_x, half_z = (thickness, run) if wall["yaw"] else (run, thickness)
+        for i in range(int((centre[0] - half_x) // CELL) - 1, int((centre[0] + half_x) // CELL) + 2):
+            for j in range(int((centre[2] - half_z) // CELL) - 1, int((centre[2] + half_z) // CELL) + 2):
+                bucketed.setdefault((i, j), []).append(wall)
+    return bucketed
+
+
+def blocking(bucketed, x, z, floor, clearance=0.5):
+    """Whether any box near that plan point fills the space a body standing on that floor would take."""
+    near = bucketed.get((int(x // CELL), int(z // CELL)), ())
+    return any(wall_blocks(wall, x, z, floor, clearance) for wall in near)
+
+
+def reachable_cells(cells, blocked, seed):
+    """The walking cells reachable from a seed, crossing a shared edge only where no box stands on it."""
+    reached, frontier = {seed}, [seed]
+    while frontier:
+        i, j = frontier.pop()
+        for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            other = (i + di, j + dj)
+            if other in reached or other not in cells:
+                continue
+            if (i, j, di, dj) in blocked or (other[0], other[1], -di, -dj) in blocked:
+                continue
+            reached.add(other)
+            frontier.append(other)
+    return reached
+
+
+def start_cell(cells):
+    """A walking cell to flood the map from: the one nearest its middle."""
+    return min(cells, key=lambda cell: cell[0] ** 2 + cell[1] ** 2)
+
+
+def assert_fences_the_solid_edge(walls, solid):
+    """Every way off the collision's own edge toward the open sky beyond the map has a box across it."""
+    bucketed = walls_by_cell(walls)
+    open_air = geometry._beyond(solid)
+    for (i, j), height in solid.items():
+        for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            other = (i + di, j + dj)
+            if other in solid or other not in open_air:
+                continue
+            x, z = (i + 0.5 + di / 2) * CELL, (j + 0.5 + dj / 2) * CELL
+            assert blocking(bucketed, x, z, height - 1.0, clearance=BODY), (i, j, di, dj)
+
+
+def assert_keeps_the_walking_ground(walls, cells):
+    """No box stands where the player walks, and none cuts a cell off from the rest of the map."""
+    bucketed = walls_by_cell(walls)
+    blocked = set()
+    for (i, j), height in cells.items():
+        x, z = (i + 0.5) * CELL, (j + 0.5) * CELL
+        assert not blocking(bucketed, x, z, height), (i, j)
+        for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            other = (i + di, j + dj)
+            if other not in cells:
+                continue
+            step = min(height, cells[other])
+            if blocking(bucketed, x + di * CELL / 2, z + dj * CELL / 2, step):
+                blocked.add((i, j, di, dj))
+    seed = start_cell(cells)
+    assert reachable_cells(cells, blocked, seed) == reachable_cells(cells, set(), seed)
+
+
+def walking_ground(collision):
+    """The fine cells the player can stand on and walk, at the slope he walks rather than slides."""
+    return geometry.playable_cells(
+        [points for points, _surface in collision], geometry.CELL_SIZE, 45.0, None, (), kf1.KILL_FLOOR_Y
+    )
+
+
+def solid_ground(collision):
+    """Every fine cell with a floor at all, the steep collar the player slides down included."""
+    return geometry.playable_cells(
+        [points for points, _surface in collision], geometry.CELL_SIZE, 90.0, None, (), kf1.KILL_FLOOR_Y
+    )
+
+
+def border_collision():
+    """The heightmap's triangles as pack collision, with the ground the dark border hides cut away."""
+    heights, visible = border_fixture()
+    positions, indices = kf1.terrain_mesh(heights, kf1.ORIGIN, kf1.SCALE)
+    kept = kf1.walkable_terrain_indices(heights, indices, visible)
+    return kf1.collision_triangles({"positions": positions, "indices": kept})
+
+
+def test_walls_are_the_shared_perimeter_of_the_collision():
     terrain = kf1.terrain_triangles([[32768] * 16 for _ in range(16)], (0, 0, 0), 0.02)
     walls = kf1.walls(terrain)
     assert walls
-    assert walls == geometry.perimeter([points for points, _surface in terrain], kill_floor=kf1.KILL_FLOOR_Y)
+    assert walls == geometry.perimeter(
+        [points for points, _surface in terrain],
+        cell=kf1.PERIMETER_CELL,
+        kill_floor=kf1.KILL_FLOOR_Y,
+        bottom=kf1.KILL_FLOOR_Y,
+    )
+
+
+def test_walls_fence_the_ground_left_inside_the_dark_border():
+    """The ring followed the whole heightmap, so a runner walked out through it into the border."""
+    collision = border_collision()
+    walls = kf1.walls(collision)
+    assert walls
+    kept = [point for face, _surface in collision for point in face]
+    edge = max(max(abs(point[0]), abs(point[2])) for point in kept)
+    rim = max(max(abs(wall["center"][0]), abs(wall["center"][2])) for wall in walls)
+    assert rim <= edge + 3 * kf1.PERIMETER_CELL
+    heightmap = kf1.terrain_triangles(border_fixture()[0], kf1.ORIGIN, kf1.SCALE)
+    horizon = max(max(abs(point[0]), abs(point[2])) for face, _surface in heightmap for point in face)
+    assert rim < horizon - geometry.CELL_SIZE
+
+
+def test_walls_reach_from_below_the_kill_floor_to_above_the_highest_ground():
+    collision = border_collision()
+    walls = kf1.walls(collision)
+    assert walls
+    tallest = max(point[1] for face, _surface in collision for point in face)
+    for wall in walls:
+        assert wall["center"][1] - wall["size"][1] / 2 <= kf1.KILL_FLOOR_Y
+        assert wall["center"][1] + wall["size"][1] / 2 >= tallest
+
+
+def test_walls_close_every_way_off_the_collision():
+    """The ring has to stand where the player would otherwise slide off the map and fall into the border."""
+    collision = border_collision()
+    cells = solid_ground(collision)
+    assert cells
+    assert_fences_the_solid_edge(kf1.walls(collision), cells)
+
+
+def test_walls_keep_every_walkable_cell_reachable():
+    """A box the player cannot pass is only allowed where he was leaving; the map's own routes stay open."""
+    collision = border_collision()
+    cells = walking_ground(collision)
+    assert cells
+    assert_keeps_the_walking_ground(kf1.walls(collision), cells)
+
+
+def test_walls_follow_collision_that_reaches_past_the_terrain():
+    """Ground the player can stand on beyond the terrain edge still has to be fenced in."""
+    edge = kf1.walls(with_surfaces(ground(-20, -20, 20, 20)))
+    assert all(wall["center"][0] < 30 for wall in edge)
+    extended = kf1.walls(with_surfaces(ground(-20, -20, 20, 20) + ground(20, -20, 44, 20)))
+    assert any(wall["center"][0] > 30 for wall in extended)
+
+
+def installed_pack():
+    """The collision and perimeter prepare wrote for the pack the game loads."""
+    if not (kf1.WORK / kf1.MESH_NAME).exists():
+        pytest.skip("prepare has not run on this box")
+    return json.loads((kf1.WORK / kf1.MESH_NAME).read_text())
+
+
+def test_the_installed_boundary_stops_every_recorded_fall():
+    """Each recorded fall starts on the map and ends in the border, so a wall has to cross the way out."""
+    walls = installed_pack()["perimeter"]
+    for route, (start, end) in RECORDED_FALLS.items():
+        path = [
+            (start[0] + (end[0] - start[0]) * step / 400, start[2] + (end[2] - start[2]) * step / 400)
+            for step in range(401)
+        ]
+        assert any(wall_covers(wall, x, z) for wall in walls for x, z in path), route
+
+
+def test_the_installed_boundary_fences_the_collision_and_keeps_the_walking_ground():
+    """The ring the game loads closes the collision's own edge and protects the walking ground it does not replace."""
+    mesh = installed_pack()
+    collision = kf1.collision_triangles(mesh["collision"])
+    assert_fences_the_solid_edge(mesh["perimeter"], solid_ground(collision))
+    assert_keeps_the_walking_ground(mesh["perimeter"], walking_ground(collision))
+    assert not any(wall_covers(wall, BRIDGE_SIDE_STAND[0], BRIDGE_SIDE_STAND[2]) for wall in mesh["perimeter"])
 
 
 def test_object_edit_is_shared_with_conker():

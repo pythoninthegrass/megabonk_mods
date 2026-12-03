@@ -372,8 +372,9 @@ def perimeter(
     headroom=WALL_HEADROOM,
     drop=WALL_DROP,
     step_tolerance=STEP_TOLERANCE,
+    bottom=None,
 ):
-    """Walls around the top terrain, including steep slopes that are part of the arena."""
+    """Walls around the fenced cells, straddling their outer edge; `bottom` drops every foot to a fixed floor."""
     cells = playable_cells(triangles, cell, max_slope_degrees, seeds, anchors, kill_floor, pit_floor)
     if not cells:
         return []
@@ -391,22 +392,22 @@ def perimeter(
     walls = []
     for (axis, line), heights in sorted(runs.items()):
         for first, last in _stretches(heights):
-            walls.extend(_fence(axis, line, first, last, heights, ceiling, cell, drop, step_tolerance))
+            walls.extend(_fence(axis, line, first, last, heights, ceiling, cell, drop, step_tolerance, bottom))
     return walls
 
 
-def _fence(axis, line, first, last, heights, ceiling, cell, drop, step_tolerance):
+def _fence(axis, line, first, last, heights, ceiling, cell, drop, step_tolerance, bottom=None):
     """A wall to the shared ceiling, split where the ground steps."""
     ground = [heights[position] for position in range(first, last + 1)]
-    if last > first and max(ground) - min(ground) > step_tolerance:
+    if bottom is None and last > first and max(ground) - min(ground) > step_tolerance:
         middle = (first + last) // 2
-        return _fence(axis, line, first, middle, heights, ceiling, cell, drop, step_tolerance) + _fence(
-            axis, line, middle + 1, last, heights, ceiling, cell, drop, step_tolerance
+        return _fence(axis, line, first, middle, heights, ceiling, cell, drop, step_tolerance, bottom) + _fence(
+            axis, line, middle + 1, last, heights, ceiling, cell, drop, step_tolerance, bottom
         )
     centre = (first + last + 1) / 2 * cell
     offset = line * cell
     x, z, yaw = (centre, offset, 0.0) if axis == "x" else (offset, centre, -90.0)
-    floor = min(ground) - drop
+    floor = min(ground) - drop if bottom is None else min(min(ground) - drop, bottom)
     return [{"center": [x, (ceiling + floor) / 2, z], "size": [(last - first + 1) * cell + 2, ceiling - floor, 2], "yaw": yaw}]
 
 

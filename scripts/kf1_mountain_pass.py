@@ -66,6 +66,7 @@ LORRY_PART_MESHES = frozenset(
     {"KF-MountainPass.GUP-LorryDoorLeft", "KF-MountainPass.GUP-LorryDoorRight", "KF-MountainPass.GUP-LorryCargoDoor"}
 )
 FLAT_HEIGHT = 32768
+PERIMETER_CELL = geometry.CELL_SIZE  # the fence is built on the collision grid, so a box seals every stretch of its edge
 KILL_FLOOR_Y = -200.0
 SPAWN_CLEARANCE = 2.0
 CHEST_CLEARANCE = 0.5
@@ -585,8 +586,17 @@ def floor_placement(terrain, point, origin, scale, clearance=0, reach=REACH):
     return [round(n, 4) for n in (x, floor + clearance, z)]
 
 
-def walls(terrain):
-    return geometry.perimeter([points for points, _surface in terrain], kill_floor=KILL_FLOOR_Y)
+def walls(collision):
+    """The boxes that fence the player in: the shared perimeter of every collision cell with a floor.
+
+    The ring stands at the outer edge of that collision, the steep collar the player slides down included.
+    """
+    return geometry.perimeter(
+        [points for points, _surface in collision],
+        cell=PERIMETER_CELL,
+        kill_floor=KILL_FLOOR_Y,
+        bottom=KILL_FLOOR_Y,
+    )
 
 
 def bundle_placement_edit():
@@ -1585,11 +1595,12 @@ def unpack_map(meshes, actors, heights, terrain, brushes=(), csg=False, compiled
         append_compiled(meshes, compiled, {brush["name"]: brush for brush in brushes}, materials, rendered, positions, indices, index)
     append_brushes(meshes, compiled.uncarved if compiled is not None else brushes, materials, rendered, positions, indices, index)
     indices = drop_unreachable_terrain(heights, positions, indices, terrain_end, actors, visible)
+    collision = {"positions": [round(n, 4) for n in positions], "indices": indices}
     return {
         "meshes": rendered,
         "materials": materials,
-        "perimeter": walls(terrain),
-        "collision": {"positions": [round(n, 4) for n in positions], "indices": indices},
+        "perimeter": walls(collision_triangles(collision)),
+        "collision": collision,
         "staticMaterialSlots": [
             {"mesh": mesh, "slot": slot, "source": source, "status": status, "texture": texture, "count": count}
             for (mesh, slot, source, status, texture), count in sorted(
