@@ -4,7 +4,7 @@ title: Contain Mountain Pass players at the playable perimeter
 status: To Do
 assignee: []
 created_date: '2026-12-03T02:16:00Z'
-updated_date: '2026-12-03T03:56:00Z'
+updated_date: '2026-12-03T03:59:00Z'
 labels:
   - kf1
   - level
@@ -58,4 +58,6 @@ The former invisible-floor point has no generated floor and is not a standing su
 
 <!-- SECTION:NOTES:BEGIN -->
 Bridge-side playtest: the player reached the side of the bridge intended to be inaccessible at body position (101.106, 17.326, 226.056), cell (10, 13). Live PlayerMovement reported grounded=true on MountainPass(Clone). Screenshot: `.tools/evidence/kf1-bridge-outside-approach.png`. The route used to reach the spot was not captured.
+
+Reported reproduction route for the bridge-side gap: start near (96, 58, 201), then jump over the bridge overpass and mountain to reach the grounded position at (101.106, 17.326, 226.056). The start is approximate and the jump was reported during playtesting; the screenshot captures the landing area.
 <!-- SECTION:NOTES:END -->
