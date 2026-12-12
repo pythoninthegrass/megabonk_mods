@@ -202,3 +202,15 @@ public static class ExtraShrines
         return Distance(point, new Vector3Data(from.X + t * dx, from.Y + t * dy, from.Z + t * dz));
     }
 }
+
+// Vendor rarities waiting for their Shady Guy's own Start to finish, keyed by the object's instance id.
+public sealed class VendorRarityQueue
+{
+    private readonly Dictionary<int, string> _pending = new();
+
+    public void Queue(int objectId, string rarity) => _pending[objectId] = rarity;
+
+    public bool TryTake(int objectId, out string rarity) => _pending.Remove(objectId, out rarity);
+
+    public void Clear() => _pending.Clear();
+}

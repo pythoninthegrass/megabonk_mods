@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using UnityEngine;
 
 namespace MegabonkLevels;
@@ -12,6 +13,7 @@ public static class ExtraShrinesPatch
     private const int CandidateBudget = 256;
 
     private static readonly List<GameObject> _spawned = new();
+    private static readonly VendorRarityQueue _vendorRarities = new();
 
     // Extras belong to the run that spawned them; a fresh generation must never see the old ones.
     public static void ClearStale()
@@ -22,6 +24,7 @@ public static class ExtraShrinesPatch
         }
 
         _spawned.Clear();
+        _vendorRarities.Clear();
     }
 
     public static void Spawn(LevelFile settings, IReadOnlyDictionary<string, GameObject> index, LevelState state,
@@ -266,12 +269,29 @@ public static class ExtraShrinesPatch
         if (golden && charge.goldMaterial != null && charge.meshRenderer != null) charge.meshRenderer.material = charge.goldMaterial;
     }
 
-    // The shop picks its material and item list from rarity when it starts, so the draw is applied before the first frame.
+    // The shop rolls its own rarity in Start, so the draw is held until that has run; see ShadyGuyStartPostfix.
     private static void SetVendorRarity(GameObject shrine, string rarityName)
     {
         var shady = shrine.GetComponentInChildren<InteractableShadyGuy>();
-        if (shady == null || !System.Enum.TryParse<Assets.Scripts.Inventory__Items__Pickups.Items.EItemRarity>(rarityName, out var rarity)) return;
-        shady.rarity = rarity;
+        if (shady != null) _vendorRarities.Queue(shady.GetInstanceID(), rarityName);
+    }
+
+    // Replaces the rarity the game rolled with the queued draw, then redoes what Start derived from it: material, item list and prices.
+    [HarmonyPatch(typeof(InteractableShadyGuy), "Start")]
+    private static class ShadyGuyStartPostfix
+    {
+        private static void Postfix(InteractableShadyGuy __instance)
+        {
+            if (!_vendorRarities.TryTake(__instance.GetInstanceID(), out var name)) return;
+            if (!System.Enum.TryParse<Assets.Scripts.Inventory__Items__Pickups.Items.EItemRarity>(name, out var rarity)) return;
+            __instance.rarity = rarity;
+            var material = name switch { "Epic" => __instance.matEpic, "Legendary" => __instance.matLegendary, _ => __instance.matRare };
+            if (material != null && __instance.meshRenderer != null) __instance.meshRenderer.material = material;
+            __instance.items.Clear();
+            __instance.prices.Clear();
+            __instance.FindItems();
+            __instance.UpdatePrices();
+        }
     }
 
     // Instantiates a trial shrine on the floor point and keeps it only when nothing overlaps it; a tile ground also has to support its footprint. A rejection names the check that failed.
