@@ -1,6 +1,12 @@
 version: "3.0"
 
 tasks:
+  runtime:
+    desc: "Build and validate the vita-runtime display probe"
+    cmds:
+      - task: build
+        vars: { APP: runtime, BUILD_DIR: '${VITA_RUNTIME_BUILD_DIR:-.tools/vita-runtime-build}' }
+
   smoke:
     desc: "Build and validate the native Vita smoke-test VPK"
     cmds:

@@ -1,0 +1,6 @@
+[runtime-orbit] INFO: Orbit start
+[runtime-orbit] INFO: frame=0 tick=0 left=ff30bdff center=ff240f09 right=ff240f09
+[runtime-orbit] INFO: frame=60 tick=60 left=ff240f09 center=ff30bdff right=ff240f09
+[runtime-orbit] INFO: frame=120 tick=120 left=ff240f09 center=ff240f09 right=ff30bdff
+[runtime-orbit] INFO: frame=180 tick=180 left=ff240f09 center=ff30bdff right=ff240f09
+[runtime-orbit] INFO: frame=240 tick=240 left=ff30bdff center=ff240f09 right=ff240f09
