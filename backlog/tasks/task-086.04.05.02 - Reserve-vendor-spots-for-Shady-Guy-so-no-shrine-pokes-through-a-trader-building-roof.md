@@ -42,7 +42,26 @@ The Mountain Pass level lists its three trader-building coordinates (137, 3, -16
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Level field `vendorSpots` added to the level file, equality, validation, `LevelSettings.CopyTo`, and the live-edit copy. `ExtraShrines.Enabled` is true for a non-empty list; `VendorRarities` and `PickVendorRarity` are pure and unit-tested (every rarity occurs across 100 seeds; a seed is deterministic). The Mountain Pass generator writes its trader coordinates to `vendorSpots` through the same `place_vendors()` checks and keeps them out of `shrineSpots`.
+
+Proven here: field round trip, equality, copy, validation, the pure rarity draw, generator output (vendor coordinates in `vendorSpots` only, rejected ones in `skipped` only), Conker Colors output unchanged. Counts: C# 2973 passed, 0 failed; `tests/test_kf1_mountain_pass.py` and `tests/test_conker_colors.py` 192 passed, 16 skipped. Full `uv run pytest`: 3006 passed, 346 skipped, 1 xfailed, 7 failed, 4 errors; all 11 are unrelated to this change: 5 in `test_kf1_lighting.py` read the gitignored `.tools/kf1/export/KF-MountainPass.t3d`, and 6 in `test_pcode_lift_*` run x86-64 binaries that fail with "Bad CPU type in executable" on this arm64 host.
+
+Not proven: the patch behaviour. AC1 "every other kind skips them" holds by construction (generic placement reads only `shrineSpots`) but has no test. AC2 and the in-game half of AC3 and AC4 need the game. `task check` was not run. AC1, AC2, AC3, AC4 and AC6 stay unchecked for that reason.
+
+In-game checks for the reviewer: whether `InteractableShadyGuy.rarity` set right after instantiation makes Start pick the matching material and item list is UNVERIFIED; the namespace of `EItemRarity` is also unverified.
+
+### Uncompiled changes
+All in `src/MegabonkLevels.Mod/extra_shrines_patch.cs`; `live_edit_patch.cs` gets one added named argument `VendorSpots: _randomizationSettings.VendorSpots,`.
+- `Spawn`: the skip-pass early return also requires `settings.VendorSpots is not { Count: > 0 }`; new `vendorKinds` array added to `poolKinds`; two calls to `SpawnVendors(...)`, one after `SpawnAtAuthoredSpots` and one before the final tile-path log.
+- New method `SpawnVendors`.
+- `TryPlaceAtSpot`: new optional parameter `string vendorRarity = null`, a call to `SetVendorRarity` and the rarity in the log line.
+- New method `SetVendorRarity` using `EItemRarity` and `InteractableShadyGuy.rarity`.
+<!-- SECTION:NOTES:END -->
