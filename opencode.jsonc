@@ -82,6 +82,7 @@
       },
       "megabonk": {
         "type": "local",
+        "protocol": "2026-07-28",
         "command": [
           "uvx",
           "--from",
@@ -91,6 +92,18 @@
         "environment": {
           "MEGABONK_REPO": "{env:MEGABONK_REPO}"
         }
+      },
+      "vita": {
+        "type": "local",
+        "protocol": "2026-07-28",
+        "command": [
+          "uvx",
+          "--python",
+          "3.13",
+          "--from",
+          "git+https://github.com/pythoninthegrass/vita_mcp",
+          "vita-mcp"
+        ]
       },
       "osascript": {
         "type": "local",
