@@ -2731,7 +2731,8 @@ def test_make_level_places_the_vendor_coordinates_that_pass_and_reports_the_rest
     actors = anchored_actors(("PlayerStart", (0, 0, 0), 0), ("ZombieVolume", (4, 0, 0), 0))
     skipped = []
     level = kf1.make_level(with_surfaces(ground(-30, -30, 30, 30)), actors, skipped, heights=heights, visible=visible)
-    assert [tuple(spot) for spot in level["shrineSpots"]] == [(6.0, 0.0, 4.0)]
+    assert [tuple(spot) for spot in level["vendorSpots"]] == [(6.0, 0.0, 4.0)]
+    assert level["shrineSpots"] == []
     vendor = [item for item in skipped if item.startswith("Vendor")]
     assert len(vendor) == 2
     assert any(item.startswith("Vendor (100, 0, 100):") and "No floor" in item for item in vendor)
@@ -2745,7 +2746,28 @@ def test_make_level_reports_a_vendor_coordinate_buried_under_the_terrain(monkeyp
     skipped = []
     level = kf1.make_level(with_surfaces(ground(-30, -30, 30, 30)), actors, skipped, heights=heights)
     assert level["shrineSpots"] == []
+    assert level["vendorSpots"] == []
     assert skipped == ["Vendor (6, 0, 4): buried under the terrain"]
+
+
+def test_make_level_keeps_vendor_coordinates_out_of_the_shrine_spots(monkeypatch):
+    heights = terrain_grid(lambda x, z: 0.0)
+    monkeypatch.setattr(kf1, "VENDOR_COORDINATES", ((6, 0, 4), (-6, 0, 4)))
+    actors = anchored_actors(("PlayerStart", (0, 0, 0), 0), ("ZombieVolume", (4, 0, 0), 0))
+    level = kf1.make_level(with_surfaces(ground(-30, -30, 30, 30)), actors, [], heights=heights)
+    vendors = {tuple(spot) for spot in level["vendorSpots"]}
+    assert vendors == {(6.0, 0.0, 4.0), (-6.0, 0.0, 4.0)}
+    assert vendors.isdisjoint(tuple(spot) for spot in level["shrineSpots"])
+
+
+def test_vendor_spots_is_a_level_field():
+    assert "vendorSpots" in kf1.LEVEL_FIELDS
+
+
+def test_the_shady_guy_guarantee_and_shrine_budget_are_unchanged_by_vendor_spots():
+    level = kf1.make_level(level_terrain(), level_actors(("PlayerStart", 0, 0, 0), ("ZombieVolume", 64, 0, 0)))
+    assert level["guaranteedShrineKinds"][0] == "shadyGuy"
+    assert level["extraShrines"] + len(level["guaranteedShrineKinds"]) == kf1.SHRINE_TOTAL
 
 
 def test_vendor_coordinates_are_the_three_trader_buildings():

@@ -214,6 +214,63 @@ public class LevelFileTests
     }
 
     [Fact]
+    public void RoundTrip_VendorSpots_Survive()
+    {
+        var level = FromScratchLevel(""","vendorSpots":[[1,2,3],[4,5,6]]""");
+
+        var restored = LevelFileSerializer.DeserializeWithMigration(LevelFileSerializer.Serialize(level));
+
+        Assert.Equal(2, restored.VendorSpots.Count);
+        Assert.Equal(new float[] { 4, 5, 6 }, restored.VendorSpots[1]);
+        Assert.Equal(level, restored);
+    }
+
+    [Fact]
+    public void Deserialize_WithoutVendorSpotsKey_LeavesThemNull()
+    {
+        Assert.Null(FromScratchLevel().VendorSpots);
+        Assert.DoesNotContain("vendorSpots", LevelFileSerializer.Serialize(FromScratchLevel()));
+    }
+
+    [Fact]
+    public void Equals_LevelsDifferingOnlyInVendorSpots_AreNotEqual()
+    {
+        var spots = new[] { new float[] { 1, 2, 3 } };
+        Assert.NotEqual(SampleLevel(), SampleLevel() with { VendorSpots = spots });
+    }
+
+    [Fact]
+    public void CopyTo_CarriesVendorSpots()
+    {
+        var spots = new[] { new float[] { 1, 2, 3 } };
+        var changed = SampleLevel() with { VendorSpots = spots };
+        Assert.Equal(changed, LevelSettings.CopyTo(changed, SampleLevel()));
+    }
+
+    [Theory]
+    [InlineData("[[1,2]]")]
+    [InlineData("[[1,2,3,4]]")]
+    [InlineData("[null]")]
+    public void Validate_VendorSpotsWithoutThreeCoordinates_AreRejected(string spots)
+    {
+        var level = FromScratchLevel($",\"vendorSpots\":{spots}");
+        Assert.Throws<ArgumentException>(() => LevelFileValidator.Validate(level));
+    }
+
+    [Fact]
+    public void Validate_VendorSpotsWithANonFiniteCoordinate_AreRejected()
+    {
+        var level = FromScratchLevel() with { VendorSpots = new[] { new[] { 1f, float.NaN, 3f } } };
+        Assert.Throws<ArgumentException>(() => LevelFileValidator.Validate(level));
+    }
+
+    [Fact]
+    public void Validate_VendorSpotsWithThreeFiniteCoordinates_AreAccepted()
+    {
+        LevelFileValidator.Validate(FromScratchLevel(""","vendorSpots":[[1,2,3]]"""));
+    }
+
+    [Fact]
     public void Validate_PitRecoveryInlandWithoutDamage_IsRejected()
     {
         Assert.Throws<ArgumentException>(() => LevelFileValidator.Validate(FromScratchLevel() with { PitRecoveryInland = true }));

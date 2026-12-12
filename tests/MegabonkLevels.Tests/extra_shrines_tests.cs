@@ -280,6 +280,32 @@ public class ExtraShrinesTests
     }
 
     [Fact]
+    public void VendorSpotsEnableThePassAndAnEmptyListDoesNot()
+    {
+        Assert.True(ExtraShrines.Enabled(Level() with { VendorSpots = new[] { new float[] { 1, 2, 3 } } }));
+        Assert.False(ExtraShrines.Enabled(Level() with { VendorSpots = System.Array.Empty<float[]>() }));
+    }
+
+    [Fact]
+    public void VendorRaritiesAreRareEpicAndLegendary()
+    {
+        Assert.Equal(new[] { "Rare", "Epic", "Legendary" }, ExtraShrines.VendorRarities);
+    }
+
+    [Fact]
+    public void PickVendorRarityUsesEveryRarityAcrossSeeds()
+    {
+        var picks = Enumerable.Range(0, 100).Select(seed => ExtraShrines.PickVendorRarity(new Random(seed))).ToHashSet();
+        Assert.Equal(ExtraShrines.VendorRarities.OrderBy(n => n), picks.OrderBy(n => n));
+    }
+
+    [Fact]
+    public void PickVendorRarityIsDeterministicForASeed()
+    {
+        Assert.Equal(ExtraShrines.PickVendorRarity(new Random(42)), ExtraShrines.PickVendorRarity(new Random(42)));
+    }
+
+    [Fact]
     public void ARangeEnablesThePassEvenWithAZeroMinimum()
     {
         Assert.True(ExtraShrines.Enabled(Level() with { ExtraShrines = 0, ExtraShrinesMax = 3 }));
