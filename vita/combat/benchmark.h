@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "combat.h"
 
 enum {
     BENCHMARK_BUDGET_US = 33300, BENCHMARK_HITCH_US = 50000,
@@ -32,6 +33,8 @@ bool benchmark_summarize(const uint32_t *intervals, size_t count, uint32_t *scra
 bool benchmark_matched_pair(BenchmarkWorkload gathered, BenchmarkWorkload scattered);
 bool benchmark_trial(unsigned index, BenchmarkTrial *trial);
 bool benchmark_gate_trial(unsigned index, BenchmarkTrial *trial);
+bool benchmark_profile_trial(unsigned index, BenchmarkTrial *trial);
 bool benchmark_gate_density(BenchmarkWorkload work);
+void benchmark_sample(BenchmarkWorkload *work, const Combat *game);
 
 #endif

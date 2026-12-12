@@ -30,6 +30,14 @@ static int compare_intervals(const void *left, const void *right)
     return (a > b) - (a < b);
 }
 
+bool benchmark_profile_trial(unsigned index, BenchmarkTrial *trial)
+{
+    if (index >= 2 * BENCHMARK_GATE_TRIALS)
+        return false;
+    *trial = scheduled_trial(index, index < BENCHMARK_GATE_TRIALS ? BENCHMARK_GATE_COUNT : 240);
+    return true;
+}
+
 static size_t percentile_index(size_t count, unsigned percentile)
 {
     return count / 100 * percentile + (count % 100 * percentile + 99) / 100 - 1;
@@ -64,6 +72,25 @@ static bool valid_workload(BenchmarkWorkload work)
 {
     return work.target_live && work.samples && work.live_min == work.target_live &&
            work.live_max == work.target_live && work.near_sum <= (uint64_t)work.target_live * work.samples;
+}
+
+void benchmark_sample(BenchmarkWorkload *work, const Combat *game)
+{
+    unsigned near = 0;
+    if (game->live < work->live_min)
+        work->live_min = game->live;
+    if (game->live > work->live_max)
+        work->live_max = game->live;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        const CombatEnemy *enemy = &game->enemies[i];
+        float x = enemy->position.x - game->player.x, z = enemy->position.z - game->player.z;
+        if (enemy->hp && x * x + z * z <= 64)
+            ++near;
+    }
+    if (near < work->near_min)
+        work->near_min = near;
+    work->near_sum += near;
+    ++work->samples;
 }
 
 bool benchmark_matched_pair(BenchmarkWorkload gathered, BenchmarkWorkload scattered)

@@ -34,6 +34,41 @@ Press **B** at the title for benchmark setup. Left and right adjust the count in
 
 `mise exec -- task vita:combat:desktop` builds and tests without opening a window. Run `.tools/combat-desktop/test_desktop` for the same input and pixel checks in a Mac window, or `.tools/combat-desktop/forest-combat` to play directly. Keep `font.ttf` in the build directory.
 
+## Compare native macOS and Vita3K frame pacing
+
+Use the desktop dependencies above, VitaSDK and the stock Vita3K SDL frontend. The wrapper expects macOS `/usr/bin/time` and GNU `timeout`. It uses `.tools/Vita3K.app/Contents/MacOS/Vita3K` unless `VITA3K` names another executable. Run each probe separately, keeping its window visible at the original size:
+
+```sh
+mise exec -- task vita:combat:profile
+mise exec -- bash vita/combat/profile.sh mac
+mise exec -- bash vita/combat/profile.sh vita3k
+```
+
+The release builds use a separate native executable and `MBVK00006`. The emulator gets a fresh filesystem, Vulkan at 1× resolution and v-sync, with control and readback disabled. Each run takes about 67 seconds plus startup. The wrapper allows up to 85 seconds for Vita3K and requires a completion marker even if the frontend stays open after the guest exits.
+
+Each run starts a fresh simulation for every trial, applies neutral input and alternates which layout goes first in each pair. Each of 96 and 240 enemies gets three gathered/scattered pairs. After 500 ms of warmup, each trial records at least five seconds of frame intervals. Every 250 ms the probe samples the live count and the number of enemies within eight units. A pair fails if either sampled live count differs from the target or if the gathered mean does not exceed the scattered mean.
+
+The wrapper prints the evidence directory. `run.log` holds individual trial summaries, workload checks and peak resident memory in bytes. Recompute the pooled nearest-rank percentiles and FPS with `mise exec -- uv run --no-project python vita/combat/report.py <frames.csv>`. The native CSV is at the root of the evidence directory and the guest CSV is under `ux0/data/combat-profile/`. FPS is interval count divided by total measured time, with warmup and report writes excluded.
+
+The native clock measures the loop after SDL presentation and the requested frame delay. The guest clock measures the loop after the GXM buffer swap returns. Both include waiting. Neither measures GPU execution time, physical display latches or maximum throughput. The [handheld measurements](vita-combat.md) use a separate vblank verification path. Host peak RSS covers the whole run, including startup, and Vita3K's figure includes the emulator.
+
+### Apple M4 results
+
+The native SDL2 Metal run at 960×544 used 86.7 MiB peak RSS. The mean number of nearby enemies was 86 gathered versus 0 scattered at 96 live, and about 230.5 versus 66.8 at 240 live. The observed cadence stayed near 51.5 FPS despite the 60 Hz simulation. The small spread across workloads makes the desktop frame delay worth measuring separately before attributing the gap to the simulation or renderer.
+
+| Backend | Live | Layout | Intervals | FPS | p95 ms | p99 ms | Max ms | Over 33.3 ms | Over 50 ms |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SDL2 | 96 | Gathered | 773 | 51.44 | 20.810 | 20.820 | 20.825 | 0 | 0 |
+| SDL2 | 96 | Scattered | 776 | 51.68 | 20.757 | 20.821 | 20.947 | 0 | 0 |
+| SDL2 | 240 | Gathered | 775 | 51.62 | 20.702 | 20.746 | 20.803 | 0 | 0 |
+| SDL2 | 240 | Scattered | 778 | 51.71 | 20.772 | 20.807 | 22.822 | 0 | 0 |
+| Vita3K | 96 | Gathered | 901 | 59.99 | 19.932 | 20.528 | 20.779 | 0 | 0 |
+| Vita3K | 96 | Scattered | 902 | 60.00 | 19.772 | 20.596 | 20.798 | 0 | 0 |
+| Vita3K | 240 | Gathered | 902 | 59.93 | 20.106 | 20.603 | 30.564 | 0 | 0 |
+| Vita3K | 240 | Scattered | 903 | 59.99 | 20.074 | 20.523 | 20.817 | 0 | 0 |
+
+Stock Vita3K v0.2.1 `4579-3bae7db7` peaked at 387.1 MiB RSS. The guest averaged 84.9 nearby enemies gathered versus 0 scattered at 96 live, and 230.6 versus 66.9 at 240 live. All 24 trials held the requested live count at every sample. The longest interval was 30.564 ms in the third 240-enemy gathered emulator trial.
+
 ## Run
 
 Use the [Vita3K desktop release](https://github.com/Vita3K/Vita3K/releases/tag/continuous) with the SDL frontend and GNU `timeout`. Put the macOS app in `.tools/Vita3K.app` or set `VITA3K` to the executable. Run from the repository root:

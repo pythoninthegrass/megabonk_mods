@@ -1,6 +1,14 @@
 version: "3.0"
 
 tasks:
+  combat:profile:
+    desc: Build release timing probes for SDL2 and Vita3K
+    cmds:
+      - cmake -S vita/combat -B .tools/profile-mac -DCMAKE_BUILD_TYPE=Release -DCOMBAT_DESKTOP=ON -DCOMBAT_PROFILE=ON
+      - cmake --build .tools/profile-mac --target combat-profile --parallel
+      - task: build
+        vars: { APP: combat, BUILD_DIR: '.tools/profile-vita', OPTIONS: '-DCOMBAT_PROFILE=ON' }
+
   combat:desktop:
     desc: Build and test native SDL2 combat
     cmds:

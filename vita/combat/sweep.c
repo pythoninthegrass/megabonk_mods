@@ -93,25 +93,6 @@ static void clocks(int out[4])
     out[3] = scePowerGetGpuXbarClockFrequency();
 }
 
-static void sample_density(const Combat *game)
-{
-    unsigned near = 0;
-    if (game->live < workload.live_min)
-        workload.live_min = game->live;
-    if (game->live > workload.live_max)
-        workload.live_max = game->live;
-    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
-        const CombatEnemy *enemy = &game->enemies[i];
-        float x = enemy->position.x - game->player.x, z = enemy->position.z - game->player.z;
-        if (enemy->hp && x * x + z * z <= 64)
-            ++near;
-    }
-    if (near < workload.near_min)
-        workload.near_min = near;
-    workload.near_sum += near;
-    ++workload.samples;
-}
-
 static void end_capture(void)
 {
     sceGxmDisplayQueueFinish();
@@ -225,7 +206,7 @@ void sweep_update(Combat *game)
     if (!measuring)
         return;
     if (now >= next_sample) {
-        sample_density(game);
+        benchmark_sample(&workload, game);
         sample_memory();
         next_sample += 250000;
     }

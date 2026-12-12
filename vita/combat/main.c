@@ -147,7 +147,7 @@ bool desktop_step(CombatView *view, uint64_t elapsed)
     previous = pad.buttons;
     return advance_frame(view, pressed, runtime_input(&pad), elapsed);
 }
-#else
+#elif !defined(COMBAT_PROFILE)
 int main(void)
 {
     sweep_memory_baseline();
@@ -202,5 +202,20 @@ int main(void)
     vr_platform_shutdown();
 #endif
     return 0;
+}
+#endif
+
+#ifdef COMBAT_PROFILE
+void profile_begin(unsigned count, bool scattered)
+{
+    accumulator = 0;
+    combat_benchmark(&game, count, scattered);
+}
+
+const Combat *profile_frame(uint64_t elapsed)
+{
+    CombatView view = {.screen = SCREEN_RUN};
+    advance_frame(&view, 0, (CombatInput){0}, elapsed);
+    return &game;
 }
 #endif

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -eu
+
+emulator="${VITA3K:-$PWD/.tools/Vita3K.app/Contents/MacOS/Vita3K}"
+vpk="$PWD/.tools/profile-vita/megabonk-vita-combat.vpk"
+case "${1:-}" in
+    mac)
+        root="$(mktemp -d "$PWD/.tools/mac-profile.XXXXXXXX")"
+        echo "Native evidence: $root"
+        binary="$PWD/.tools/profile-mac/combat-profile"
+        (cd "$root" && /usr/bin/time -l "$binary" >run.log 2>&1)
+        frames="$root/frames.csv"
+        ;;
+    vita3k)
+        root="$(mktemp -d "$PWD/.tools/vita3k-profile.XXXXXXXX")"
+        echo "Vita3K evidence: $root"
+        unset ORBIT_READBACK VITA_MCP_CONTROL_DIR
+        printf "pref-path: '%s/'\ninitial-setup: true\nbackend-renderer: Vulkan\nresolution-multiplier: 1\nv-sync: true\n" \
+            "${root//\'/\'\'}" > "$root/config.yml"
+        status=0
+        /usr/bin/time -l timeout -k 5 85 "$emulator" --frontend sdl -f -c "$root/config.yml" "$vpk" \
+            > "$root/run.log" 2>&1 || status=$?
+        if [[ $status != 0 && $status != 124 ]]; then
+            tail -25 "$root/run.log" >&2
+            exit "$status"
+        fi
+        frames="$root/ux0/data/combat-profile/frames.csv"
+        ;;
+    *)
+        echo "Usage: bash vita/combat/profile.sh mac|vita3k" >&2
+        exit 2
+        ;;
+esac
+grep -q 'profile complete' "$root/run.log" || { tail -25 "$root/run.log" >&2; exit 1; }
+grep 'maximum resident set size' "$root/run.log"
+uv run --no-project python vita/combat/report.py "$frames"

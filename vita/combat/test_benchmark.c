@@ -54,6 +54,24 @@ int main(void)
         assert(gate.scattered == ((i % 2) != (i / 2 % 2)));
     }
     assert(!benchmark_gate_trial(BENCHMARK_GATE_TRIALS, &last));
+    for (unsigned i = 0; i < 12; ++i) {
+        BenchmarkTrial trial;
+        assert(benchmark_profile_trial(i, &trial));
+        assert(trial.count == (i < 6 ? 96 : 240));
+        assert(trial.repeat == i / 2 % 3 + 1);
+        assert(trial.scattered == ((i % 2) != (i / 2 % 2)));
+    }
+    assert(!benchmark_profile_trial(12, &last));
+    Combat game = {.live = 2, .player = {1, 1}};
+    game.enemies[0] = (CombatEnemy){.hp = 1, .position = {1, 9}};
+    game.enemies[1] = (CombatEnemy){.hp = 1, .position = {1, 10}};
+    BenchmarkWorkload work = {.live_min = UINT32_MAX, .near_min = UINT32_MAX};
+    benchmark_sample(&work, &game);
+    game.enemies[0].hp = 0;
+    --game.live;
+    benchmark_sample(&work, &game);
+    assert(work.live_min == 1 && work.live_max == 2 && work.samples == 2);
+    assert(work.near_min == 0 && work.near_sum == 1);
     assert(benchmark_gate_density((BenchmarkWorkload){.target_live = 96, .live_min = 96, .live_max = 96,
                                                        .near_sum = 12, .samples = 2, .near_min = 5}));
     assert(!benchmark_gate_density((BenchmarkWorkload){.target_live = 96, .live_min = 96, .live_max = 96,
