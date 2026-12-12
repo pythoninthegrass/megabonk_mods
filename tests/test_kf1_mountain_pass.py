@@ -1019,6 +1019,14 @@ def test_make_level_only_emits_fields_the_runtime_already_reads():
     assert level["schemaVersion"] == 4
     assert level["baseline"] == "none"
     assert {"grid", "spawn", "bossSpawner"} <= set(level)
+    assert "pitRecoveryDamage" in kf1.LEVEL_FIELDS
+
+
+def test_make_level_returns_pit_falls_rather_than_killing_them():
+    """The health penalty matches the Conker Colors level, which is the only other level that recovers."""
+    level = kf1.make_level(level_terrain(), level_actors(("PlayerStart", 0, 0, 0), ("ZombieVolume", 64, 0, 0)))
+    assert level["pitRecoveryDamage"] == 15
+    assert level["killFloorY"] < -34
 
 
 def test_shrine_spots_include_grounded_path_nodes_beyond_the_maximum_shrine_count():
