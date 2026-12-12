@@ -306,6 +306,26 @@ public class ExtraShrinesTests
     }
 
     [Fact]
+    public void AQueuedVendorRarityIsTakenOnceByItsObjectId()
+    {
+        var pending = new VendorRarityQueue();
+        pending.Queue(7, "Epic");
+        Assert.False(pending.TryTake(8, out _));
+        Assert.True(pending.TryTake(7, out var rarity));
+        Assert.Equal("Epic", rarity);
+        Assert.False(pending.TryTake(7, out _));
+    }
+
+    [Fact]
+    public void ClearingTheVendorRarityQueueDropsEveryPendingRarity()
+    {
+        var pending = new VendorRarityQueue();
+        pending.Queue(1, "Rare");
+        pending.Clear();
+        Assert.False(pending.TryTake(1, out _));
+    }
+
+    [Fact]
     public void ARangeEnablesThePassEvenWithAZeroMinimum()
     {
         Assert.True(ExtraShrines.Enabled(Level() with { ExtraShrines = 0, ExtraShrinesMax = 3 }));
