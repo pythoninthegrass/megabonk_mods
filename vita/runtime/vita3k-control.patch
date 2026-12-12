@@ -1,0 +1,188 @@
+diff --git a/vita3k/ctrl/src/ctrl.cpp b/vita3k/ctrl/src/ctrl.cpp
+index 30e4606..e39ee49 100644
+--- a/vita3k/ctrl/src/ctrl.cpp
++++ b/vita3k/ctrl/src/ctrl.cpp
+@@ -27,2 +27,3 @@
+ #include <util/log.h>
++#include <util/vita_control.h>
+
+@@ -359,2 +360,4 @@ static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool n
+
++    if (port == 1)
++        vita_control::apply(buttons, axes);
+     reset_axes();
+diff --git a/vita3k/renderer/src/batch.cpp b/vita3k/renderer/src/batch.cpp
+index 1c45dde..eb5c8d9 100644
+--- a/vita3k/renderer/src/batch.cpp
++++ b/vita3k/renderer/src/batch.cpp
+@@ -38,2 +38,5 @@
+ #include <thread>
++#ifdef __APPLE__
++#include "control.h"
++#endif
+
+@@ -351,2 +354,5 @@ static void render_loop(renderer::State &state, DisplayState &display, GxmState
+     unsigned orbit_samples = 0;
++#ifdef __APPLE__
++    VitaControlSocket control;
++#endif
+     while (!state.render_abort.load(std::memory_order_relaxed)) {
+@@ -397,2 +403,5 @@ static void render_loop(renderer::State &state, DisplayState &display, GxmState
+         state.async_flip_requested.store(false, std::memory_order_relaxed);
++#ifdef __APPLE__
++        control.service(state, display);
++#endif
+
+diff --git a/vita3k/renderer/src/control.h b/vita3k/renderer/src/control.h
+new file mode 100644
+index 0000000..a26aa99
+--- /dev/null
++++ b/vita3k/renderer/src/control.h
+@@ -0,0 +1,107 @@
++#pragma once
++
++#include <SDL3/SDL_events.h>
++#include <arpa/inet.h>
++#include <fcntl.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/un.h>
++#include <unistd.h>
++#include <util/vita_control.h>
++
++class VitaControlSocket {
++    int listener = -1;
++    sockaddr_un address{};
++
++    static bool send_all(int fd, const void *data, size_t size) {
++        auto bytes = static_cast<const char *>(data);
++        while (size) {
++            auto sent = send(fd, bytes, size, 0);
++            if (sent <= 0)
++                return false;
++            bytes += sent;
++            size -= sent;
++        }
++        return true;
++    }
++
++    static void handle(int fd, renderer::State &state, DisplayState &display) {
++        int yes = 1;
++        timeval limit{0, 250000};
++        if (fcntl(fd, F_SETFL, 0) || setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof(yes))
++            || setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit))
++            || setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof(limit)))
++            return;
++        uint32_t command[3];
++        if (recv(fd, command, sizeof(command), MSG_WAITALL) != sizeof(command))
++            return;
++        uint32_t w = 0, h = 0;
++        std::vector<uint32_t> pixels;
++        switch (ntohl(command[0])) {
++        case 1:
++            pixels = state.dump_frame(display, w, h);
++            if (!w || !h || w > 4096 || h > 4096 || pixels.size() != size_t(w) * h)
++                return;
++            break;
++        case 2:
++            if (!vita_control::press(ntohl(command[1]), ntohl(command[2])))
++                return;
++            break;
++        case 3: {
++            SDL_Event event{};
++            event.type = SDL_EVENT_QUIT;
++            if (!SDL_PushEvent(&event))
++                return;
++            break;
++        }
++        default:
++            return;
++        }
++        uint32_t header[] = {htonl(w), htonl(h)};
++        if (send_all(fd, header, sizeof(header)))
++            send_all(fd, pixels.data(), pixels.size() * 4);
++    }
++
++public:
++    VitaControlSocket() {
++        const char *dir = std::getenv("VITA_MCP_CONTROL_DIR");
++        struct stat info{};
++        if (!dir || dir[0] != '/' || lstat(dir, &info) || !S_ISDIR(info.st_mode)
++            || info.st_uid != getuid() || (info.st_mode & 077))
++            return;
++        address.sun_family = AF_UNIX;
++        if (snprintf(address.sun_path, sizeof(address.sun_path), "%s/%d.sock", dir, getpid()) >= int(sizeof(address.sun_path)))
++            return;
++        int fd = socket(AF_UNIX, SOCK_STREAM, 0);
++        if (fd < 0)
++            return;
++        if (fcntl(fd, F_SETFL, O_NONBLOCK) || bind(fd, reinterpret_cast<sockaddr *>(&address), sizeof(address))) {
++            close(fd);
++            return;
++        }
++        if (listen(fd, 4)) {
++            unlink(address.sun_path);
++            close(fd);
++            return;
++        }
++        listener = fd;
++        LOG_INFO("Vita control socket ready");
++    }
++
++    ~VitaControlSocket() {
++        if (listener >= 0) {
++            close(listener);
++            unlink(address.sun_path);
++        }
++    }
++
++    void service(renderer::State &state, DisplayState &display) {
++        if (listener < 0)
++            return;
++        int fd = accept(listener, nullptr, nullptr);
++        if (fd >= 0) {
++            handle(fd, state, display);
++            close(fd);
++        }
++    }
++};
+diff --git a/vita3k/util/include/util/vita_control.h b/vita3k/util/include/util/vita_control.h
+new file mode 100644
+index 0000000..6f695b5
+--- /dev/null
++++ b/vita3k/util/include/util/vita_control.h
+@@ -0,0 +1,34 @@
++#pragma once
++
++#include <array>
++#include <chrono>
++#include <cstdint>
++#include <mutex>
++
++namespace vita_control {
++inline std::mutex lock;
++inline uint32_t held = 0;
++inline std::chrono::steady_clock::time_point until;
++
++inline bool press(uint32_t mask, uint32_t ms) {
++    std::lock_guard guard(lock);
++    auto now = std::chrono::steady_clock::now();
++    if (now < until || !ms || ms > 2000 || !mask || (mask & ~0xfff3f9u))
++        return false;
++    held = mask;
++    until = now + std::chrono::milliseconds(ms);
++    return true;
++}
++
++inline void apply(uint32_t &buttons, std::array<float, 4> &axes) {
++    std::lock_guard guard(lock);
++    if (std::chrono::steady_clock::now() >= until)
++        return;
++    buttons |= held & 0xffff;
++    for (unsigned i = 0; i < axes.size(); ++i) {
++        unsigned pair = (held >> (16 + i * 2)) & 3;
++        if (pair)
++            axes[i] = pair == 1 ? -1.f : 1.f;
++    }
++}
++}

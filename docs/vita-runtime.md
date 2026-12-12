@@ -1,0 +1,145 @@
+# Runtime Orbit in Vita3K
+
+Runtime Orbit (`MBVK00003`) draws an amber diamond and twelve orbiting satellites. It uses [vita-runtime](https://github.com/ryannoble/vita-runtime) for drawing, Vita platform services, logging and controller polling. The host and ARM builds use the same software rasterizer. The Vita executable copies its RGBA output into alternating 960×544 display buffers and waits for vblank. It reserves 12 MiB of heap and 4 MiB of CDRAM for the two buffers.
+
+This tests a portable C scene and the emulator display path. It does not exercise the upstream vitaGL backend, shader compilation, audio, Unity, or game data. It provides no physical hardware timing evidence.
+
+## Build and test
+
+From the repository root, use the [Vita smoke test toolchain](vita-smoke.md), CMake and Git. The dependency lives in the ignored `.tools` directory. For a fresh checkout:
+
+```sh
+git clone https://github.com/ryannoble/vita-runtime.git .tools/vita-runtime
+git -C .tools/vita-runtime checkout --detach 4f88eedd4e90b414c1aeab40b3efa4f79fb3e4e3
+mise exec -- cmake -S vita/runtime -B .tools/orbit-host -DHOST_TEST=ON
+mise exec -- cmake --build .tools/orbit-host
+mise exec -- ctest --test-dir .tools/orbit-host -R '^marker$' --output-on-failure
+mise exec -- task vita:runtime
+```
+
+The host test checks the marker's position and that it leaves the previous location. The build validates `.tools/vita-runtime-build/megabonk-vita-runtime.vpk`. Set `VITA_RUNTIME_BUILD_DIR` to override the output directory.
+
+## Native macOS combat
+
+Use the pinned `.tools/vita-runtime` checkout above, CMake, SDL2, SDL2_ttf and pkg-config. The desktop target runs the same combat simulation and 60 Hz fixed-step loop as the handheld build. It does not require VitaSDK, firmware or Vita3K. The first configure downloads the hash-verified ABeeZee font and its license.
+
+```sh
+brew install cmake pkgconf sdl2 sdl2_ttf
+mise exec -- task vita:combat:play
+```
+
+Press **Enter** to play or confirm, **WASD** to move, the **arrow keys** to aim or navigate, and **E** to interact. **Esc** returns to the title or quits there. The vita-runtime SDL2 backend also accepts a game controller: use both sticks, the D-pad, A to confirm, X to interact, Y for benchmark setup and Start to go back.
+
+Press **B** at the title for benchmark setup. Left and right adjust the count in steps of 24 through 240; up and down select gathered and scattered layouts. Press Enter to start and E to reset. Hardware timing sweeps and memory checks remain Vita-only. SDL draws the projected boxes back to front rather than using the GXM depth buffer, so overlapping geometry can differ.
+
+`mise exec -- task vita:combat:desktop` builds and tests without opening a window. Run `.tools/combat-desktop/test_desktop` for the same input and pixel checks in a Mac window, or `.tools/combat-desktop/forest-combat` to play directly. Keep `font.ttf` in the build directory.
+
+## Compare native macOS and Vita3K frame pacing
+
+Use the desktop dependencies above, VitaSDK and the stock Vita3K SDL frontend. The wrapper expects macOS `/usr/bin/time` and GNU `timeout`. It uses `.tools/Vita3K.app/Contents/MacOS/Vita3K` unless `VITA3K` names another executable. Run each probe separately, keeping its window visible at the original size:
+
+```sh
+mise exec -- task vita:combat:profile
+mise exec -- bash vita/combat/profile.sh mac
+mise exec -- bash vita/combat/profile.sh vita3k
+```
+
+The release builds use a separate native executable and `MBVK00006`. The emulator gets a fresh filesystem, Vulkan at 1× resolution and v-sync, with control and readback disabled. Each run takes about 67 seconds plus startup. The wrapper allows up to 85 seconds for Vita3K and requires a completion marker even if the frontend stays open after the guest exits.
+
+Each run starts a fresh simulation for every trial, applies neutral input and alternates which layout goes first in each pair. Each of 96 and 240 enemies gets three gathered/scattered pairs. After 500 ms of warmup, each trial records at least five seconds of frame intervals. Every 250 ms the probe samples the live count and the number of enemies within eight units. A pair fails if either sampled live count differs from the target or if the gathered mean does not exceed the scattered mean.
+
+The wrapper prints the evidence directory. `run.log` holds individual trial summaries, workload checks and peak resident memory in bytes. Recompute the pooled nearest-rank percentiles and FPS with `mise exec -- uv run --no-project python vita/combat/report.py <frames.csv>`. The native CSV is at the root of the evidence directory and the guest CSV is under `ux0/data/combat-profile/`. FPS is interval count divided by total measured time, with warmup and report writes excluded.
+
+The native clock measures the loop after SDL presentation and the requested frame delay. The guest clock measures the loop after the GXM buffer swap returns. Both include waiting. Neither measures GPU execution time, physical display latches or maximum throughput. The [handheld measurements](vita-combat.md) use a separate vblank verification path. Host peak RSS covers the whole run, including startup, and Vita3K's figure includes the emulator.
+
+### Apple M4 results
+
+The native SDL2 Metal run at 960×544 used 86.7 MiB peak RSS. The mean number of nearby enemies was 86 gathered versus 0 scattered at 96 live, and about 230.5 versus 66.8 at 240 live. The observed cadence stayed near 51.5 FPS despite the 60 Hz simulation. The small spread across workloads makes the desktop frame delay worth measuring separately before attributing the gap to the simulation or renderer.
+
+| Backend | Live | Layout | Intervals | FPS | p95 ms | p99 ms | Max ms | Over 33.3 ms | Over 50 ms |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SDL2 | 96 | Gathered | 773 | 51.44 | 20.810 | 20.820 | 20.825 | 0 | 0 |
+| SDL2 | 96 | Scattered | 776 | 51.68 | 20.757 | 20.821 | 20.947 | 0 | 0 |
+| SDL2 | 240 | Gathered | 775 | 51.62 | 20.702 | 20.746 | 20.803 | 0 | 0 |
+| SDL2 | 240 | Scattered | 778 | 51.71 | 20.772 | 20.807 | 22.822 | 0 | 0 |
+| Vita3K | 96 | Gathered | 901 | 59.99 | 19.932 | 20.528 | 20.779 | 0 | 0 |
+| Vita3K | 96 | Scattered | 902 | 60.00 | 19.772 | 20.596 | 20.798 | 0 | 0 |
+| Vita3K | 240 | Gathered | 902 | 59.93 | 20.106 | 20.603 | 30.564 | 0 | 0 |
+| Vita3K | 240 | Scattered | 903 | 59.99 | 20.074 | 20.523 | 20.817 | 0 | 0 |
+
+Stock Vita3K v0.2.1 `4579-3bae7db7` peaked at 387.1 MiB RSS. The guest averaged 84.9 nearby enemies gathered versus 0 scattered at 96 live, and 230.6 versus 66.9 at 240 live. All 24 trials held the requested live count at every sample. The longest interval was 30.564 ms in the third 240-enemy gathered emulator trial.
+
+## Run
+
+Use the [Vita3K desktop release](https://github.com/Vita3K/Vita3K/releases/tag/continuous) with the SDL frontend and GNU `timeout`. Put the macOS app in `.tools/Vita3K.app` or set `VITA3K` to the executable. Run from the repository root:
+
+```sh
+bash vita/runtime/verify.sh
+```
+
+Leave the controls idle. The script creates a fresh `.tools/orbit.*` directory for the virtual filesystem, config and launch log. Vita3K can still write its ordinary application logs and shader cache. The script passes the VPK directly for installation and launch, stops the emulator after 20 seconds and compares the guest's `ux0/data/runtime-orbit/log.txt` against `vita/runtime/expected.txt`. A missing or incomplete log fails the check.
+
+On Apple silicon with Vita3K v0.2.1 `4579-3bae7db7` and Vulkan, a fresh profile without firmware produced the expected left, center, right, center, left sequence at frames 0, 60, 120, 180 and 240. The samples come from the submitted buffer after the display calls succeed, not a screenshot of the compositor. Missing firmware fonts and preloaded modules were logged but did not prevent this scene from running.
+
+For an interactive run, launch the VPK directly. Hold Cross to freeze motion and press Start to exit.
+
+```sh
+.tools/Vita3K.app/Contents/MacOS/Vita3K --frontend sdl .tools/vita-runtime-build/megabonk-vita-runtime.vpk
+```
+
+## Accelerated rendering
+
+`mise exec -- task vita:runtime:gxm` builds `MBVK00004` in `.tools/vita-runtime-gxm/`. It shares the scene and vita-runtime platform, logging and input code with the reference. It uses libvita2d's precompiled shaders and submits 13 triangle strips through GXM per frame. The software rasterizer is excluded from this executable. This tests a native graphics backend, not upstream vitaGL.
+
+For interactive use, launch the accelerated VPK with stock Vita3K:
+
+```sh
+.tools/Vita3K.app/Contents/MacOS/Vita3K --frontend sdl .tools/vita-runtime-gxm/megabonk-vita-runtime.vpk
+```
+
+### Verify Vulkan output on macOS
+
+Vita3K disables Vulkan memory mapping on macOS. Even with surface sync enabled, the guest can read black pixels from display memory. The readback build below uses Vita3K's own `dump_frame` on the render thread after presentation. With `ORBIT_READBACK` set, it logs the three center-row pixels from up to 480 rendered frames. GPU readback stalls rendering, so do not use these runs for performance measurements.
+
+Build this diagnostic copy once from the repository root with Xcode, CMake, Ninja, ccache, OpenSSL and Qt 6.11 with Multimedia. Set `Qt6_ROOT` to the Qt macOS installation if needed. The patch also selects the bundled MoltenVK library, removes the obsolete `-ld64` linker argument and supplies a compiler launcher that puts Homebrew's Qt 5 headers after Qt 6.
+
+```sh
+git clone https://github.com/Vita3K/Vita3K.git .tools/vita3k-orbit
+git -C .tools/vita3k-orbit checkout --detach 0e52e417721580f64653f7e01dfdcf60510e2d83
+git -C .tools/vita3k-orbit submodule update --init --recursive --depth 1 --jobs 8
+git -C .tools/vita3k-orbit apply --unidiff-zero "$PWD/vita/runtime/vita3k-readback.patch"
+mise exec -- cmake -S .tools/vita3k-orbit --preset macos-ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_CONFIGURATION_TYPES=Release -DCMAKE_CXX_COMPILER_LAUNCHER="/bin/sh;$PWD/.tools/vita3k-orbit/qt-first.sh"
+mise exec -- cmake --build .tools/vita3k-orbit/build/macos-ninja --config Release --target vita3k -j 7
+ln -s "$PWD/.tools/vita3k-orbit/build/macos-ninja/bin/Release/Vita3K.app" .tools/Vita3K-readback.app
+bash vita/runtime/test_readback.sh
+bash vita/runtime/verify.sh gxm
+```
+
+`VITA3K` overrides the executable for either mode. The accelerated check requires guest progression through tick 240 and independently matches the left, center, right, center, left sequence in the Vulkan output. Presentation can repeat or skip frames, so the sample numbers are not guest tick numbers. Each match checks the marker and both background pixels against the software reference, allowing one unit of green interpolation rounding.
+
+On the Apple M4, Vulkan samples 0, 55, 115, 173 and 234 matched all three pixels exactly. The guest reached tick 240 while reporting black display memory. The renderer readback confirms the accelerated path in the emulator only.
+
+## Combat with focus-free emulator controls
+
+`mise exec -- task vita:combat:runtime` packages the portable combat simulation as `MBVK00005` in `.tools/vita-combat-runtime/megabonk-vita-combat.vpk`. It shares the existing GXM renderer and game loop with the [hardware build](vita-combat.md), using vita-runtime for input and logging. The runtime variant downloads the pinned ABeeZee font and its OFL license from Google Fonts, verifies their hashes and packages both so the menus work without firmware fonts. The original `vita:combat` target uses the system font and its original controller path.
+
+After configuring and building the host target above, run `mise exec -- ctest --test-dir .tools/orbit-host -R '^(combat_input|marker)$' --output-on-failure` for the controller mapping and reference renderer checks.
+
+For automation, apply `vita3k-control.patch` **after** the readback patch above and rebuild. Use a dedicated copy of the app with `portable/` beside it. Set `VITA_MCP_REPO` to a checkout of `vita_mcp` containing `src/vita_mcp/control.py`. The stock MCP server and stock emulator alone do not implement this protocol.
+
+```sh
+git -C .tools/vita3k-orbit apply "$PWD/vita/runtime/vita3k-control.patch"
+mise exec -- cmake --build .tools/vita3k-orbit/build/macos-ninja --config Release --target vita3k -j 7
+mkdir -p .tools/control/portable/fs/ux0/data
+ditto .tools/vita3k-orbit/build/macos-ninja/bin/Release/Vita3K.app .tools/control/Vita3K.app
+export VITA3K_BIN="$PWD/.tools/control/Vita3K.app/Contents/MacOS/Vita3K"
+export VITA3K_DATA="$PWD/.tools/control/portable"
+export VITA_MCP_STATE="$PWD/.tools/control/state"
+export VITA_MCP_CONTROL_DIR="$PWD/.tools/control/socket"
+mkdir -p -m 700 "$VITA_MCP_CONTROL_DIR"
+mise exec -- uv run --project "$VITA_MCP_REPO" --frozen python vita/combat/verify_runtime.py
+```
+
+The macOS socket path including `/PID.sock` must be shorter than 104 bytes. Only the patched process opens it, and only when its directory belongs to the current user and denies group and other access. The server sends controller state directly to player one and captures the game surface from the render thread. `request_quit` asks SDL to close. Leave `ORBIT_READBACK` unset for this check.
+
+The verifier deploys the VPK, checks one pixel against the setup screenshot, selects 96 enemies, returns to the title, enters normal play, moves the player and checks shutdown. It saves `setup.png`, `benchmark-96.png` and `play.png` in the build directory. The 240-enemy setup also rendered in a separate MCP run. These are functional checks, not frame-rate measurements.

@@ -3,26 +3,53 @@
 
 #include <math.h>
 #include <stddef.h>
+#ifdef COMBAT_DESKTOP
+#include "desktop.h"
+#include <stdlib.h>
+typedef struct { float x, y, z; unsigned color; } Vertex;
+#define vita2d_draw_rectangle desktop_rectangle
+#define vita2d_pgf_draw_text(f, x, y, c, s, text) desktop_text(x, y, c, s, "%s", text)
+#define vita2d_pgf_draw_textf(f, ...) desktop_text(__VA_ARGS__)
+#define CONFIRM "Enter"
+#define BACK "Esc"
+#define ACTION "E"
+#else
 #include <vita2d.h>
+typedef vita2d_color_vertex Vertex;
+#define CONFIRM "Cross"
+#define BACK "Start"
+#define ACTION "Square"
+#endif
 
 typedef struct { float x, y, z; } Point;
 typedef struct {
-    vita2d_color_vertex *vertices;
+    Vertex *vertices;
     unsigned count;
     float zoom;
     CombatVec center;
 } Scene;
 
 enum { WIDTH = 960, HEIGHT = 544, MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 };
-
-static vita2d_pgf *font;
 static const unsigned ink = 0xff24201a, paper = 0xffececde, accent = 0xff9bde81;
+
+#ifndef COMBAT_DESKTOP
+#ifdef COMBAT_RUNTIME
+static vita2d_font *font;
+#define vita2d_pgf_draw_text(f, x, y, c, s, text) vita2d_font_draw_text(f, x, y, c, (unsigned)(20 * (s)), text)
+#define vita2d_pgf_draw_textf(f, x, y, c, s, ...) vita2d_font_draw_textf(f, x, y, c, (unsigned)(20 * (s)), __VA_ARGS__)
+#else
+static vita2d_pgf *font;
+#endif
 
 bool render_init(void)
 {
     if (vita2d_init_advanced_with_msaa(2 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE) < 0)
         return false;
+#ifdef COMBAT_RUNTIME
+    font = vita2d_load_font_file("app0:font.ttf");
+#else
     font = vita2d_load_default_pgf();
+#endif
     if (!font) {
         vita2d_fini();
         return false;
@@ -31,11 +58,12 @@ bool render_init(void)
     vita2d_set_clear_color(0xff343529);
     return true;
 }
+#endif
 
 static void vertex(Scene *scene, Point p, unsigned color)
 {
     const float x = p.x - scene->center.x, z = p.z - scene->center.z;
-    scene->vertices[scene->count++] = (vita2d_color_vertex){
+    scene->vertices[scene->count++] = (Vertex){
         WIDTH / 2 + x * scene->zoom,
         HEIGHT / 2 + (0.68f * z - 0.73f * p.y) * scene->zoom,
         0.25f + (0.73f * z + 0.68f * p.y) / 384,
@@ -68,9 +96,14 @@ static void box(Scene *scene, CombatVec p, float y, float w, float h, float d, u
     Point at = {a.x, y + h, a.z}, bt = {b.x, y + h, b.z};
     Point ct = {c.x, y + h, c.z}, et = {e.x, y + h, e.z};
     quad(scene, at, bt, ct, et, color);
+#ifndef COMBAT_DESKTOP
     quad(scene, a, at, et, e, shade(color, 170));
     quad(scene, b, bt, ct, c, shade(color, 210));
     quad(scene, a, b, bt, at, shade(color, 155));
+#else
+    (void)a;
+    (void)b;
+#endif
     quad(scene, e, c, ct, et, shade(color, 195));
 }
 
@@ -84,6 +117,10 @@ static void ground(Scene *scene)
                  (x + z) % 2 ? 0xff4c6240 : 0xff506844);
         }
     }
+}
+
+static void trees(Scene *scene)
+{
     for (int i = 0; i < 28; ++i) {
         float angle = i * 2.399963f, radius = 14 + (i * 7 % 23);
         CombatVec p = {cosf(angle) * radius, sinf(angle) * radius};
@@ -115,16 +152,35 @@ static void draw_spawner(Scene *scene, const Combat *game)
     }
 }
 
+#ifdef COMBAT_DESKTOP
+static int compare_depth(const void *a, const void *b)
+{
+    const Vertex *left = a, *right = b;
+    return (left[6].z > right[6].z) - (left[6].z < right[6].z);
+}
+#endif
+
 static void draw_world(const Combat *game)
 {
+#ifdef COMBAT_DESKTOP
+    static Vertex vertices[MAX_VERTICES];
+#endif
     Scene scene = {
-        .vertices = vita2d_pool_memalign(MAX_VERTICES * sizeof(vita2d_color_vertex), 16),
+#ifdef COMBAT_DESKTOP
+        .vertices = vertices,
+#else
+        .vertices = vita2d_pool_memalign(MAX_VERTICES * sizeof(Vertex), 16),
+#endif
         .zoom = game->benchmark ? 10.5f : 23,
         .center = game->player,
     };
     if (!scene.vertices)
         return;
     ground(&scene);
+#ifdef COMBAT_DESKTOP
+    unsigned first_box = scene.count;
+#endif
+    trees(&scene);
     if (!game->benchmark)
         draw_spawner(&scene, game);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -137,6 +193,10 @@ static void draw_world(const Combat *game)
             boss ? 1.1f : 0.31f, enemy_color(&game->enemies[i]));
     }
     box(&scene, game->player, 0, 0.38f, 1.35f, 0.38f, accent);
+#ifdef COMBAT_DESKTOP
+    // SDL draws back to front. Each box contributes a top and a front quad.
+    qsort(vertices + first_box, (scene.count - first_box) / 12, 12 * sizeof(Vertex), compare_depth);
+#endif
     CombatVec end = game->shot_ticks ? game->shot_end :
         (CombatVec){game->player.x + 1.55f * game->aim.x, game->player.z + 1.55f * game->aim.z};
     float y = 0.72f, w = game->shot_ticks ? 0.047f : 0.025f;
@@ -145,7 +205,17 @@ static void draw_world(const Combat *game)
          (Point){game->player.x + dx, y, game->player.z + dz},
          (Point){end.x + dx, y, end.z + dz}, (Point){end.x - dx, y, end.z - dz},
          game->shot_ticks ? 0xff8eeaff : paper);
+#ifdef COMBAT_DESKTOP
+    static SDL_Vertex triangles[MAX_VERTICES];
+    for (unsigned i = 0; i < scene.count; ++i) {
+        Vertex v = vertices[i];
+        triangles[i].position = (SDL_FPoint){v.x, v.y};
+        triangles[i].color = (SDL_Color){v.color, v.color >> 8, v.color >> 16, 255};
+    }
+    SDL_RenderGeometry(desktop_renderer, NULL, triangles, scene.count, NULL, 0);
+#else
     vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLES, scene.vertices, scene.count);
+#endif
 }
 
 static void panel(const char *title)
@@ -159,15 +229,24 @@ static void draw_ui(const Combat *game, const CombatView *view)
 {
     if (view->screen == SCREEN_TITLE) {
         panel("FOREST COMBAT");
+#ifdef COMBAT_DESKTOP
+        desktop_text(228, 249, accent, 1, "Enter: Play     B: Benchmark     Esc: Quit");
+        desktop_text(228, 292, paper, 0.86f, "WASD: Move     Arrows: Aim     E: Interact");
+#else
         vita2d_pgf_draw_text(font, 228, 249, accent, 1, "Cross: Play     Triangle: Benchmark");
         vita2d_pgf_draw_text(font, 228, 292, paper, 0.86f, "Left stick: Move     Right stick: Aim");
+#endif
         vita2d_pgf_draw_text(font, 228, 328, paper, 0.86f, "Weapon fires automatically. Collect XP to upgrade.");
     } else if (view->screen == SCREEN_BENCHMARK) {
         panel("BENCHMARK SETUP");
         vita2d_pgf_draw_textf(font, 228, 249, accent, 1, "%u enemies   /   %s", view->count,
                              view->scattered ? "Scattered" : "Gathered");
         vita2d_pgf_draw_text(font, 228, 290, paper, 0.90f, "Left / Right: Count     Up / Down: Layout");
+#ifdef COMBAT_DESKTOP
+        desktop_text(228, 322, paper, 0.85f, "Enter: Run     Esc: Title");
+#else
         vita2d_pgf_draw_text(font, 228, 322, paper, 0.85f, "Cross: Run     Triangle: Full sweep     Square: Gate check");
+#endif
         if (*sweep_status())
             vita2d_pgf_draw_text(font, 228, 362, paper, 0.86f, sweep_status());
     } else if (game->phase == COMBAT_UPGRADE) {
@@ -183,15 +262,15 @@ static void draw_ui(const Combat *game, const CombatView *view)
                                   upgrade_name(offer->id), rarity_names[offer->rarity]);
             vita2d_pgf_draw_text(font, 228, y + 24, view->choice == i ? accent : paper, 0.82f, effect);
         }
-        vita2d_pgf_draw_text(font, 228, 436, paper, 0.90f, "Up / Down: Choose     Cross: Confirm");
+        vita2d_pgf_draw_text(font, 228, 436, paper, 0.90f, "Up / Down: Choose     " CONFIRM ": Confirm");
     } else if (game->phase == COMBAT_EXITED) {
         panel("RUN COMPLETE");
         vita2d_pgf_draw_textf(font, 228, 250, accent, 1, "Level %u   /   %u defeated", game->level, game->kills);
-        vita2d_pgf_draw_text(font, 228, 302, paper, 0.90f, "Cross: Play again     Start: Title");
+        vita2d_pgf_draw_text(font, 228, 302, paper, 0.90f, CONFIRM ": Play again     " BACK ": Title");
     } else if (game->phase == COMBAT_DEFEAT) {
         panel("RUN OVER");
         vita2d_pgf_draw_textf(font, 228, 250, accent, 1, "Level %u   /   %u defeated", game->level, game->kills);
-        vita2d_pgf_draw_text(font, 228, 302, paper, 0.90f, "Cross: Retry     Start: Title");
+        vita2d_pgf_draw_text(font, 228, 302, paper, 0.90f, CONFIRM ": Retry     " BACK ": Title");
     }
     if (view->screen != SCREEN_RUN)
         return;
@@ -199,7 +278,7 @@ static void draw_ui(const Combat *game, const CombatView *view)
     if (game->benchmark) {
         vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "BENCHMARK  %s   /   %u live   /   %s",
                              game->scattered ? "Scattered" : "Gathered", game->live,
-                             *sweep_status() ? sweep_status() : "Square: Reset");
+                             *sweep_status() ? sweep_status() : ACTION ": Reset");
     } else {
         vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   DMG %u   SHOT %u TICKS",
                              game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level, game->damage, game->interval);
@@ -208,8 +287,8 @@ static void draw_ui(const Combat *game, const CombatView *view)
         vita2d_draw_rectangle(792, 16, 150, 44, ink);
         vita2d_pgf_draw_textf(font, 804, 45, game->final_swarm ? 0xff3030e0 : paper, 1, "%s%s",
                              game->final_swarm ? "SWARM " : "", clock);
-        const char *prompt = combat_can_interact(game) ? "Square: Summon boss" :
-            combat_can_exit(game) ? "Square: Enter portal" :
+        const char *prompt = combat_can_interact(game) ? ACTION ": Summon boss" :
+            combat_can_exit(game) ? ACTION ": Enter portal" :
             game->portal_open ? "Boss defeated - portal open" : NULL;
         if (prompt && game->phase == COMBAT_PLAY) {
             vita2d_draw_rectangle(330, 480, 300, 40, ink);
@@ -220,6 +299,12 @@ static void draw_ui(const Combat *game, const CombatView *view)
 
 void render_frame(const Combat *game, const CombatView *view)
 {
+#ifdef COMBAT_DESKTOP
+    desktop_clear();
+    draw_world(game);
+    draw_ui(game, view);
+}
+#else
     SceGxmContext *ctx = vita2d_get_context();
     vita2d_start_drawing();
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_ALWAYS);
@@ -237,6 +322,11 @@ void render_frame(const Combat *game, const CombatView *view)
 void render_end(void)
 {
     vita2d_wait_rendering_done();
+#ifdef COMBAT_RUNTIME
+    vita2d_free_font(font);
+#else
     vita2d_free_pgf(font);
+#endif
     vita2d_fini();
 }
+#endif

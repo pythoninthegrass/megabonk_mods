@@ -1,17 +1,56 @@
 version: "3.0"
 
 tasks:
+  combat:profile:
+    desc: Build release timing probes for SDL2 and Vita3K
+    cmds:
+      - cmake -S vita/combat -B .tools/profile-mac -DCMAKE_BUILD_TYPE=Release -DCOMBAT_DESKTOP=ON -DCOMBAT_PROFILE=ON
+      - cmake --build .tools/profile-mac --target combat-profile --parallel
+      - task: build
+        vars: { APP: combat, BUILD_DIR: '.tools/profile-vita', OPTIONS: '-DCOMBAT_PROFILE=ON' }
+
+  combat:desktop:
+    desc: Build and test native SDL2 combat
+    cmds:
+      - cmake -S vita/combat -B .tools/combat-desktop -DCOMBAT_DESKTOP=ON
+      - cmake --build .tools/combat-desktop --parallel
+      - ctest --test-dir .tools/combat-desktop --output-on-failure
+
+  combat:play:
+    desc: Play native SDL2 combat
+    deps: [combat:desktop]
+    cmds:
+      - .tools/combat-desktop/forest-combat
+
+  runtime:gxm:
+    desc: "Build and validate the accelerated Runtime Orbit VPK"
+    cmds:
+      - task: build
+        vars: { APP: runtime, BUILD_DIR: '${VITA_RUNTIME_BUILD_DIR:-.tools/vita-runtime-gxm}', OPTIONS: '-DORBIT_GXM=ON' }
+
+  runtime:
+    desc: "Build and validate the vita-runtime display probe"
+    cmds:
+      - task: build
+        vars: { APP: runtime, BUILD_DIR: '${VITA_RUNTIME_BUILD_DIR:-.tools/vita-runtime-build}', OPTIONS: '-DORBIT_GXM=OFF' }
+
   smoke:
     desc: "Build and validate the native Vita smoke-test VPK"
     cmds:
       - task: build
         vars: { APP: smoke, BUILD_DIR: '${VITA_SMOKE_BUILD_DIR:-.tools/vita-smoke}' }
 
+  combat:runtime:
+    desc: "Build combat with vita-runtime input and a bundled font for Vita3K"
+    cmds:
+      - task: build
+        vars: { APP: combat, BUILD_DIR: '${VITA_COMBAT_RUNTIME_BUILD_DIR:-.tools/vita-combat-runtime}', OPTIONS: '-DCOMBAT_RUNTIME=ON' }
+
   combat:
     desc: "Build and validate the native Vita combat spike VPK"
     cmds:
       - task: build
-        vars: { APP: combat, BUILD_DIR: '${VITA_COMBAT_BUILD_DIR:-.tools/vita-combat}' }
+        vars: { APP: combat, BUILD_DIR: '${VITA_COMBAT_BUILD_DIR:-.tools/vita-combat}', OPTIONS: '-DCOMBAT_RUNTIME=OFF' }
 
   combat:deploy:
     desc: "Build, stage, and reinstall the combat VPK on the explicitly selected Vita"
@@ -42,6 +81,6 @@ tasks:
         build="{{.BUILD_DIR}}"
         skill=.agents/skills/vita-port/scripts
         uv run --no-project python "$skill/make_placeholder_assets.py" "$build/sce_sys"
-        cmake -S vita/{{.APP}} -B "$build" -DCMAKE_BUILD_TYPE=Release
+        cmake -S vita/{{.APP}} -B "$build" -DCMAKE_BUILD_TYPE=Release {{.OPTIONS | default ""}}
         cmake --build "$build"
         uv run --no-project python "$skill/check_vpk.py" "$build/megabonk-vita-{{.APP}}.vpk"

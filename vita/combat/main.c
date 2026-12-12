@@ -1,31 +1,56 @@
 #include "render.h"
 #include "sweep.h"
 
+#ifdef COMBAT_DESKTOP
+#include "desktop.h"
+#else
 #include <psp2/ctrl.h>
 #include <psp2/kernel/processmgr.h>
+#endif
+#ifdef COMBAT_RUNTIME
+#include "runtime.h"
+#include <vr/vr_platform.h>
+#define BUTTON(name) VR_BTN_##name
+#else
+#define BUTTON(name) SCE_CTRL_##name
+#endif
 
 enum { TICK_UNITS = 1000000, COUNT_STEP = 24 };
 
+#ifndef COMBAT_DESKTOP
 unsigned int _newlib_heap_size_user = 8 * 1024 * 1024;
+#endif
 
 static Combat game;
+static unsigned accumulator;
+
+static uint64_t clock_us(void)
+{
+#ifdef COMBAT_DESKTOP
+    return vr_time_us();
+#else
+    return sceKernelGetProcessTimeWide();
+#endif
+}
 
 static void choose_benchmark(CombatView *view, uint32_t pressed)
 {
-    if ((pressed & SCE_CTRL_LEFT) && view->count > COUNT_STEP)
+    if ((pressed & BUTTON(LEFT)) && view->count > COUNT_STEP)
         view->count -= COUNT_STEP;
-    if ((pressed & SCE_CTRL_RIGHT) && view->count < COMBAT_CAPACITY)
+    if ((pressed & BUTTON(RIGHT)) && view->count < COMBAT_CAPACITY)
         view->count += COUNT_STEP;
-    if (pressed & SCE_CTRL_UP)
+    if (pressed & BUTTON(UP))
         view->scattered = false;
-    if (pressed & SCE_CTRL_DOWN)
+    if (pressed & BUTTON(DOWN))
         view->scattered = true;
-    if (pressed & SCE_CTRL_CIRCLE) {
+    if (pressed & BUTTON(CIRCLE)) {
         view->screen = SCREEN_TITLE;
-    } else if (pressed & (SCE_CTRL_TRIANGLE | SCE_CTRL_SQUARE)) {
-        if (sweep_start(&game, (pressed & SCE_CTRL_SQUARE) != 0))
+#ifndef COMBAT_DESKTOP
+    } else if (pressed & (BUTTON(TRIANGLE) | BUTTON(SQUARE))) {
+        if (sweep_start(&game, (pressed & BUTTON(SQUARE)) != 0))
             view->screen = SCREEN_RUN;
-    } else if ((pressed & SCE_CTRL_CROSS) && combat_benchmark(&game, view->count, view->scattered)) {
+#endif
+    } else if ((pressed & BUTTON(CROSS)) && combat_benchmark(&game, view->count, view->scattered)) {
         sweep_cancel();
         view->screen = SCREEN_RUN;
     }
@@ -33,7 +58,7 @@ static void choose_benchmark(CombatView *view, uint32_t pressed)
 
 static bool handle_buttons(CombatView *view, uint32_t pressed)
 {
-    if (pressed & SCE_CTRL_START) {
+    if (pressed & BUTTON(START)) {
         if (view->screen == SCREEN_TITLE)
             return false;
         sweep_cancel();
@@ -43,11 +68,11 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
     }
     switch (view->screen) {
     case SCREEN_TITLE:
-        if (pressed & SCE_CTRL_TRIANGLE) {
+        if (pressed & BUTTON(TRIANGLE)) {
             view->screen = SCREEN_BENCHMARK;
-        } else if (pressed & SCE_CTRL_CROSS) {
+        } else if (pressed & BUTTON(CROSS)) {
             combat_start(&game);
-            combat_seed(&game, (uint32_t)sceKernelGetProcessTimeWide());
+            combat_seed(&game, (uint32_t)clock_us());
             view->screen = SCREEN_RUN;
         }
         break;
@@ -57,21 +82,21 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
     case SCREEN_RUN:
         if (sweep_active())
             break;
-        if (game.benchmark && (pressed & SCE_CTRL_SQUARE)) {
+        if (game.benchmark && (pressed & BUTTON(SQUARE))) {
             sweep_cancel();
             combat_benchmark(&game, view->count, view->scattered);
         }
-        if (!game.benchmark && (pressed & SCE_CTRL_SQUARE))
+        if (!game.benchmark && (pressed & BUTTON(SQUARE)))
             if (!combat_interact(&game))
                 combat_exit(&game);
-        if ((game.phase == COMBAT_DEFEAT || game.phase == COMBAT_EXITED) && (pressed & SCE_CTRL_CROSS))
+        if ((game.phase == COMBAT_DEFEAT || game.phase == COMBAT_EXITED) && (pressed & BUTTON(CROSS)))
             combat_start(&game);
         if (game.phase == COMBAT_UPGRADE) {
-            if ((pressed & SCE_CTRL_UP) && view->choice > 0)
+            if ((pressed & BUTTON(UP)) && view->choice > 0)
                 --view->choice;
-            if ((pressed & SCE_CTRL_DOWN) && view->choice + 1 < game.offer_count)
+            if ((pressed & BUTTON(DOWN)) && view->choice + 1 < game.offer_count)
                 ++view->choice;
-            if (pressed & SCE_CTRL_CROSS)
+            if (pressed & BUTTON(CROSS))
                 combat_choose(&game, view->choice);
         }
         break;
@@ -79,49 +104,118 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
     return true;
 }
 
+static bool advance_frame(CombatView *view, uint32_t pressed, CombatInput input, uint64_t elapsed)
+{
+    const bool was_running = view->screen == SCREEN_RUN && game.phase == COMBAT_PLAY;
+    const unsigned previous_tick = game.ticks;
+    if (!handle_buttons(view, pressed))
+        return false;
+    if (was_running && view->screen == SCREEN_RUN && game.ticks == previous_tick) {
+        accumulator += (elapsed > 100000 ? 100000 : (unsigned)elapsed) * COMBAT_HZ;
+        while (accumulator >= TICK_UNITS && game.phase == COMBAT_PLAY) {
+            accumulator -= TICK_UNITS;
+            combat_tick(&game, input);
+            if (game.phase == COMBAT_UPGRADE)
+                view->choice = 0;
+        }
+    } else {
+        accumulator = 0;
+    }
+#ifndef COMBAT_DESKTOP
+    sweep_update(&game);
+#endif
+    if (game.ticks < previous_tick)
+        accumulator = 0;
+    render_frame(&game, view);
+    return true;
+}
+
+#ifdef COMBAT_DESKTOP
+Combat *desktop_game(void)
+{
+    return &game;
+}
+
+bool desktop_step(CombatView *view, uint64_t elapsed)
+{
+    static uint32_t previous;
+    vr_input_state pad;
+    vr_input_poll(&pad);
+    if (!desktop_keyboard(&pad))
+        return false;
+    uint32_t pressed = runtime_pressed(&pad, previous);
+    previous = pad.buttons;
+    return advance_frame(view, pressed, runtime_input(&pad), elapsed);
+}
+#elif !defined(COMBAT_PROFILE)
 int main(void)
 {
     sweep_memory_baseline();
+#ifdef COMBAT_RUNTIME
+    vr_platform_desc platform = {"combat-runtime", NULL};
+    if (vr_platform_init(&platform) != VR_OK || !render_init())
+        return 1;
+    vr_input_state pad;
+    vr_log(VR_LOG_INFO, "Combat ready");
+#else
     if (sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE) < 0 || !render_init())
         return 1;
+    SceCtrlData pad = {.lx = 128, .ly = 128, .rx = 128, .ry = 128};
+#endif
     CombatView view = {.screen = SCREEN_TITLE, .count = 48};
     combat_start(&game);
-    SceCtrlData pad = {.lx = 128, .ly = 128, .rx = 128, .ry = 128};
     uint32_t previous_buttons = 0;
-    uint64_t last = sceKernelGetProcessTimeWide();
-    unsigned accumulator = 0;
+    uint64_t last = clock_us();
     for (;;) {
+#ifdef COMBAT_RUNTIME
+        vr_input_poll(&pad);
+        uint32_t pressed = runtime_pressed(&pad, previous_buttons);
+        bool changed = previous_buttons != pad.buttons;
+#else
         SceCtrlData sample;
         if (sceCtrlPeekBufferPositive(0, &sample, 1) > 0)
             pad = sample;
         uint32_t pressed = pad.buttons & ~previous_buttons;
+#endif
         previous_buttons = pad.buttons;
-        const bool was_running = view.screen == SCREEN_RUN && game.phase == COMBAT_PLAY;
-        const unsigned previous_tick = game.ticks;
-        if (!handle_buttons(&view, pressed))
-            break;
-        uint64_t now = sceKernelGetProcessTimeWide(), elapsed = now - last;
+        uint64_t now = clock_us(), elapsed = now - last;
         last = now;
-        if (was_running && view.screen == SCREEN_RUN && game.ticks == previous_tick) {
-            const CombatInput input = sweep_active() ? (CombatInput){0} : (CombatInput){
-                .move = {combat_axis(pad.lx), combat_axis(pad.ly)},
-                .aim = {combat_axis(pad.rx), combat_axis(pad.ry)},
-            };
-            accumulator += (elapsed > 100000 ? 100000 : (unsigned)elapsed) * COMBAT_HZ;
-            while (accumulator >= TICK_UNITS && game.phase == COMBAT_PLAY) {
-                accumulator -= TICK_UNITS;
-                combat_tick(&game, input);
-                if (game.phase == COMBAT_UPGRADE)
-                    view.choice = 0;
-            }
-        } else {
-            accumulator = 0;
-        }
-        sweep_update(&game);
-        if (game.ticks < previous_tick)
-            accumulator = 0;
-        render_frame(&game, &view);
+#ifdef COMBAT_RUNTIME
+        const unsigned previous_tick = game.ticks;
+        const CombatInput input = sweep_active() ? (CombatInput){0} : runtime_input(&pad);
+#else
+        const CombatInput input = sweep_active() ? (CombatInput){0} : (CombatInput){
+            .move = {combat_axis(pad.lx), combat_axis(pad.ly)},
+            .aim = {combat_axis(pad.rx), combat_axis(pad.ry)},
+        };
+#endif
+        if (!advance_frame(&view, pressed, input, elapsed))
+            break;
+#ifdef COMBAT_RUNTIME
+        if (!sweep_active() && (changed || (game.ticks != previous_tick && game.ticks % 30 == 0)))
+            vr_log(VR_LOG_INFO, "screen=%d phase=%d tick=%u x100=%d z100=%d live=%u",
+                   view.screen, game.phase, game.ticks, (int)(100 * game.player.x), (int)(100 * game.player.z), game.live);
+#endif
     }
     render_end();
+#ifdef COMBAT_RUNTIME
+    vr_platform_shutdown();
+#endif
     return 0;
 }
+#endif
+
+#ifdef COMBAT_PROFILE
+void profile_begin(unsigned count, bool scattered)
+{
+    accumulator = 0;
+    combat_benchmark(&game, count, scattered);
+}
+
+const Combat *profile_frame(uint64_t elapsed)
+{
+    CombatView view = {.screen = SCREEN_RUN};
+    advance_frame(&view, 0, (CombatInput){0}, elapsed);
+    return &game;
+}
+#endif
