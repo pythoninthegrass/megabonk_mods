@@ -59,10 +59,11 @@ public static class KillFloor
 
 public sealed class PitRecovery
 {
-    // How far inland of the last safe feet point a return point is tried, longest first, so the player is not put
-    // back on the lip he fell over. Each step is tried against the same point, never against a nearer candidate.
+    // How far past the last safe feet point, away from where the player fell, a return point is tried, longest first.
     public static readonly float[] OvershootDistances = { 12f, 8f, 4f };
 
+    // Below this horizontal distance between the fall point and the last safe point the heading is not trustworthy.
+    private const float MinHeading = 0.5f;
     private const float SafeMargin = 2f;
     public Vector3Data? SafeFeet { get; private set; }
     public Vector3Data? Spawn { get; private set; }
@@ -73,16 +74,23 @@ public sealed class PitRecovery
         Spawn = spawn;
     }
 
-    // Returns the player to standing ground inland of the lip he fell over, or to the authored spawn when no
-    // candidate has ground. `hasGround` is asked of each candidate point in turn.
-    public Vector3Data? RecoveryTarget(Vector3Data at, float floorY, Func<Vector3Data, bool> hasGround)
+    public Vector3Data? RecoveryTarget(Vector3Data at, float floorY) =>
+        KillFloor.ShouldKill(at.Y, floorY) ? SafeFeet : null;
+
+    // Returns the player to standing ground past the lip he fell over, heading from the fall point through the last safe
+    // point, or to the authored spawn when no candidate has ground; `hasGround` is asked of each candidate in turn.
+    public Vector3Data? InlandRecoveryTarget(Vector3Data at, float floorY, Func<Vector3Data, bool> hasGround)
     {
         if (!KillFloor.ShouldKill(at.Y, floorY)) return null;
         if (SafeFeet is not { } safe) return Spawn;
+        var dx = safe.X - at.X;
+        var dz = safe.Z - at.Z;
+        var length = MathF.Sqrt(dx * dx + dz * dz);
+        if (length < MinHeading) return Spawn;
         foreach (var distance in OvershootDistances)
         {
-            var inland = new Vector3Data(safe.X + distance, safe.Y, safe.Z + distance);
-            if (hasGround(inland)) return inland;
+            var candidate = new Vector3Data(safe.X + dx / length * distance, safe.Y, safe.Z + dz / length * distance);
+            if (hasGround(candidate)) return candidate;
         }
 
         return Spawn;

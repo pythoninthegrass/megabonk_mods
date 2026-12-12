@@ -14,6 +14,8 @@ public static class LevelFileValidator
     {
         if (level.PitRecoveryDamage is { } damage && (!float.IsFinite(damage) || damage <= 0 || !level.IsFromScratch))
             throw new ArgumentException("pitRecoveryDamage requires a from-scratch level and positive finite damage.");
+        if (level.PitRecoveryInland && level.PitRecoveryDamage == null)
+            throw new ArgumentException("pitRecoveryInland requires pitRecoveryDamage.");
         if (level.PowerupSpots is { } powerups && powerups.Any(point => point == null || point.Count != 3 || point.Any(n => !float.IsFinite(n))))
             throw new ArgumentException("powerupSpots requires three finite coordinates per spot.");
         if (level.MinibossGroundSpots is { } spots && spots.Any(point => point == null || point.Count != 3 || point.Any(n => !float.IsFinite(n))))

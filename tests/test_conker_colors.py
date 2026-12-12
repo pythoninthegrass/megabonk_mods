@@ -80,6 +80,7 @@ def test_local_arena_places_stock_loot_on_floors_along_the_route():
     assert len(level["powerupSpots"]) >= 4
     assert level["randomizePlacementsEachRun"]
     assert level["pitRecoveryDamage"] > 0
+    assert "pitRecoveryInland" not in level
     assert level["killFloorY"] < -34
     assert len(level["minibossGroundSpots"]) >= 4
     assert level["extraShrinesMax"] == 3

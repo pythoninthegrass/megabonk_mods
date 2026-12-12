@@ -26,84 +26,82 @@ public class KillFloorTests
         recover.Observe(new Vector3Data(20, 0, 18), -30, groundedAndSupported: false);
         recover.Observe(new Vector3Data(25, -34, 20), -30, groundedAndSupported: true);
         Assert.Equal(ledge, recover.SafeFeet);
-        Assert.Equal(new Vector3Data(27, -5, 30), recover.RecoveryTarget(new Vector3Data(5, -36, 10), -35, static _ => true));
-        Assert.Null(recover.RecoveryTarget(ledge, -35, static _ => true));
+        Assert.Equal(ledge, recover.RecoveryTarget(new Vector3Data(5, -36, 10), -35));
+        Assert.Null(recover.RecoveryTarget(ledge, -35));
         recover.Reset(spawn);
         Assert.Equal(spawn, recover.SafeFeet);
     }
 
-    [Fact]
-    public void RecoveryTargetWithoutStandingGroundReturnsTheAuthoredSpawn()
+    private static PitRecovery RecoveryWithLip(Vector3Data lip, Vector3Data? spawn = null)
     {
         var recover = new PitRecovery();
-        var spawn = new Vector3Data(1, 0, 3);
-        var ledge = new Vector3Data(15, -5, 18);
-        recover.Reset(spawn);
-        recover.Observe(ledge, -30, groundedAndSupported: true);
+        recover.Reset(spawn ?? new Vector3Data(0, 0, 0));
+        recover.Observe(lip, -30, groundedAndSupported: true);
+        return recover;
+    }
 
-        Assert.Equal(spawn, recover.RecoveryTarget(new Vector3Data(5, -36, 10), -35, static _ => false));
+    private static void AssertPoint(Vector3Data expected, Vector3Data? actual)
+    {
+        Assert.NotNull(actual);
+        Assert.Equal(expected.X, actual!.Value.X, 3);
+        Assert.Equal(expected.Y, actual.Value.Y, 3);
+        Assert.Equal(expected.Z, actual.Value.Z, 3);
     }
 
     [Fact]
-    public void RecoveryTargetOvershootsInlandFromTheLipThePlayerFellOver()
+    public void InlandRecoveryTarget_OvershootsAwayFromWhereThePlayerFell()
     {
-        var recover = new PitRecovery();
-        var spawn = new Vector3Data(0, 0, 0);
-        var lip = new Vector3Data(10, -4, 20);
-        recover.Reset(spawn);
-        recover.Observe(lip, -30, groundedAndSupported: true);
+        var recover = RecoveryWithLip(new Vector3Data(10, -4, 20));
         var probes = new List<Vector3Data>();
 
-        var target = recover.RecoveryTarget(
-            new Vector3Data(5, -36, 10),
-            -35,
-            candidate =>
-            {
-                probes.Add(candidate);
-                return candidate.X == lip.X + PitRecovery.OvershootDistances[0];
-            });
+        var target = recover.InlandRecoveryTarget(new Vector3Data(5, -36, 10), -35, candidate =>
+        {
+            probes.Add(candidate);
+            return true;
+        });
 
-        Assert.Equal(new Vector3Data(22, -4, 32), target);
-        Assert.Equal(PitRecovery.OvershootDistances[0], probes[0].X - lip.X);
-        Assert.Equal(PitRecovery.OvershootDistances[0], probes[0].Z - lip.Z);
-        Assert.True(probes[0].X > lip.X);
-        Assert.True(probes[0].Z > lip.Z);
+        var length = MathF.Sqrt(5 * 5 + 10 * 10);
+        var far = PitRecovery.OvershootDistances[0];
+        var expected = new Vector3Data(10 + 5 / length * far, -4, 20 + 10 / length * far);
+        AssertPoint(expected, target);
+        Assert.Single(probes);
     }
 
     [Fact]
-    public void RecoveryTargetTriesShorterOvershootsWhenTheFarOneHasNoGround()
+    public void InlandRecoveryTarget_FollowsTheLipToEitherSideOfTheSafePoint()
     {
-        var recover = new PitRecovery();
-        var spawn = new Vector3Data(0, 0, 0);
-        var lip = new Vector3Data(10, -4, 20);
-        recover.Reset(spawn);
-        recover.Observe(lip, -30, groundedAndSupported: true);
+        var far = PitRecovery.OvershootDistances[0];
+        var recover = RecoveryWithLip(new Vector3Data(10, -4, 20));
+
+        AssertPoint(new Vector3Data(10 - far, -4, 20), recover.InlandRecoveryTarget(new Vector3Data(15, -36, 20), -35, static _ => true));
+        AssertPoint(new Vector3Data(10, -4, 20 + far), recover.InlandRecoveryTarget(new Vector3Data(10, -36, 12), -35, static _ => true));
+        AssertPoint(new Vector3Data(10, -4, 20 - far), recover.InlandRecoveryTarget(new Vector3Data(10, -36, 28), -35, static _ => true));
+    }
+
+    [Fact]
+    public void InlandRecoveryTarget_TriesShorterOvershootsWhenTheFarOneHasNoGround()
+    {
+        var recover = RecoveryWithLip(new Vector3Data(10, -4, 20));
         var probes = new List<Vector3Data>();
 
-        var target = recover.RecoveryTarget(
-            new Vector3Data(5, -36, 10),
-            -35,
-            candidate =>
-            {
-                probes.Add(candidate);
-                return candidate.X == lip.X + PitRecovery.OvershootDistances[1];
-            });
+        var target = recover.InlandRecoveryTarget(new Vector3Data(0, -36, 20), -35, candidate =>
+        {
+            probes.Add(candidate);
+            return probes.Count == 2;
+        });
 
-        Assert.Equal([PitRecovery.OvershootDistances[0], PitRecovery.OvershootDistances[1]], probes.Select(probe => probe.X - lip.X).ToArray());
-        Assert.Equal(lip.X + PitRecovery.OvershootDistances[1], target!.Value.X);
-        Assert.Equal(lip.Y, target!.Value.Y);
+        Assert.Equal(PitRecovery.OvershootDistances.Take(2).Select(distance => 10 + distance), probes.Select(probe => probe.X));
+        Assert.Equal(probes[1], target);
     }
 
     [Fact]
-    public void RecoveryTargetFallsBackToTheAuthoredSpawnWhenNoOvershootHasGround()
+    public void InlandRecoveryTarget_FallsBackToTheSpawnWhenNoOvershootHasGround()
     {
-        var recover = new PitRecovery();
         var spawn = new Vector3Data(1, 0, 3);
-        recover.Reset(spawn);
-        recover.Observe(new Vector3Data(15, -5, 18), -30, groundedAndSupported: true);
+        var recover = RecoveryWithLip(new Vector3Data(10, -4, 20), spawn);
         var probes = 0;
 
-        var target = recover.RecoveryTarget(new Vector3Data(5, -36, 10), -35, candidate =>
+        var target = recover.InlandRecoveryTarget(new Vector3Data(0, -36, 20), -35, _ =>
         {
             probes++;
             return false;
@@ -114,24 +112,29 @@ public class KillFloorTests
     }
 
     [Fact]
-    public void RecoveryTargetKeepsTheAuthoredSpawnWhenNothingIsGroundedYet()
+    public void InlandRecoveryTarget_FallsBackToTheSpawnWhenThePlayerFellStraightDown()
     {
-        var recover = new PitRecovery();
         var spawn = new Vector3Data(1, 0, 3);
-        recover.Reset(spawn);
-        recover.Observe(new Vector3Data(15, -5, 18), -30, groundedAndSupported: true);
+        var recover = RecoveryWithLip(new Vector3Data(10, -4, 20), spawn);
 
-        Assert.Equal(spawn, recover.RecoveryTarget(new Vector3Data(5, -36, 10), -35, static _ => false));
-        Assert.Equal(new Vector3Data(27, -5, 30), recover.RecoveryTarget(new Vector3Data(5, -36, 10), -35, static _ => true));
+        Assert.Equal(spawn, recover.InlandRecoveryTarget(new Vector3Data(10, -36, 20), -35, static _ => true));
     }
 
     [Fact]
-    public void RecoveryTarget_AboveTheFloorReturnsNothing()
+    public void InlandRecoveryTarget_AboveTheFloorReturnsNothing()
     {
-        var recover = new PitRecovery();
-        recover.Reset(new Vector3Data(1, 0, 3));
+        var recover = RecoveryWithLip(new Vector3Data(10, -4, 20));
 
-        Assert.Null(recover.RecoveryTarget(new Vector3Data(5, -30, 10), -35, static _ => true));
+        Assert.Null(recover.InlandRecoveryTarget(new Vector3Data(0, -30, 20), -35, static _ => true));
+    }
+
+    [Fact]
+    public void RecoveryTarget_StillReturnsTheLastGroundedPointVerbatim()
+    {
+        var lip = new Vector3Data(10, -4, 20);
+        var recover = RecoveryWithLip(lip);
+
+        Assert.Equal(lip, recover.RecoveryTarget(new Vector3Data(0, -36, 20), -35));
     }
 
     [Fact]

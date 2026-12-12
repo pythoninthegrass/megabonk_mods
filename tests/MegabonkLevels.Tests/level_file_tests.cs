@@ -187,6 +187,38 @@ public class LevelFileTests
         Assert.Null(LevelFileSerializer.DeserializeWithMigration(json).KillFloorY);
     }
 
+    private static LevelFile FromScratchLevel(string extra = "") => LevelFileSerializer.DeserializeWithMigration(
+        """{"schemaVersion":4,"baseline":"none","map":1,"stageIndex":0,"tier":0,"seed":1,"packs":{},"edits":[],"grid":{"width":15,"depth":15,"cells":[{"x":7,"z":7,"height":-3}]},"spawn":{"position":[0,0,0],"rotation":[0,0,0]},"bossSpawner":{"position":[1,0,1],"rotation":[0,0,0]}""" + extra + "}");
+
+    [Fact]
+    public void RoundTrip_PitRecoveryInland_Survives()
+    {
+        var level = FromScratchLevel(""","pitRecoveryDamage":15,"pitRecoveryInland":true""");
+
+        var restored = LevelFileSerializer.DeserializeWithMigration(LevelFileSerializer.Serialize(level));
+
+        Assert.True(restored.PitRecoveryInland);
+        Assert.Equal(level, restored);
+    }
+
+    [Fact]
+    public void Deserialize_WithoutPitRecoveryInlandKey_LeavesItOff()
+    {
+        Assert.False(FromScratchLevel(""","pitRecoveryDamage":15""").PitRecoveryInland);
+    }
+
+    [Fact]
+    public void Equals_LevelsDifferingOnlyInPitRecoveryInland_AreNotEqual()
+    {
+        Assert.NotEqual(SampleLevel(), SampleLevel() with { PitRecoveryInland = true });
+    }
+
+    [Fact]
+    public void Validate_PitRecoveryInlandWithoutDamage_IsRejected()
+    {
+        Assert.Throws<ArgumentException>(() => LevelFileValidator.Validate(FromScratchLevel() with { PitRecoveryInland = true }));
+    }
+
     [Fact]
     public void Equals_LevelsDifferingOnlyInKillFloorY_AreNotEqual()
     {

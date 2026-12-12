@@ -302,6 +302,7 @@ public static class LiveEditPatch
             FallDamageCharacter: _fallDamageCharacter,
             FallDamageFreeHeight: _randomizationSettings.FallDamageFreeHeight,
             PitRecoveryDamage: _randomizationSettings.PitRecoveryDamage,
+            PitRecoveryInland: _randomizationSettings.PitRecoveryInland,
             StrictShrineSpots: _randomizationSettings.StrictShrineSpots,
             PowerupSpots: _randomizationSettings.PowerupSpots,
             RandomizePlacementsEachRun: _randomizationSettings.RandomizePlacementsEachRun,

@@ -79,7 +79,9 @@ public readonly record struct LevelFile(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool StrictShrineSpots = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<float>> PowerupSpots = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RandomizePlacementsEachRun = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<float>> MinibossGroundSpots = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<float>> MinibossGroundSpots = null,
+    // From-scratch only, with pitRecoveryDamage: returns a recovered player past the lip he fell over rather than onto it.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PitRecoveryInland = false)
 {
     public const int CurrentSchemaVersion = 4;
 
@@ -105,6 +107,7 @@ public readonly record struct LevelFile(
         && FallDamageCharacter == other.FallDamageCharacter
         && FallDamageFreeHeight == other.FallDamageFreeHeight
         && PitRecoveryDamage == other.PitRecoveryDamage
+        && PitRecoveryInland == other.PitRecoveryInland
         && StrictShrineSpots == other.StrictShrineSpots
         && RandomizePlacementsEachRun == other.RandomizePlacementsEachRun
         && PointsEqual(PowerupSpots, other.PowerupSpots)

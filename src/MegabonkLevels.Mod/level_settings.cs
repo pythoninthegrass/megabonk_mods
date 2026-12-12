@@ -123,7 +123,7 @@ public static class LevelSettings
         NoGrass = settings.NoGrass, PlayerStart = settings.PlayerStart, BossSpawnPosition = settings.BossSpawnPosition,
         KillFloorY = settings.KillFloorY, MaxSlopeAngle = settings.MaxSlopeAngle, GrindRequiresSlide = settings.GrindRequiresSlide,
         FallDamageFreeHeight = settings.FallDamageFreeHeight,
-        PitRecoveryDamage = settings.PitRecoveryDamage, StrictShrineSpots = settings.StrictShrineSpots,
+        PitRecoveryDamage = settings.PitRecoveryDamage, PitRecoveryInland = settings.PitRecoveryInland, StrictShrineSpots = settings.StrictShrineSpots,
         PowerupSpots = settings.PowerupSpots, RandomizePlacementsEachRun = settings.RandomizePlacementsEachRun,
         MinibossGroundSpots = settings.MinibossGroundSpots,
         RandomizeShadyGuy = settings.RandomizeShadyGuy, RandomizeChests = settings.RandomizeChests, RandomizeMoai = settings.RandomizeMoai,
