@@ -1,11 +1,17 @@
 version: "3.0"
 
 tasks:
+  runtime:gxm:
+    desc: "Build and validate the accelerated Runtime Orbit VPK"
+    cmds:
+      - task: build
+        vars: { APP: runtime, BUILD_DIR: '${VITA_RUNTIME_BUILD_DIR:-.tools/vita-runtime-gxm}', OPTIONS: '-DORBIT_GXM=ON' }
+
   runtime:
     desc: "Build and validate the vita-runtime display probe"
     cmds:
       - task: build
-        vars: { APP: runtime, BUILD_DIR: '${VITA_RUNTIME_BUILD_DIR:-.tools/vita-runtime-build}' }
+        vars: { APP: runtime, BUILD_DIR: '${VITA_RUNTIME_BUILD_DIR:-.tools/vita-runtime-build}', OPTIONS: '-DORBIT_GXM=OFF' }
 
   smoke:
     desc: "Build and validate the native Vita smoke-test VPK"
@@ -48,6 +54,6 @@ tasks:
         build="{{.BUILD_DIR}}"
         skill=.agents/skills/vita-port/scripts
         uv run --no-project python "$skill/make_placeholder_assets.py" "$build/sce_sys"
-        cmake -S vita/{{.APP}} -B "$build" -DCMAKE_BUILD_TYPE=Release
+        cmake -S vita/{{.APP}} -B "$build" -DCMAKE_BUILD_TYPE=Release {{.OPTIONS | default ""}}
         cmake --build "$build"
         uv run --no-project python "$skill/check_vpk.py" "$build/megabonk-vita-{{.APP}}.vpk"

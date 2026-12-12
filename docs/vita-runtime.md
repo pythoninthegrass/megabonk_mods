@@ -36,3 +36,35 @@ For an interactive run, launch the VPK directly. Hold Cross to freeze motion and
 ```sh
 .tools/Vita3K.app/Contents/MacOS/Vita3K --frontend sdl .tools/vita-runtime-build/megabonk-vita-runtime.vpk
 ```
+
+## Accelerated rendering
+
+`mise exec -- task vita:runtime:gxm` builds `MBVK00004` in `.tools/vita-runtime-gxm/`. It shares the scene and vita-runtime platform, logging and input code with the reference. It uses libvita2d's precompiled shaders and submits 13 triangle strips through GXM per frame. The software rasterizer is excluded from this executable. This tests a native graphics backend, not upstream vitaGL.
+
+For interactive use, launch the accelerated VPK with stock Vita3K:
+
+```sh
+.tools/Vita3K.app/Contents/MacOS/Vita3K --frontend sdl .tools/vita-runtime-gxm/megabonk-vita-runtime.vpk
+```
+
+### Verify Vulkan output on macOS
+
+Vita3K disables Vulkan memory mapping on macOS. Even with surface sync enabled, the guest can read black pixels from display memory. The readback build below uses Vita3K's own `dump_frame` on the render thread after presentation. With `ORBIT_READBACK` set, it logs the three center-row pixels from up to 480 rendered frames. GPU readback stalls rendering, so do not use these runs for performance measurements.
+
+Build this diagnostic copy once from the repository root with Xcode, CMake, Ninja, ccache, OpenSSL and Qt 6.11 with Multimedia. Set `Qt6_ROOT` to the Qt macOS installation if needed. The patch also selects the bundled MoltenVK library, removes the obsolete `-ld64` linker argument and supplies a compiler launcher that puts Homebrew's Qt 5 headers after Qt 6.
+
+```sh
+git clone https://github.com/Vita3K/Vita3K.git .tools/vita3k-orbit
+git -C .tools/vita3k-orbit checkout --detach 0e52e417721580f64653f7e01dfdcf60510e2d83
+git -C .tools/vita3k-orbit submodule update --init --recursive --depth 1 --jobs 8
+git -C .tools/vita3k-orbit apply --unidiff-zero "$PWD/vita/runtime/vita3k-readback.patch"
+mise exec -- cmake -S .tools/vita3k-orbit --preset macos-ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_CONFIGURATION_TYPES=Release -DCMAKE_CXX_COMPILER_LAUNCHER="/bin/sh;$PWD/.tools/vita3k-orbit/qt-first.sh"
+mise exec -- cmake --build .tools/vita3k-orbit/build/macos-ninja --config Release --target vita3k -j 7
+ln -s "$PWD/.tools/vita3k-orbit/build/macos-ninja/bin/Release/Vita3K.app" .tools/Vita3K-readback.app
+bash vita/runtime/test_readback.sh
+bash vita/runtime/verify.sh gxm
+```
+
+`VITA3K` overrides the executable for either mode. The accelerated check requires guest progression through tick 240 and independently matches the left, center, right, center, left sequence in the Vulkan output. Presentation can repeat or skip frames, so the sample numbers are not guest tick numbers. Each match checks the marker and both background pixels against the software reference, allowing one unit of green interpolation rounding.
+
+On the Apple M4, Vulkan samples 0, 55, 115, 173 and 234 matched all three pixels exactly. The guest reached tick 240 while reporting black display memory. The renderer readback confirms the accelerated path in the emulator only.

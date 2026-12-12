@@ -1,0 +1,70 @@
+diff --git a/vita3k/renderer/src/batch.cpp b/vita3k/renderer/src/batch.cpp
+index 3bf2cf8..1c45dde 100644
+--- a/vita3k/renderer/src/batch.cpp
++++ b/vita3k/renderer/src/batch.cpp
+@@ -26,2 +26,3 @@
+ #include <array>
++#include <cstdlib>
+ #include <config/state.h>
+@@ -348,2 +349,4 @@ static void render_loop(renderer::State &state, DisplayState &display, GxmState
+     auto last_present = std::chrono::steady_clock::now();
++    const bool orbit_readback = std::getenv("ORBIT_READBACK") != nullptr;
++    unsigned orbit_samples = 0;
+     while (!state.render_abort.load(std::memory_order_relaxed)) {
+@@ -394,3 +397,13 @@ static void render_loop(renderer::State &state, DisplayState &display, GxmState
+         state.async_flip_requested.store(false, std::memory_order_relaxed);
+
++        if (orbit_readback && orbit_samples < 480) {
++            uint32_t width = 0, height = 0;
++            const auto frame = state.dump_frame(display, width, height);
++            if (width == 960 && height == 544 && frame.size() == width * height) {
++                const auto *row = frame.data() + 272 * width;
++                LOG_INFO("Orbit GPU {} {:08x} {:08x} {:08x}", orbit_samples, row[120], row[480], row[840]);
++                ++orbit_samples;
++            }
++        }
++
+ #ifdef TRACY_ENABLE
+diff --git a/vita3k/CMakeLists.txt b/vita3k/CMakeLists.txt
+index a364b3c..f2ff013 100644
+--- a/vita3k/CMakeLists.txt
++++ b/vita3k/CMakeLists.txt
+@@ -307 +307 @@ if(APPLE)
+-	set_target_properties(vita3k PROPERTIES LINK_FLAGS "-rpath @loader_path/../Frameworks/ -rpath @loader_path/../Resources/ -ld64")
++	set_target_properties(vita3k PROPERTIES LINK_FLAGS "-rpath @loader_path/../Frameworks/ -rpath @loader_path/../Resources/")
+diff --git a/vita3k/renderer/src/vulkan/renderer.cpp b/vita3k/renderer/src/vulkan/renderer.cpp
+index 37392cd..0d4ac2e 100644
+--- a/vita3k/renderer/src/vulkan/renderer.cpp
++++ b/vita3k/renderer/src/vulkan/renderer.cpp
+@@ -396,2 +396,5 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
+             return false;
++#elif defined(__APPLE__)
++        static vk::detail::DynamicLoader molten("@executable_path/../Frameworks/libMoltenVK.dylib");
++        VULKAN_HPP_DEFAULT_DISPATCHER.init(molten.getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr"));
+ #else
+@@ -1808,2 +1811,5 @@ renderer::VulkanDeviceInfo renderer::enumerate_vulkan_devices(const std::string
+         dispatch.init(vk_get_instance_proc_addr);
++#elif defined(__APPLE__)
++        static vk::detail::DynamicLoader molten("@executable_path/../Frameworks/libMoltenVK.dylib");
++        dispatch.init(molten.getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr"));
+ #else
+diff --git a/qt-first.sh b/qt-first.sh
+new file mode 100644
+index 0000000..faf9580
+--- /dev/null
++++ b/qt-first.sh
+@@ -0,0 +1,14 @@
++#!/bin/sh
++compiler=$1
++shift
++case "$*" in
++    *QtCore.framework*)
++        for arg do
++            shift
++            if [ "$arg" != "-I/opt/homebrew/include" ]; then
++                set -- "$@" "$arg"
++            fi
++        done
++        set -- "$@" -idirafter /opt/homebrew/include ;;
++esac
++exec ccache "$compiler" "$@"
