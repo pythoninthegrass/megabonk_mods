@@ -297,15 +297,15 @@ public class ExtraShrinesTests
     {
         var settings = Level() with
         {
-            ShrineSpots = hasShrineSpots ? Array.Empty<float[]>() : null,
-            VendorSpots = hasVendors ? new[] { new float[] { 1, 2, 3 } } : null,
+            ShrineSpots = hasShrineSpots ? Array.Empty<float[]>() : null!,
+            VendorSpots = hasVendors ? new[] { new float[] { 1, 2, 3 } } : null!,
         };
 
         Assert.Equal((hasShrineSpots, tileShrines, vendors), ExtraShrines.PlacementPaths(settings, hasTileGround));
     }
 
     [Fact]
-    public void VendorPassAttemptsEverySpotAsShadyGuyEvenWithAnEmptyPlanAndFailedPlacement()
+    public void VendorPassAttemptsEveryVendorSpotEvenWithAnEmptyPlanAndFailedPlacement()
     {
         var settings = Level() with
         {
@@ -315,19 +315,19 @@ public class ExtraShrinesTests
         var planRandom = new Random(7);
         Assert.Empty(ExtraShrines.Plan(settings, new[] { ExtraShrineKind.Greed }, planRandom));
         var expectedRandom = new Random(7);
-        var attempted = new List<(ExtraShrineKind Kind, Vector3Data Spot, string Rarity)>();
+        var attempted = new List<(Vector3Data Spot, string Rarity)>();
 
-        var placed = ExtraShrines.PlaceVendors(settings, planRandom, (kind, spot, rarity) =>
+        var placed = ExtraShrines.PlaceVendors(settings, planRandom, (spot, rarity) =>
         {
-            attempted.Add((kind, spot, rarity));
+            attempted.Add((spot, rarity));
             return attempted.Count != 2;
         });
 
         Assert.Equal(new[]
         {
-            (ExtraShrineKind.ShadyGuy, new Vector3Data(1, 2, 3), ExtraShrines.PickVendorRarity(expectedRandom)),
-            (ExtraShrineKind.ShadyGuy, new Vector3Data(4, 5, 6), ExtraShrines.PickVendorRarity(expectedRandom)),
-            (ExtraShrineKind.ShadyGuy, new Vector3Data(7, 8, 9), ExtraShrines.PickVendorRarity(expectedRandom)),
+            (new Vector3Data(1, 2, 3), ExtraShrines.PickVendorRarity(expectedRandom)),
+            (new Vector3Data(4, 5, 6), ExtraShrines.PickVendorRarity(expectedRandom)),
+            (new Vector3Data(7, 8, 9), ExtraShrines.PickVendorRarity(expectedRandom)),
         }, attempted);
         Assert.Equal(2, placed);
     }

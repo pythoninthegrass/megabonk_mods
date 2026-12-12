@@ -31,45 +31,53 @@ public static class ExtraShrinesPatch
         ProceduralTileGeneration tiles, MeshCollider ground, MapGenerationController controller, ModLogger logger)
     {
         if (!ExtraShrines.Enabled(settings)) return;
-        var onMesh = settings.ShrineSpots != null;
-        if (!onMesh && (tiles == null || ground == null || state.Tiles.Count == 0))
+        var (authoredShrines, tileShrines, vendors) = ExtraShrines.PlacementPaths(settings,
+            tiles != null && ground != null && state.Tiles.Count > 0);
+        if (!authoredShrines && !tileShrines)
         {
-            logger.Warning("ExtraShrines: no tile ground available; no extra shrines spawned");
-            return;
+            logger.Warning(vendors ? "ExtraShrines: no tile ground available; only vendor spots can be tried"
+                : "ExtraShrines: no tile ground available; no extra shrines spawned");
+            if (!vendors) return;
         }
 
         var allowed = AllowedKindsFromSettings(settings, logger);
         var guaranteed = ExtraShrines.ParseKinds(settings.GuaranteedShrineKinds);
         if (ReferenceEquals(allowed, s_skipPass))
         {
-            if (guaranteed.Count == 0 && settings.ShrineKindRanges is not { Count: > 0 } && settings.VendorSpots is not { Count: > 0 }) return;
+            if (guaranteed.Count == 0 && settings.ShrineKindRanges is not { Count: > 0 } && !vendors) return;
             allowed = new HashSet<ExtraShrineKind>();
         }
 
         var rangedKinds = ExtraShrines.ParseKinds(settings.ShrineKindRanges?.Keys.ToList());
-        var vendorKinds = settings.VendorSpots is { Count: > 0 } ? new[] { ExtraShrineKind.ShadyGuy } : System.Array.Empty<ExtraShrineKind>();
+        var vendorKinds = vendors ? new[] { ExtraShrines.VendorKind } : System.Array.Empty<ExtraShrineKind>();
         var poolKinds = allowed == null ? null : allowed.Concat(guaranteed).Concat(rangedKinds).Concat(vendorKinds).ToHashSet();
         var pool = BuildPool(settings, controller, poolKinds, logger);
         if (pool.Count == 0) return;
 
         Physics.SyncTransforms();
-        var start = settings.PlayerStart is { Count: 3 }
-            ? new Vector3(settings.PlayerStart[0], settings.PlayerStart[1], settings.PlayerStart[2])
-            : MapGenerationController.tileSpawnPosition;
-        var (anchors, routes) = HotPathGeometry(controller, start);
-        var existing = ExistingShrinePositions(index);
         var random = LiveEditPatch.RunRandom.ShrinePlacement;
-        if (onMesh)
+        if (authoredShrines)
         {
             var randomPool = pool.Where(entry => allowed == null || allowed.Contains(entry.Kind)).ToList();
             var plan = ExtraShrines.Plan(settings, randomPool.Select(entry => entry.Kind).ToList(), LiveEditPatch.RunRandom.ShrinePlan);
             logger.Msg($"ExtraShrines: plan seed={settings.Seed} kinds=[{string.Join(",", plan)}]");
             var meshSpawned = SpawnAtAuthoredSpots(settings, index, pool, plan, random, logger);
-            SpawnVendors(settings, index, pool, random, logger);
+            if (vendors) SpawnVendors(settings, index, pool, random, logger);
             logger.Msg($"ExtraShrines: spawned={meshSpawned} planned={plan.Count} guaranteed={guaranteed.Count} spots={settings.ShrineSpots.Count} pool={pool.Count} path=spots");
             return;
         }
 
+        if (!tileShrines)
+        {
+            SpawnVendors(settings, index, pool, random, logger);
+            return;
+        }
+
+        var start = settings.PlayerStart is { Count: 3 }
+            ? new Vector3(settings.PlayerStart[0], settings.PlayerStart[1], settings.PlayerStart[2])
+            : MapGenerationController.tileSpawnPosition;
+        var (anchors, routes) = HotPathGeometry(controller, start);
+        var existing = ExistingShrinePositions(index);
         var requested = ExtraShrines.ShrineCount(settings.ExtraShrines, settings.ExtraShrinesMax, LiveEditPatch.RunRandom.ShrinePlan);
         if (rangedKinds.Count > 0) logger.Warning("ExtraShrines: shrineKindRanges need shrineSpots and are ignored on the tile probe path");
         var points = PlacementProbe.ReachablePoints(state, tiles, ground, start, logger, "ExtraShrines").Values.ToList();
@@ -110,7 +118,7 @@ public static class ExtraShrinesPatch
             }
         }
 
-        SpawnVendors(settings, index, pool, random, logger);
+        if (vendors) SpawnVendors(settings, index, pool, random, logger);
         logger.Msg($"ExtraShrines: spawned={spawned} requested={requested} pool={pool.Count} reachableFlatSamples={points.Count} path=tiles");
     }
 
@@ -183,8 +191,7 @@ public static class ExtraShrinesPatch
     private static void SpawnVendors(LevelFile settings, IReadOnlyDictionary<string, GameObject> index, List<PoolEntry> pool,
         System.Random random, ModLogger logger)
     {
-        if (settings.VendorSpots is not { Count: > 0 }) return;
-        var shadyGuys = pool.Where(candidate => candidate.Kind == ExtraShrineKind.ShadyGuy).ToList();
+        var shadyGuys = pool.Where(candidate => candidate.Kind == ExtraShrines.VendorKind).ToList();
         if (shadyGuys.Count == 0)
         {
             logger.Warning("ExtraShrines: no ShadyGuy prefab is available for the vendor spots");
@@ -194,13 +201,9 @@ public static class ExtraShrinesPatch
         IReadOnlyList<(float X, float Z)> offsets = settings.StrictShrineSpots
             ? new[] { (X: 0f, Z: 0f) }
             : ExtraShrines.NudgeOffsets(ExtraShrines.NudgeStep, ExtraShrines.NudgeRings, ExtraShrines.NudgeDirections);
-        var spawned = 0;
-        foreach (var spot in settings.VendorSpots)
-        {
-            var rarity = ExtraShrines.PickVendorRarity(LiveEditPatch.RunRandom.ShrinePlan);
-            if (TryPlaceAtSpot(shadyGuys[random.Next(shadyGuys.Count)], new Vector3Data(spot[0], spot[1], spot[2]), offsets, index, random, logger,
-                null, out _, settings.StrictShrineSpots, rarity)) spawned++;
-        }
+        var spawned = ExtraShrines.PlaceVendors(settings, LiveEditPatch.RunRandom.ShrinePlan, (spot, rarity) =>
+            TryPlaceAtSpot(shadyGuys[random.Next(shadyGuys.Count)], spot, offsets, index, random, logger,
+                null, out _, settings.StrictShrineSpots, rarity));
 
         logger.Msg($"ExtraShrines: vendors spawned={spawned} spots={settings.VendorSpots.Count}");
     }

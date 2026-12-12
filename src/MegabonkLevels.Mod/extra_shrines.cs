@@ -43,6 +43,25 @@ public static class ExtraShrines
 
     public static bool Enabled(LevelFile level) => level.ExtraShrines > 0 || level.ExtraShrinesMax > 0 || level.GuaranteedShrineKinds is { Count: > 0 } || level.ShrineKindRanges is { Count: > 0 } || level.VendorSpots is { Count: > 0 };
 
+    public const ExtraShrineKind VendorKind = ExtraShrineKind.ShadyGuy;
+
+    public static (bool AuthoredShrines, bool TileShrines, bool Vendors) PlacementPaths(LevelFile settings, bool hasTileGround)
+    {
+        var authoredShrines = settings.ShrineSpots != null;
+        return (authoredShrines, !authoredShrines && hasTileGround, settings.VendorSpots is { Count: > 0 });
+    }
+
+    public static int PlaceVendors(LevelFile settings, Random random, Func<Vector3Data, string, bool> tryPlace)
+    {
+        var placed = 0;
+        foreach (var spot in settings.VendorSpots ?? Array.Empty<IReadOnlyList<float>>())
+        {
+            if (tryPlace(new Vector3Data(spot[0], spot[1], spot[2]), PickVendorRarity(random))) placed++;
+        }
+
+        return placed;
+    }
+
     // The Shady Guy rarities a vendor spot can hold, drawn uniformly each run.
     public static readonly IReadOnlyList<string> VendorRarities = new[] { "Rare", "Epic", "Legendary" };
 
