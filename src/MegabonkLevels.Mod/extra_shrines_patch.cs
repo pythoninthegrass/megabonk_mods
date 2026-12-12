@@ -270,7 +270,7 @@ public static class ExtraShrinesPatch
     private static void SetVendorRarity(GameObject shrine, string rarityName)
     {
         var shady = shrine.GetComponentInChildren<InteractableShadyGuy>();
-        if (shady == null || !System.Enum.TryParse<EItemRarity>(rarityName, out var rarity)) return;
+        if (shady == null || !System.Enum.TryParse<Assets.Scripts.Inventory__Items__Pickups.Items.EItemRarity>(rarityName, out var rarity)) return;
         shady.rarity = rarity;
     }
 
