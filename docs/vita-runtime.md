@@ -68,3 +68,28 @@ bash vita/runtime/verify.sh gxm
 `VITA3K` overrides the executable for either mode. The accelerated check requires guest progression through tick 240 and independently matches the left, center, right, center, left sequence in the Vulkan output. Presentation can repeat or skip frames, so the sample numbers are not guest tick numbers. Each match checks the marker and both background pixels against the software reference, allowing one unit of green interpolation rounding.
 
 On the Apple M4, Vulkan samples 0, 55, 115, 173 and 234 matched all three pixels exactly. The guest reached tick 240 while reporting black display memory. The renderer readback confirms the accelerated path in the emulator only.
+
+## Combat with focus-free emulator controls
+
+`mise exec -- task vita:combat:runtime` packages the portable combat simulation as `MBVK00005` in `.tools/vita-combat-runtime/megabonk-vita-combat.vpk`. It shares the existing GXM renderer and game loop with the [hardware build](vita-combat.md), using vita-runtime for input and logging. The runtime variant downloads the pinned ABeeZee font and its OFL license from Google Fonts, verifies their hashes and packages both so the menus work without firmware fonts. The original `vita:combat` target uses the system font and its original controller path.
+
+After configuring and building the host target above, run `mise exec -- ctest --test-dir .tools/orbit-host -R '^(combat_input|marker)$' --output-on-failure` for the controller mapping and reference renderer checks.
+
+For automation, apply `vita3k-control.patch` **after** the readback patch above and rebuild. Use a dedicated copy of the app with `portable/` beside it. Set `VITA_MCP_REPO` to a checkout of `vita_mcp` containing `src/vita_mcp/control.py`. The stock MCP server and stock emulator alone do not implement this protocol.
+
+```sh
+git -C .tools/vita3k-orbit apply "$PWD/vita/runtime/vita3k-control.patch"
+mise exec -- cmake --build .tools/vita3k-orbit/build/macos-ninja --config Release --target vita3k -j 7
+mkdir -p .tools/control/portable/fs/ux0/data
+ditto .tools/vita3k-orbit/build/macos-ninja/bin/Release/Vita3K.app .tools/control/Vita3K.app
+export VITA3K_BIN="$PWD/.tools/control/Vita3K.app/Contents/MacOS/Vita3K"
+export VITA3K_DATA="$PWD/.tools/control/portable"
+export VITA_MCP_STATE="$PWD/.tools/control/state"
+export VITA_MCP_CONTROL_DIR="$PWD/.tools/control/socket"
+mkdir -p -m 700 "$VITA_MCP_CONTROL_DIR"
+mise exec -- uv run --project "$VITA_MCP_REPO" --frozen python vita/combat/verify_runtime.py
+```
+
+The macOS socket path including `/PID.sock` must be shorter than 104 bytes. Only the patched process opens it, and only when its directory belongs to the current user and denies group and other access. The server sends controller state directly to player one and captures the game surface from the render thread. `request_quit` asks SDL to close. Leave `ORBIT_READBACK` unset for this check.
+
+The verifier deploys the VPK, checks one pixel against the setup screenshot, selects 96 enemies, returns to the title, enters normal play, moves the player and checks shutdown. It saves `setup.png`, `benchmark-96.png` and `play.png` in the build directory. The 240-enemy setup also rendered in a separate MCP run. These are functional checks, not frame-rate measurements.

@@ -19,11 +19,17 @@ tasks:
       - task: build
         vars: { APP: smoke, BUILD_DIR: '${VITA_SMOKE_BUILD_DIR:-.tools/vita-smoke}' }
 
+  combat:runtime:
+    desc: "Build combat with vita-runtime input and a bundled font for Vita3K"
+    cmds:
+      - task: build
+        vars: { APP: combat, BUILD_DIR: '${VITA_COMBAT_RUNTIME_BUILD_DIR:-.tools/vita-combat-runtime}', OPTIONS: '-DCOMBAT_RUNTIME=ON' }
+
   combat:
     desc: "Build and validate the native Vita combat spike VPK"
     cmds:
       - task: build
-        vars: { APP: combat, BUILD_DIR: '${VITA_COMBAT_BUILD_DIR:-.tools/vita-combat}' }
+        vars: { APP: combat, BUILD_DIR: '${VITA_COMBAT_BUILD_DIR:-.tools/vita-combat}', OPTIONS: '-DCOMBAT_RUNTIME=OFF' }
 
   combat:deploy:
     desc: "Build, stage, and reinstall the combat VPK on the explicitly selected Vita"

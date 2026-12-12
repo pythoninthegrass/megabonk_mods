@@ -15,14 +15,24 @@ typedef struct {
 
 enum { WIDTH = 960, HEIGHT = 544, MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 };
 
+#ifdef COMBAT_RUNTIME
+static vita2d_font *font;
+#define vita2d_pgf_draw_text(f, x, y, c, s, text) vita2d_font_draw_text(f, x, y, c, (unsigned)(20 * (s)), text)
+#define vita2d_pgf_draw_textf(f, x, y, c, s, ...) vita2d_font_draw_textf(f, x, y, c, (unsigned)(20 * (s)), __VA_ARGS__)
+#else
 static vita2d_pgf *font;
+#endif
 static const unsigned ink = 0xff24201a, paper = 0xffececde, accent = 0xff9bde81;
 
 bool render_init(void)
 {
     if (vita2d_init_advanced_with_msaa(2 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE) < 0)
         return false;
+#ifdef COMBAT_RUNTIME
+    font = vita2d_load_font_file("app0:font.ttf");
+#else
     font = vita2d_load_default_pgf();
+#endif
     if (!font) {
         vita2d_fini();
         return false;
@@ -237,6 +247,10 @@ void render_frame(const Combat *game, const CombatView *view)
 void render_end(void)
 {
     vita2d_wait_rendering_done();
+#ifdef COMBAT_RUNTIME
+    vita2d_free_font(font);
+#else
     vita2d_free_pgf(font);
+#endif
     vita2d_fini();
 }

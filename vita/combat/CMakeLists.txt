@@ -11,10 +11,29 @@ target_link_libraries(vita-combat PRIVATE vita2d SceDisplay_stub SceGxm_stub Sce
   SceCtrl_stub ScePgf_stub ScePvf_stub SceCommonDialog_stub SceAppMgr_stub
   SceProcessmgr_stub SceSysmem_stub ScePower_stub freetype png jpeg z m)
 
+option(COMBAT_RUNTIME "Build the vita-runtime controller and font variant" OFF)
+set(title_id MBVK00002)
+set(title "Megabonk Vita Combat")
+if(COMBAT_RUNTIME)
+  include(../runtime/dependency.cmake)
+  target_compile_definitions(vita-combat PRIVATE COMBAT_RUNTIME)
+  target_link_libraries(vita-combat PRIVATE vita_runtime bz2)
+  set(title_id MBVK00005)
+  set(title "Combat Runtime")
+  set(font_url "https://raw.githubusercontent.com/google/fonts/fffdadf0f0c9cc1ec8b407063424a8bfbee05611/ofl/abeezee")
+  file(DOWNLOAD "${font_url}/ABeeZee-Regular.ttf" "${CMAKE_CURRENT_BINARY_DIR}/font.ttf"
+    EXPECTED_HASH SHA256=2901c8df256648cc2bb2e3afb381cb8d28e65ed3dbe11de20695ae4d5ffdeda9)
+  file(DOWNLOAD "${font_url}/OFL.txt" "${CMAKE_CURRENT_BINARY_DIR}/OFL.txt"
+    EXPECTED_HASH SHA256=f0376d04eb58fb19e9f1690a99a1eb37380ad0246f7d503f2abd8e8a74ed12be)
+  set(font_files FILE "${CMAKE_CURRENT_BINARY_DIR}/font.ttf" font.ttf
+                 FILE "${CMAKE_CURRENT_BINARY_DIR}/OFL.txt" OFL.txt)
+endif()
+
 vita_create_self(vita-combat.self vita-combat)
-vita_create_vpk(megabonk-vita-combat.vpk MBVK00002 vita-combat.self
+vita_create_vpk(megabonk-vita-combat.vpk ${title_id} vita-combat.self
   VERSION 01.02
-  NAME "Megabonk Vita Combat"
+  NAME "${title}"
+  ${font_files}
   FILE "${CMAKE_CURRENT_BINARY_DIR}/sce_sys/icon0.png" sce_sys/icon0.png
   FILE "${CMAKE_CURRENT_BINARY_DIR}/sce_sys/livearea/contents/bg.png" sce_sys/livearea/contents/bg.png
   FILE "${CMAKE_CURRENT_BINARY_DIR}/sce_sys/livearea/contents/startup.png" sce_sys/livearea/contents/startup.png
