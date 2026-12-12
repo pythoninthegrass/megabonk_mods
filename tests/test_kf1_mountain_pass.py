@@ -2690,7 +2690,7 @@ def test_the_installed_collision_has_no_wall_above_the_ground_the_level_draws():
 
 def authored_spots(level):
     """Every position the level places by hand: shrine spots, power-up spots and each placed interactable."""
-    spots = [tuple(spot) for spot in level["shrineSpots"] + level["vendorSpots"] + level["powerupSpots"]]
+    spots = [tuple(spot) for spot in level["shrineSpots"] + level.get("vendorSpots", []) + level["powerupSpots"]]
     for edit in level["edits"]:
         payload = json.loads(edit.get("payload") or "{}")
         position, catalog = payload.get("position"), payload.get("catalogId", "")

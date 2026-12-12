@@ -39,12 +39,13 @@ public static class ExtraShrinesPatch
         var guaranteed = ExtraShrines.ParseKinds(settings.GuaranteedShrineKinds);
         if (ReferenceEquals(allowed, s_skipPass))
         {
-            if (guaranteed.Count == 0 && settings.ShrineKindRanges is not { Count: > 0 }) return;
+            if (guaranteed.Count == 0 && settings.ShrineKindRanges is not { Count: > 0 } && settings.VendorSpots is not { Count: > 0 }) return;
             allowed = new HashSet<ExtraShrineKind>();
         }
 
         var rangedKinds = ExtraShrines.ParseKinds(settings.ShrineKindRanges?.Keys.ToList());
-        var poolKinds = allowed == null ? null : allowed.Concat(guaranteed).Concat(rangedKinds).ToHashSet();
+        var vendorKinds = settings.VendorSpots is { Count: > 0 } ? new[] { ExtraShrineKind.ShadyGuy } : System.Array.Empty<ExtraShrineKind>();
+        var poolKinds = allowed == null ? null : allowed.Concat(guaranteed).Concat(rangedKinds).Concat(vendorKinds).ToHashSet();
         var pool = BuildPool(settings, controller, poolKinds, logger);
         if (pool.Count == 0) return;
 
@@ -61,6 +62,7 @@ public static class ExtraShrinesPatch
             var plan = ExtraShrines.Plan(settings, randomPool.Select(entry => entry.Kind).ToList(), LiveEditPatch.RunRandom.ShrinePlan);
             logger.Msg($"ExtraShrines: plan seed={settings.Seed} kinds=[{string.Join(",", plan)}]");
             var meshSpawned = SpawnAtAuthoredSpots(settings, index, pool, plan, random, logger);
+            SpawnVendors(settings, index, pool, random, logger);
             logger.Msg($"ExtraShrines: spawned={meshSpawned} planned={plan.Count} guaranteed={guaranteed.Count} spots={settings.ShrineSpots.Count} pool={pool.Count} path=spots");
             return;
         }
@@ -105,6 +107,7 @@ public static class ExtraShrinesPatch
             }
         }
 
+        SpawnVendors(settings, index, pool, random, logger);
         logger.Msg($"ExtraShrines: spawned={spawned} requested={requested} pool={pool.Count} reachableFlatSamples={points.Count} path=tiles");
     }
 
@@ -173,6 +176,32 @@ public static class ExtraShrinesPatch
         return spawned;
     }
 
+    // Every vendor spot gets a Shady Guy of a random rarity each run, whatever the plan and kind ranges say.
+    private static void SpawnVendors(LevelFile settings, IReadOnlyDictionary<string, GameObject> index, List<PoolEntry> pool,
+        System.Random random, ModLogger logger)
+    {
+        if (settings.VendorSpots is not { Count: > 0 }) return;
+        var shadyGuys = pool.Where(candidate => candidate.Kind == ExtraShrineKind.ShadyGuy).ToList();
+        if (shadyGuys.Count == 0)
+        {
+            logger.Warning("ExtraShrines: no ShadyGuy prefab is available for the vendor spots");
+            return;
+        }
+
+        IReadOnlyList<(float X, float Z)> offsets = settings.StrictShrineSpots
+            ? new[] { (X: 0f, Z: 0f) }
+            : ExtraShrines.NudgeOffsets(ExtraShrines.NudgeStep, ExtraShrines.NudgeRings, ExtraShrines.NudgeDirections);
+        var spawned = 0;
+        foreach (var spot in settings.VendorSpots)
+        {
+            var rarity = ExtraShrines.PickVendorRarity(LiveEditPatch.RunRandom.ShrinePlan);
+            if (TryPlaceAtSpot(shadyGuys[random.Next(shadyGuys.Count)], new Vector3Data(spot[0], spot[1], spot[2]), offsets, index, random, logger,
+                null, out _, settings.StrictShrineSpots, rarity)) spawned++;
+        }
+
+        logger.Msg($"ExtraShrines: vendors spawned={spawned} spots={settings.VendorSpots.Count}");
+    }
+
     // PickSpread over only the spots at the given indexes, answering an index into the full list.
     private static int PickAmong(IReadOnlyList<int> allowed, IReadOnlyList<Vector3Data> spots, IReadOnlyList<Vector3Data> taken, System.Random random)
     {
@@ -183,7 +212,7 @@ public static class ExtraShrinesPatch
     // Looks for a place for the shrine at an authored spot: the spot itself and then rings around it, each needing clear space, and failing that the nearest floor regardless.
     private static bool TryPlaceAtSpot(PoolEntry entry, Vector3Data spot, IReadOnlyList<(float X, float Z)> offsets,
         IReadOnlyDictionary<string, GameObject> index, System.Random random, ModLogger logger,
-        System.Func<Vector3Data, bool> spacingClear, out Vector3 placedAt, bool strict)
+        System.Func<Vector3Data, bool> spacingClear, out Vector3 placedAt, bool strict, string vendorRarity = null)
     {
         placedAt = default;
         var (top, bottom) = ExtraShrines.SpotFloorWindow(spot.Y);
@@ -223,7 +252,8 @@ public static class ExtraShrinesPatch
         placedAt = position;
         var golden = entry.Kind == ExtraShrineKind.Charge && ExtraShrines.RollGolden(random, ExtraShrines.GoldenChance);
         if (entry.Kind == ExtraShrineKind.Charge) SetRarity(shrine, golden);
-        logger.Msg($"ExtraShrines: spawned {(golden ? "golden " : "")}{entry.Kind} at {position.ToString("F3")} for authored spot ({spot.X:F1}, {spot.Y:F1}, {spot.Z:F1})");
+        if (vendorRarity != null) SetVendorRarity(shrine, vendorRarity);
+        logger.Msg($"ExtraShrines: spawned {(golden ? "golden " : "")}{(vendorRarity != null ? vendorRarity + " " : "")}{entry.Kind} at {position.ToString("F3")} for authored spot ({spot.X:F1}, {spot.Y:F1}, {spot.Z:F1})");
         return true;
     }
 
@@ -234,6 +264,14 @@ public static class ExtraShrinesPatch
         if (charge == null) return;
         charge.isGolden = golden;
         if (golden && charge.goldMaterial != null && charge.meshRenderer != null) charge.meshRenderer.material = charge.goldMaterial;
+    }
+
+    // The shop picks its material and item list from rarity when it starts, so the draw is applied before the first frame.
+    private static void SetVendorRarity(GameObject shrine, string rarityName)
+    {
+        var shady = shrine.GetComponentInChildren<InteractableShadyGuy>();
+        if (shady == null || !System.Enum.TryParse<EItemRarity>(rarityName, out var rarity)) return;
+        shady.rarity = rarity;
     }
 
     // Instantiates a trial shrine on the floor point and keeps it only when nothing overlaps it; a tile ground also has to support its footprint. A rejection names the check that failed.
