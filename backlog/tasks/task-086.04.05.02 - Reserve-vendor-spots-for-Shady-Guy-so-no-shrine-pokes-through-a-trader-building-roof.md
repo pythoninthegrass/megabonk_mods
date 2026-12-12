@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-02T20:58:00Z'
-updated_date: '2026-12-12 06:24'
+updated_date: '2026-12-12 06:34'
 labels:
   - kf1
 dependencies: []
@@ -62,6 +62,10 @@ Regenerated the Warehouse and Conker Colors test fixtures from the verified loca
 The mod compiled against the game assemblies with 0 warnings and 0 errors, and the installer checks passed. C#: 2981 passed, 0 failed, 0 skipped. Focused Python (Warehouse, Conker Colors, starter, Mountain Pass): 307 passed, 9 skipped; all nine skips were missing Mountain Pass artifacts. The full Python run within `task check`: 3065 passed, 7 failed, 287 skipped, 1 xfailed, 4 errors. Five failures in `tests/test_kf1_lighting.py` required the missing `.tools/kf1/export/KF-MountainPass.t3d`; two failures in `tests/test_pcode_lift_differential.py` and four setup errors in `tests/test_pcode_lift_x87.py` were caused by x86-64 executables failing to launch with “Bad CPU type in executable.” No other failures were reported. The check stopped before lint, so DoD #1 stays unchecked.
 
 The vendor's displayed material remains unverified. No game process was running for the optional screenshot, and the placement-path change was not replayed in game.
+
+Follow-up on the authoring Mac with the Mountain Pass, Warehouse, and Conker Colors exports present: the mod compiled against game assemblies and the installer checks passed. C#: 2981 passed, 0 failed, 0 skipped. Focused Python: 315 passed, 1 failed. Full Python within `task check`: 3317 passed, 5 failed, 1 skipped, 1 xfailed, 40 errors. The focused failure also occurred in the full run: `tests/test_kf1_mountain_pass.py::test_the_installed_authored_spots_stand_on_ground_the_level_draws` reported the generic `shrineSpots` coordinate `(31.724, 18.4848, 88.704)` as unreachable. The test and its Python inputs were unchanged by the C# placement fix. The four other failures were two in `test_pcode_lift_differential.py` (linker rejected `-fuse-ld=lld`), one in `test_native_call_probe.py` (Ghidra rejected the configured JDK), and `test_native_runtime_probe.py::test_missing_export_is_fatal_before_initialization` (`host_timeout` instead of `exports_missing`). The 40 errors were in `test_lift_*`. Lint was not reached; DoD #1 remains unchecked.
+
+The already-running Mountain Pass session logged three reserved vendors (Rare, Legendary, Legendary). The `megabonk` MCP screenshot `.tools/evidence/vendor-rare-front-mbp.png` shows the Rare vendor at `(137, 0.669, -168)` wearing the blue Rare hat; the material dump also reported the `ShadyGuyRare` material and its Rare texture. The Legendary screenshots were obstructed. This verifies the Rare appearance on that running build; the game was not relaunched on the newly compiled DLL.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
