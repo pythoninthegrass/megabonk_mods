@@ -19,6 +19,21 @@ mise exec -- task vita:runtime
 
 The host test checks the marker's position and that it leaves the previous location. The build validates `.tools/vita-runtime-build/megabonk-vita-runtime.vpk`. Set `VITA_RUNTIME_BUILD_DIR` to override the output directory.
 
+## Native macOS combat
+
+Use the pinned `.tools/vita-runtime` checkout above, CMake, SDL2, SDL2_ttf and pkg-config. The desktop target runs the same combat simulation and 60 Hz fixed-step loop as the handheld build. It does not require VitaSDK, firmware or Vita3K. The first configure downloads the hash-verified ABeeZee font and its license.
+
+```sh
+brew install cmake pkgconf sdl2 sdl2_ttf
+mise exec -- task vita:combat:play
+```
+
+Press **Enter** to play or confirm, **WASD** to move, the **arrow keys** to aim or navigate, and **E** to interact. **Esc** returns to the title or quits there. The vita-runtime SDL2 backend also accepts a game controller: use both sticks, the D-pad, A to confirm, X to interact, Y for benchmark setup and Start to go back.
+
+Press **B** at the title for benchmark setup. Left and right adjust the count in steps of 24 through 240; up and down select gathered and scattered layouts. Press Enter to start and E to reset. Hardware timing sweeps and memory checks remain Vita-only. SDL draws the projected boxes back to front rather than using the GXM depth buffer, so overlapping geometry can differ.
+
+`mise exec -- task vita:combat:desktop` builds and tests without opening a window. Run `.tools/combat-desktop/test_desktop` for the same input and pixel checks in a Mac window, or `.tools/combat-desktop/forest-combat` to play directly. Keep `font.ttf` in the build directory.
+
 ## Run
 
 Use the [Vita3K desktop release](https://github.com/Vita3K/Vita3K/releases/tag/continuous) with the SDL frontend and GNU `timeout`. Put the macOS app in `.tools/Vita3K.app` or set `VITA3K` to the executable. Run from the repository root:

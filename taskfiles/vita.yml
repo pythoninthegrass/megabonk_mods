@@ -1,6 +1,19 @@
 version: "3.0"
 
 tasks:
+  combat:desktop:
+    desc: Build and test native SDL2 combat
+    cmds:
+      - cmake -S vita/combat -B .tools/combat-desktop -DCOMBAT_DESKTOP=ON
+      - cmake --build .tools/combat-desktop --parallel
+      - ctest --test-dir .tools/combat-desktop --output-on-failure
+
+  combat:play:
+    desc: Play native SDL2 combat
+    deps: [combat:desktop]
+    cmds:
+      - .tools/combat-desktop/forest-combat
+
   runtime:gxm:
     desc: "Build and validate the accelerated Runtime Orbit VPK"
     cmds:
