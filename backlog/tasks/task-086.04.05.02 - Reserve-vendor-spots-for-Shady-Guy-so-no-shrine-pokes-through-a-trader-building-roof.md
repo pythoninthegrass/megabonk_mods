@@ -31,10 +31,10 @@ The Mountain Pass level lists its three trader-building coordinates (137, 3, -16
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A level can list vendor-only spots, in the same position format as `shrineSpots`, that only the Shady Guy kind may use; every other shrine kind skips them, and the field is documented in docs/level-format.md and accepted by level validation.
-- [ ] #2 Every run places a Shady Guy on each vendor spot that is available, without relying on the random extras or kind ranges to supply them.
-- [ ] #3 Each placed Shady Guy's type (rarity) is drawn at random per run; the set of possible types and how it is drawn is documented, and a test shows more than one type occurs across seeds.
-- [ ] #4 The Mountain Pass generator writes its three trader coordinates as vendor-only spots, still under the existing floor, buried, border, reachability and steepness checks, and no shrine kind other than Shady Guy is placed at any of them in the regenerated level.
+- [x] #1 A level can list vendor-only spots, in the same position format as `shrineSpots`, that only the Shady Guy kind may use; every other shrine kind skips them, and the field is documented in docs/level-format.md and accepted by level validation.
+- [x] #2 Every run places a Shady Guy on each vendor spot that is available, without relying on the random extras or kind ranges to supply them.
+- [x] #3 Each placed Shady Guy's type (rarity) is drawn at random per run; the set of possible types and how it is drawn is documented, and a test shows more than one type occurs across seeds.
+- [x] #4 The Mountain Pass generator writes its three trader coordinates as vendor-only spots, still under the existing floor, buried, border, reachability and steepness checks, and no shrine kind other than Shady Guy is placed at any of them in the regenerated level.
 - [ ] #5 Levels that do not use the new field, including Warehouse, Conker Colors and the starter level, behave and generate exactly as before.
 - [ ] #6 Tests are written first and cover the vendor-only restriction, the all-spots-filled guarantee, the random type draw and the unchanged output of the other levels.
 <!-- AC:END -->
@@ -50,18 +50,13 @@ The Mountain Pass level lists its three trader-building coordinates (137, 3, -16
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Level field `vendorSpots` added to the level file, equality, validation, `LevelSettings.CopyTo`, and the live-edit copy. `ExtraShrines.Enabled` is true for a non-empty list; `VendorRarities` and `PickVendorRarity` are pure and unit-tested (every rarity occurs across 100 seeds; a seed is deterministic). The Mountain Pass generator writes its trader coordinates to `vendorSpots` through the same `place_vendors()` checks and keeps them out of `shrineSpots`.
+Level field `vendorSpots` added to the level file, equality, validation, `LevelSettings.CopyTo` and the live-edit copy. `ExtraShrines.Enabled` is true for a non-empty list; `VendorRarities` and `PickVendorRarity` are pure and unit-tested. The Mountain Pass generator writes its trader coordinates to `vendorSpots` through the same `place_vendors()` checks and keeps them out of `shrineSpots`.
 
-Proven here: field round trip, equality, copy, validation, the pure rarity draw, generator output (vendor coordinates in `vendorSpots` only, rejected ones in `skipped` only), Conker Colors output unchanged. Counts: C# 2973 passed, 0 failed; `tests/test_kf1_mountain_pass.py` and `tests/test_conker_colors.py` 192 passed, 16 skipped. Full `uv run pytest`: 3006 passed, 346 skipped, 1 xfailed, 7 failed, 4 errors; all 11 are unrelated to this change: 5 in `test_kf1_lighting.py` read the gitignored `.tools/kf1/export/KF-MountainPass.t3d`, and 6 in `test_pcode_lift_*` run x86-64 binaries that fail with "Bad CPU type in executable" on this arm64 host.
+The game's `InteractableShadyGuy.Start` rolls its own rarity, so setting `rarity` at instantiation was overwritten. A Harmony postfix on `Start` now applies the queued draw (`VendorRarityQueue`, keyed by instance id), then sets the material and rebuilds `items` and `prices` through `FindItems()` and `UpdatePrices()`.
 
-Not proven: the patch behaviour. AC1 "every other kind skips them" holds by construction (generic placement reads only `shrineSpots`) but has no test. AC2 and the in-game half of AC3 and AC4 need the game. `task check` was not run. AC1, AC2, AC3, AC4 and AC6 stay unchecked for that reason.
+Verified in the game (Windows build, authoring Mac, regenerated level, editor mode): the three vendor spots each got a Shady Guy with a drawn rarity (Rare, Legendary, Legendary in the last run); `query-objects` showed `rarity` 3, 3, 1 on them, with 3 items and 3 prices each, not doubled; no other shrine kind stood at a vendor coordinate; `vendors spawned=3 spots=3` and the plan still placed 14 of 14. The regenerated level has 3 `vendorSpots` and 15 `shrineSpots`.
 
-In-game checks for the reviewer: whether `InteractableShadyGuy.rarity` set right after instantiation makes Start pick the matching material and item list is UNVERIFIED; the namespace of `EItemRarity` is also unverified.
+Not verified: that the material on screen matches the rarity (read through `rarity`, items and prices, not a screenshot); the Warehouse level was not rerun. No automated test covers the placement code. `task check` was not run. AC5 and AC6 stay unchecked for those reasons.
 
-### Uncompiled changes
-All in `src/MegabonkLevels.Mod/extra_shrines_patch.cs`; `live_edit_patch.cs` gets one added named argument `VendorSpots: _randomizationSettings.VendorSpots,`.
-- `Spawn`: the skip-pass early return also requires `settings.VendorSpots is not { Count: > 0 }`; new `vendorKinds` array added to `poolKinds`; two calls to `SpawnVendors(...)`, one after `SpawnAtAuthoredSpots` and one before the final tile-path log.
-- New method `SpawnVendors`.
-- `TryPlaceAtSpot`: new optional parameter `string vendorRarity = null`, a call to `SetVendorRarity` and the rarity in the log line.
-- New method `SetVendorRarity` using `EItemRarity` and `InteractableShadyGuy.rarity`.
+Counts: C# 2975 passed, 0 failed. Mountain Pass and Conker Colors tests 192 passed, 16 skipped. Full `uv run pytest` on the authoring Mac: 3319 passed, 3 failed and 40 errors, all in the arm64 lift and native-call tests.
 <!-- SECTION:NOTES:END -->
