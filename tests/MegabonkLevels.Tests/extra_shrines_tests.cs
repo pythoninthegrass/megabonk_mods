@@ -38,7 +38,7 @@ public class ExtraShrinesTests
     }
 
     [Fact]
-    public void ShadyGuyIsRecognisedByItsComponent()
+    public void ShadyGuyIsRecognizedByItsComponent()
     {
         Assert.Equal(ExtraShrineKind.ShadyGuy, ExtraShrines.KindOf("InteractableShadyGuy"));
         Assert.True(ExtraShrines.IsKnownKind("shadyGuy"));
@@ -284,6 +284,52 @@ public class ExtraShrinesTests
     {
         Assert.True(ExtraShrines.Enabled(Level() with { VendorSpots = new[] { new float[] { 1, 2, 3 } } }));
         Assert.False(ExtraShrines.Enabled(Level() with { VendorSpots = System.Array.Empty<float[]>() }));
+    }
+
+    [Theory]
+    [InlineData(false, false, false, false, false)]
+    [InlineData(false, true, false, true, false)]
+    [InlineData(true, false, false, false, true)]
+    [InlineData(true, true, false, true, true)]
+    [InlineData(true, false, true, false, true)]
+    public void VendorPlacementDoesNotDependOnTheGenericPlacementPath(bool hasVendors, bool hasTileGround,
+        bool hasShrineSpots, bool tileShrines, bool vendors)
+    {
+        var settings = Level() with
+        {
+            ShrineSpots = hasShrineSpots ? Array.Empty<float[]>() : null,
+            VendorSpots = hasVendors ? new[] { new float[] { 1, 2, 3 } } : null,
+        };
+
+        Assert.Equal((hasShrineSpots, tileShrines, vendors), ExtraShrines.PlacementPaths(settings, hasTileGround));
+    }
+
+    [Fact]
+    public void VendorPassAttemptsEverySpotAsShadyGuyEvenWithAnEmptyPlanAndFailedPlacement()
+    {
+        var settings = Level() with
+        {
+            ShrineSpots = new[] { new float[] { 8, 9, 10 } },
+            VendorSpots = new[] { new float[] { 1, 2, 3 }, new float[] { 4, 5, 6 }, new float[] { 7, 8, 9 } },
+        };
+        var planRandom = new Random(7);
+        Assert.Empty(ExtraShrines.Plan(settings, new[] { ExtraShrineKind.Greed }, planRandom));
+        var expectedRandom = new Random(7);
+        var attempted = new List<(ExtraShrineKind Kind, Vector3Data Spot, string Rarity)>();
+
+        var placed = ExtraShrines.PlaceVendors(settings, planRandom, (kind, spot, rarity) =>
+        {
+            attempted.Add((kind, spot, rarity));
+            return attempted.Count != 2;
+        });
+
+        Assert.Equal(new[]
+        {
+            (ExtraShrineKind.ShadyGuy, new Vector3Data(1, 2, 3), ExtraShrines.PickVendorRarity(expectedRandom)),
+            (ExtraShrineKind.ShadyGuy, new Vector3Data(4, 5, 6), ExtraShrines.PickVendorRarity(expectedRandom)),
+            (ExtraShrineKind.ShadyGuy, new Vector3Data(7, 8, 9), ExtraShrines.PickVendorRarity(expectedRandom)),
+        }, attempted);
+        Assert.Equal(2, placed);
     }
 
     [Fact]
