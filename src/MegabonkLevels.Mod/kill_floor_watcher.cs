@@ -26,6 +26,7 @@ public static class KillFloorWatcher
     private static float _nextCheck;
     private static bool _playerKilled;
     private static float? _recoveryDamage;
+    private static LayerMask _groundMask;
     private static readonly PitRecovery _recovery = new();
     private static readonly List<(InteractableChest Chest, PitRecovery Recovery, Quaternion Rotation)> _chests = new();
     private static bool _heartbeatEnabled = EnvFlag.IsSet(HeartbeatVariable);
@@ -51,6 +52,9 @@ public static class KillFloorWatcher
         _logger = logger;
         _playerKilled = false;
         _recoveryDamage = settings.PitRecoveryDamage;
+        // Chests have no player movement to borrow a ground layer from, so the run's own ground layers are recorded
+        // here for their recovery probe; an unset mask leaves their recovery to the spawn fallback.
+        _groundMask = tileGen.collider != null ? tileGen.collider.layer : 0;
         var spawn = settings.PlayerStart ?? settings.Spawn?.Position;
         _recovery.Reset(spawn is { Count: 3 } ? new Vector3Data(spawn[0], spawn[1] - TeleportTarget.PlayerBodyOffsetY, spawn[2]) : null);
         _chests.Clear();
@@ -94,6 +98,7 @@ public static class KillFloorWatcher
         _logger = logger;
         _playerKilled = false;
         _recoveryDamage = null;
+        _groundMask = 0;
         _recovery.Reset(null);
         _chests.Clear();
         _armed = !float.IsNegativeInfinity(_floorY);
@@ -113,6 +118,7 @@ public static class KillFloorWatcher
     {
         _armed = false;
         _recoveryDamage = null;
+        _groundMask = 0;
         _recovery.Reset(null);
         _chests.Clear();
         PositionLabel.Disarm();
@@ -146,7 +152,7 @@ public static class KillFloorWatcher
             var feet = movement.feet.position;
             if (KillFloor.ShouldKill(feet.y, _floorY))
             {
-                if (_recovery.RecoveryTarget(new Vector3Data(feet.x, feet.y, feet.z), _floorY) is { } safe)
+                if (_recovery.RecoveryTarget(new Vector3Data(feet.x, feet.y, feet.z), _floorY, StandingGround(movement.whatIsGroundOnly)) is { } safe)
                 {
                     var facing = player.transform.forward;
                     player.TeleportPlayerImmediate(new Vector3(safe.X, safe.Y + 0.15f, safe.Z), facing, facing, 20f);
@@ -178,7 +184,7 @@ public static class KillFloorWatcher
         {
             if (chest == null || !chest.gameObject.activeInHierarchy) continue;
             var at = chest.transform.position;
-            if (recovery.RecoveryTarget(new Vector3Data(at.x, at.y, at.z), _floorY) is not { } safe) continue;
+            if (recovery.RecoveryTarget(new Vector3Data(at.x, at.y, at.z), _floorY, StandingGround(_groundMask)) is not { } safe) continue;
             var target = new Vector3(safe.X, safe.Y, safe.Z);
             chest.transform.SetPositionAndRotation(target, rotation);
             var body = chest.GetComponent<Rigidbody>();
@@ -195,6 +201,19 @@ public static class KillFloorWatcher
 
     private static readonly Vector3[] SupportOffsets =
         { Vector3.zero, Vector3.right, Vector3.left, Vector3.forward, Vector3.back };
+
+    // Whether a candidate return point has ground the player can stand on, probed from above the point down onto the
+    // ground layer, the same style as the support check that decides whether a feet point counts as safe to remember.
+    private static Func<Vector3Data, bool> StandingGround(LayerMask ground) => candidate =>
+        ground != 0
+        && candidate.Y >= _floorY + RecoveryClearance
+        && Physics.Raycast(new Vector3(candidate.X, candidate.Y + RecoveryProbeHeight, candidate.Z), Vector3.down,
+            out var hit, 2f * RecoveryProbeHeight, ground, QueryTriggerInteraction.Ignore)
+        && hit.normal.y >= 0.7f
+        && hit.point.y >= _floorY + RecoveryClearance;
+
+    private const float RecoveryClearance = 2f;
+    private const float RecoveryProbeHeight = 1000f;
 
     private static bool SafeSupport(Vector3 feet, LayerMask ground)
     {

@@ -68,6 +68,7 @@ LORRY_PART_MESHES = frozenset(
 FLAT_HEIGHT = 32768
 PERIMETER_CELL = geometry.CELL_SIZE  # the fence is built on the collision grid, so a box seals every stretch of its edge
 KILL_FLOOR_Y = -200.0
+PIT_RECOVERY_DAMAGE = 15  # Health a pit recovery costs, matching scripts/conker_colors.py.
 SPAWN_CLEARANCE = 2.0
 CHEST_CLEARANCE = 0.5
 REACH = 100
@@ -111,6 +112,7 @@ LEVEL_FIELDS = frozenset(
         "spawn",
         "bossSpawner",
         "killFloorY",
+        "pitRecoveryDamage",
         "noGrass",
         "extraShrines",
         "randomizePlacementsEachRun",
@@ -847,6 +849,7 @@ def make_level(terrain, actors, skipped=None, heights=None, visible=None):
             "hiddenChildren": geometry.BOSS_PORTAL_HIDDEN_CHILDREN,
         },
         "killFloorY": KILL_FLOOR_Y,
+        "pitRecoveryDamage": PIT_RECOVERY_DAMAGE,
         "noGrass": True,
         "extraShrines": SHRINE_TOTAL - len(guaranteed_kinds),
         "extraShrinesMax": SHRINE_TOTAL - len(guaranteed_kinds),

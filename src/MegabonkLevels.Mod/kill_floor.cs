@@ -59,13 +59,34 @@ public static class KillFloor
 
 public sealed class PitRecovery
 {
+    // How far inland of the last safe feet point a return point is tried, longest first, so the player is not put
+    // back on the lip he fell over. Each step is tried against the same point, never against a nearer candidate.
+    public static readonly float[] OvershootDistances = { 12f, 8f, 4f };
+
     private const float SafeMargin = 2f;
     public Vector3Data? SafeFeet { get; private set; }
+    public Vector3Data? Spawn { get; private set; }
 
-    public void Reset(Vector3Data? spawn) => SafeFeet = spawn;
+    public void Reset(Vector3Data? spawn)
+    {
+        SafeFeet = spawn;
+        Spawn = spawn;
+    }
 
-    public Vector3Data? RecoveryTarget(Vector3Data at, float floorY) =>
-        KillFloor.ShouldKill(at.Y, floorY) ? SafeFeet : null;
+    // Returns the player to standing ground inland of the lip he fell over, or to the authored spawn when no
+    // candidate has ground. `hasGround` is asked of each candidate point in turn.
+    public Vector3Data? RecoveryTarget(Vector3Data at, float floorY, Func<Vector3Data, bool> hasGround)
+    {
+        if (!KillFloor.ShouldKill(at.Y, floorY)) return null;
+        if (SafeFeet is not { } safe) return Spawn;
+        foreach (var distance in OvershootDistances)
+        {
+            var inland = new Vector3Data(safe.X + distance, safe.Y, safe.Z + distance);
+            if (hasGround(inland)) return inland;
+        }
+
+        return Spawn;
+    }
 
     public void Observe(Vector3Data feet, float floorY, bool groundedAndSupported)
     {

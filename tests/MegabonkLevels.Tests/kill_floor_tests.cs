@@ -26,7 +26,7 @@ public class KillFloorTests
         recover.Observe(new Vector3Data(20, 0, 18), -30, groundedAndSupported: false);
         recover.Observe(new Vector3Data(25, -34, 20), -30, groundedAndSupported: true);
         Assert.Equal(ledge, recover.SafeFeet);
-        Assert.Equal(new Vector3Data(27, -5, 32), recover.RecoveryTarget(new Vector3Data(5, -36, 10), -35, static _ => true));
+        Assert.Equal(new Vector3Data(27, -5, 30), recover.RecoveryTarget(new Vector3Data(5, -36, 10), -35, static _ => true));
         Assert.Null(recover.RecoveryTarget(ledge, -35, static _ => true));
         recover.Reset(spawn);
         Assert.Equal(spawn, recover.SafeFeet);
@@ -60,10 +60,10 @@ public class KillFloorTests
             candidate =>
             {
                 probes.Add(candidate);
-                return candidate.X == 20f && candidate.Z == 20f;
+                return candidate.X == lip.X + PitRecovery.OvershootDistances[0];
             });
 
-        Assert.Equal(new Vector3Data(20, -4, 20), target);
+        Assert.Equal(new Vector3Data(22, -4, 32), target);
         Assert.Equal(PitRecovery.OvershootDistances[0], probes[0].X - lip.X);
         Assert.Equal(PitRecovery.OvershootDistances[0], probes[0].Z - lip.Z);
         Assert.True(probes[0].X > lip.X);
@@ -89,7 +89,7 @@ public class KillFloorTests
                 return candidate.X == lip.X + PitRecovery.OvershootDistances[1];
             });
 
-        Assert.Equal(PitRecovery.OvershootDistances, probes.Select(probe => probe.X - lip.X).ToArray());
+        Assert.Equal([PitRecovery.OvershootDistances[0], PitRecovery.OvershootDistances[1]], probes.Select(probe => probe.X - lip.X).ToArray());
         Assert.Equal(lip.X + PitRecovery.OvershootDistances[1], target!.Value.X);
         Assert.Equal(lip.Y, target!.Value.Y);
     }
@@ -119,8 +119,10 @@ public class KillFloorTests
         var recover = new PitRecovery();
         var spawn = new Vector3Data(1, 0, 3);
         recover.Reset(spawn);
+        recover.Observe(new Vector3Data(15, -5, 18), -30, groundedAndSupported: true);
 
-        Assert.Equal(spawn, recover.RecoveryTarget(new Vector3Data(5, -36, 10), -35, static _ => true));
+        Assert.Equal(spawn, recover.RecoveryTarget(new Vector3Data(5, -36, 10), -35, static _ => false));
+        Assert.Equal(new Vector3Data(27, -5, 30), recover.RecoveryTarget(new Vector3Data(5, -36, 10), -35, static _ => true));
     }
 
     [Fact]
