@@ -18,6 +18,8 @@ public static class LevelFileValidator
             throw new ArgumentException("pitRecoveryInland requires pitRecoveryDamage.");
         if (level.PowerupSpots is { } powerups && powerups.Any(point => point == null || point.Count != 3 || point.Any(n => !float.IsFinite(n))))
             throw new ArgumentException("powerupSpots requires three finite coordinates per spot.");
+        if (level.VendorSpots is { } vendors && vendors.Any(point => point == null || point.Count != 3 || point.Any(n => !float.IsFinite(n))))
+            throw new ArgumentException("vendorSpots requires three finite coordinates per spot.");
         if (level.MinibossGroundSpots is { } spots && spots.Any(point => point == null || point.Count != 3 || point.Any(n => !float.IsFinite(n))))
             throw new ArgumentException("minibossGroundSpots requires three finite coordinates per spot.");
 

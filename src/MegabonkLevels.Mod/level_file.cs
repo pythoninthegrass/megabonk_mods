@@ -81,7 +81,9 @@ public readonly record struct LevelFile(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RandomizePlacementsEachRun = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<float>> MinibossGroundSpots = null,
     // From-scratch only, with pitRecoveryDamage: returns a recovered player past the lip he fell over rather than onto it.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PitRecoveryInland = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool PitRecoveryInland = false,
+    // Spots only a Shady Guy stands on, filled every run; kept apart from shrineSpots so no other kind can take one.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<float>> VendorSpots = null)
 {
     public const int CurrentSchemaVersion = 4;
 
@@ -112,6 +114,7 @@ public readonly record struct LevelFile(
         && RandomizePlacementsEachRun == other.RandomizePlacementsEachRun
         && PointsEqual(PowerupSpots, other.PowerupSpots)
         && PointsEqual(MinibossGroundSpots, other.MinibossGroundSpots)
+        && PointsEqual(VendorSpots, other.VendorSpots)
         && RandomizeShadyGuy == other.RandomizeShadyGuy
         && RandomizeChests == other.RandomizeChests
         && RandomizeMoai == other.RandomizeMoai

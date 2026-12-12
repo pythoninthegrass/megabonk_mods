@@ -2289,6 +2289,11 @@ def test_level_anchors_collect_spawn_boss_shrines_powerups_and_chests_but_not_th
     ]
 
 
+def test_level_anchors_include_vendor_spots():
+    level = {**anchor_level(), "vendorSpots": [[16, 17, 18]]}
+    assert (16, 17, 18) in kf1.level_anchors(level)
+
+
 def test_append_decoration_adds_one_mesh_with_both_layers_and_leaves_the_anchors_clear(tmp_path):
     meshes = tmp_path / "out"
     export_terrain(meshes)
@@ -2685,7 +2690,7 @@ def test_the_installed_collision_has_no_wall_above_the_ground_the_level_draws():
 
 def authored_spots(level):
     """Every position the level places by hand: shrine spots, power-up spots and each placed interactable."""
-    spots = [tuple(spot) for spot in level["shrineSpots"] + level["powerupSpots"]]
+    spots = [tuple(spot) for spot in level["shrineSpots"] + level["vendorSpots"] + level["powerupSpots"]]
     for edit in level["edits"]:
         payload = json.loads(edit.get("payload") or "{}")
         position, catalog = payload.get("position"), payload.get("catalogId", "")

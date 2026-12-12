@@ -307,6 +307,7 @@ public static class LiveEditPatch
             PowerupSpots: _randomizationSettings.PowerupSpots,
             RandomizePlacementsEachRun: _randomizationSettings.RandomizePlacementsEachRun,
             MinibossGroundSpots: _randomizationSettings.MinibossGroundSpots,
+            VendorSpots: _randomizationSettings.VendorSpots,
             Music: LevelMusic.Reference,
             Title: LevelTitle.Title,
             Description: LevelTitle.Description,

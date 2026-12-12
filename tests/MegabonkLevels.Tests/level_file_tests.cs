@@ -253,8 +253,7 @@ public class LevelFileTests
     [InlineData("[null]")]
     public void Validate_VendorSpotsWithoutThreeCoordinates_AreRejected(string spots)
     {
-        var level = FromScratchLevel($",\"vendorSpots\":{spots}");
-        Assert.Throws<ArgumentException>(() => LevelFileValidator.Validate(level));
+        Assert.Throws<ArgumentException>(() => FromScratchLevel($",\"vendorSpots\":{spots}"));
     }
 
     [Fact]

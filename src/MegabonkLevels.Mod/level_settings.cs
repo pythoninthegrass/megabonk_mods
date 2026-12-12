@@ -125,7 +125,7 @@ public static class LevelSettings
         FallDamageFreeHeight = settings.FallDamageFreeHeight,
         PitRecoveryDamage = settings.PitRecoveryDamage, PitRecoveryInland = settings.PitRecoveryInland, StrictShrineSpots = settings.StrictShrineSpots,
         PowerupSpots = settings.PowerupSpots, RandomizePlacementsEachRun = settings.RandomizePlacementsEachRun,
-        MinibossGroundSpots = settings.MinibossGroundSpots,
+        MinibossGroundSpots = settings.MinibossGroundSpots, VendorSpots = settings.VendorSpots,
         RandomizeShadyGuy = settings.RandomizeShadyGuy, RandomizeChests = settings.RandomizeChests, RandomizeMoai = settings.RandomizeMoai,
         ExtraShrines = settings.ExtraShrines, ExtraShrineKinds = settings.ExtraShrineKinds,
         ExtraShrinesMax = settings.ExtraShrinesMax, ShrineSpots = settings.ShrineSpots, GuaranteedShrineKinds = settings.GuaranteedShrineKinds, ShrineKindRanges = settings.ShrineKindRanges, ShrineGuarantees = settings.ShrineGuarantees, ShrineKindSpacing = settings.ShrineKindSpacing, GroundZones = settings.GroundZones, BossPool = settings.BossPool, MinibossPool = settings.MinibossPool, LavaZones = settings.LavaZones, ChestLuckRange = settings.ChestLuckRange,

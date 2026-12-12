@@ -41,7 +41,12 @@ public static class ExtraShrines
     // Charge Shrine and merchant models are authored Y-up; every other kind is authored Z-up (prefab euler X of 270).
     public static Vector3Data LocalUp(ExtraShrineKind kind) => kind is ExtraShrineKind.Charge or ExtraShrineKind.ShadyGuy ? new Vector3Data(0, 1, 0) : new Vector3Data(0, 0, 1);
 
-    public static bool Enabled(LevelFile level) => level.ExtraShrines > 0 || level.ExtraShrinesMax > 0 || level.GuaranteedShrineKinds is { Count: > 0 } || level.ShrineKindRanges is { Count: > 0 };
+    public static bool Enabled(LevelFile level) => level.ExtraShrines > 0 || level.ExtraShrinesMax > 0 || level.GuaranteedShrineKinds is { Count: > 0 } || level.ShrineKindRanges is { Count: > 0 } || level.VendorSpots is { Count: > 0 };
+
+    // The Shady Guy rarities a vendor spot can hold, drawn uniformly each run.
+    public static readonly IReadOnlyList<string> VendorRarities = new[] { "Rare", "Epic", "Legendary" };
+
+    public static string PickVendorRarity(Random random) => VendorRarities[random.Next(VendorRarities.Count)];
 
     public static List<ExtraShrineKind> Plan(LevelFile settings, IReadOnlyList<ExtraShrineKind> randomKinds, Random random)
     {

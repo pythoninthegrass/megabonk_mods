@@ -123,6 +123,7 @@ LEVEL_FIELDS = frozenset(
         "chestLuckRange",
         "shrineSpots",
         "powerupSpots",
+        "vendorSpots",
         "packs",
         "edits",
     }
@@ -777,10 +778,11 @@ def make_level(terrain, actors, skipped=None, heights=None, visible=None):
         grounded = sealed
     boss = max(grounded)[1]
     guaranteed_kinds = ["shadyGuy", *GUARANTEED_SHRINE_KINDS]
-    shrine_spots = [*place_each("ShopVolume"), *place_vendors()]
+    shrine_spots = place_each("ShopVolume")
+    vendor_spots = place_vendors()
     powerup_spots = place_each("KFAmmoPickup")
     nodes = named("PathNode")
-    occupied = [spawn, boss, *shrine_spots]
+    occupied = [spawn, boss, *shrine_spots, *vendor_spots]
     while nodes and len(shrine_spots) <= SHRINE_TOTAL:
 
         def spacing(node):
@@ -801,7 +803,7 @@ def make_level(terrain, actors, skipped=None, heights=None, visible=None):
     def spaced(spot, taken):
         return all(math.hypot(spot[0] - x, spot[2] - z) >= CHEST_SPACING for x, _, z in taken)
 
-    taken = [spawn, boss, *shrine_spots, *powerup_spots]
+    taken = [spawn, boss, *shrine_spots, *vendor_spots, *powerup_spots]
     chest_spots = []
     for actor in named("KFRandomItemSpawn"):
         try:
@@ -860,6 +862,7 @@ def make_level(terrain, actors, skipped=None, heights=None, visible=None):
         "chestLuckRange": list(CHEST_LUCK_RANGE),
         "shrineSpots": shrine_spots,
         "powerupSpots": powerup_spots,
+        "vendorSpots": vendor_spots,
         "randomizePlacementsEachRun": True,
         "packs": {PACK_ID: PACK_VERSION},
         "edits": [
@@ -1538,7 +1541,7 @@ def static_material(index, meshes, reference, source, qualified=False):
 
 def level_anchors(level):
     """Every Megabonk position the level reserves: spawn, boss spawner, shrines, power-ups and chests."""
-    anchors = [level["spawn"]["position"], level["bossSpawner"]["position"], *level["shrineSpots"], *level["powerupSpots"]]
+    anchors = [level["spawn"]["position"], level["bossSpawner"]["position"], *level["shrineSpots"], *level.get("vendorSpots", []), *level["powerupSpots"]]
     for edit in level["edits"]:
         payload = json.loads(edit["payload"])
         if payload["catalogId"] == "interactable/chest":
