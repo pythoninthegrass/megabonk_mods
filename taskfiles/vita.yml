@@ -1,6 +1,19 @@
 version: "3.0"
 
 tasks:
+  forest:
+    desc: Build and validate the graybox Forest run VPK
+    cmds:
+      - task: build
+        vars: { APP: combat, BUILD_DIR: '${VITA_FOREST_BUILD_DIR:-.tools/vita-forest}', OPTIONS: '-DCOMBAT_FOREST_RUN=ON' }
+
+  forest:desktop:
+    desc: Build and test the native SDL2 Forest run
+    cmds:
+      - cmake -S vita/combat -B .tools/forest-desktop -DCOMBAT_DESKTOP=ON -DCOMBAT_FOREST_RUN=ON
+      - cmake --build .tools/forest-desktop --parallel
+      - ctest --test-dir .tools/forest-desktop --output-on-failure
+
   combat:profile:
     desc: Build release timing probes for SDL2 and Vita3K
     cmds:

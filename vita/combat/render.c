@@ -32,6 +32,10 @@ typedef struct {
     float zoom;
     CombatVec center;
     bool overflow;
+#ifdef COMBAT_FOREST_RUN
+    const ForestMap *forest;
+    float camera_height;
+#endif
 } Scene;
 
 #ifdef COMBAT_DESKTOP
@@ -41,7 +45,12 @@ enum { BOX_VERTICES = 30, VITA2D_POOL_BYTES = 2 * 1024 * 1024 };
 #endif
 enum {
     WIDTH = 960, HEIGHT = 544, GROUND_RADIUS = 5, TREE_COUNT = 28, QUAD_VERTICES = 6,
-    MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36,
+#ifdef COMBAT_FOREST_RUN
+    FOREST_VERTICES = (FOREST_CELLS + 2 * FOREST_SIDE * (FOREST_SIDE - 1)) * QUAD_VERTICES,
+#else
+    FOREST_VERTICES = 0,
+#endif
+    MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 + FOREST_VERTICES,
     SCENE_VERTEX_BOUND = 4 * GROUND_RADIUS * GROUND_RADIUS * QUAD_VERTICES +
                          (3 * TREE_COUNT + 2 * COMBAT_CAPACITY + 3) * BOX_VERTICES + QUAD_VERTICES,
 };
@@ -82,6 +91,9 @@ bool render_init(void)
 static void vertex(Scene *scene, Point p, unsigned color)
 {
     const float x = p.x - scene->center.x, z = p.z - scene->center.z;
+#ifdef COMBAT_FOREST_RUN
+    p.y -= scene->camera_height;
+#endif
     scene->vertices[scene->count++] = (Vertex){
         WIDTH / 2 + x * scene->zoom,
         HEIGHT / 2 + (0.68f * z - 0.73f * p.y) * scene->zoom,
@@ -114,6 +126,10 @@ static unsigned shade(unsigned color, unsigned factor)
 
 static void box(Scene *scene, CombatVec p, float y, float w, float h, float d, unsigned color)
 {
+#ifdef COMBAT_FOREST_RUN
+    if (scene->forest)
+        y += forest_surface(scene->forest, p.x, p.z);
+#endif
     Point a = {p.x - w, y, p.z - d}, b = {p.x + w, y, p.z - d};
     Point c = {p.x + w, y, p.z + d}, e = {p.x - w, y, p.z + d};
     Point at = {a.x, y + h, a.z}, bt = {b.x, y + h, b.z};
@@ -129,6 +145,39 @@ static void box(Scene *scene, CombatVec p, float y, float w, float h, float d, u
 #endif
     quad(scene, e, c, ct, et, shade(color, 195));
 }
+
+#ifdef COMBAT_FOREST_RUN
+static Point forest_corner(const ForestMap *forest, int cell, float x, float z)
+{
+    return (Point){x, forest_tile_surface(forest, cell, x, z), z};
+}
+
+static void forest_wall(Scene *scene, Point a, Point b, int adjacent)
+{
+    Point c = forest_corner(scene->forest, adjacent, b.x, b.z);
+    Point d = forest_corner(scene->forest, adjacent, a.x, a.z);
+    if (a.y != d.y || b.y != c.y)
+        quad(scene, a, b, c, d, 0xff454932);
+}
+
+static void forest_ground(Scene *scene)
+{
+    for (int cell = 0; cell < FOREST_CELLS; ++cell) {
+        int x = cell / FOREST_SIDE, z = cell % FOREST_SIDE;
+        float left = x * FOREST_TILE_WIDTH, top = z * FOREST_TILE_WIDTH;
+        float right = left + FOREST_TILE_WIDTH, bottom = top + FOREST_TILE_WIDTH;
+        Point a = forest_corner(scene->forest, cell, left, top);
+        Point b = forest_corner(scene->forest, cell, right, top);
+        Point c = forest_corner(scene->forest, cell, right, bottom);
+        Point d = forest_corner(scene->forest, cell, left, bottom);
+        quad(scene, a, b, c, d, (x + z) % 2 ? 0xff4c6240 : 0xff506844);
+        if (x < FOREST_SIDE - 1)
+            forest_wall(scene, b, c, cell + FOREST_SIDE);
+        if (z < FOREST_SIDE - 1)
+            forest_wall(scene, c, d, cell + 1);
+    }
+}
+#endif
 
 static void ground(Scene *scene)
 {
@@ -199,11 +248,21 @@ static bool draw_world(const Combat *game)
     };
     if (!scene.vertices)
         return false;
-    ground(&scene);
+#ifdef COMBAT_FOREST_RUN
+    if (game->forest_active) {
+        scene.forest = &game->forest;
+        scene.camera_height = forest_surface(scene.forest, game->player.x, game->player.z);
+        forest_ground(&scene);
+    } else
+#endif
+        ground(&scene);
 #ifdef COMBAT_DESKTOP
     unsigned first_box = scene.count;
 #endif
-    trees(&scene);
+#ifdef COMBAT_FOREST_RUN
+    if (!scene.forest)
+#endif
+        trees(&scene);
     if (!game->benchmark)
         draw_spawner(&scene, game);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -224,11 +283,17 @@ static bool draw_world(const Combat *game)
 #endif
     CombatVec end = game->shot_ticks ? game->shot_end :
         (CombatVec){game->player.x + 1.55f * game->aim.x, game->player.z + 1.55f * game->aim.z};
-    float y = 0.72f, w = game->shot_ticks ? 0.047f : 0.025f;
+    float y = 0.72f, end_y = y, w = game->shot_ticks ? 0.047f : 0.025f;
+#ifdef COMBAT_FOREST_RUN
+    if (scene.forest) {
+        y += scene.camera_height;
+        end_y += forest_surface(scene.forest, end.x, end.z);
+    }
+#endif
     float dx = game->aim.z * w, dz = -game->aim.x * w;
     quad(&scene, (Point){game->player.x - dx, y, game->player.z - dz},
          (Point){game->player.x + dx, y, game->player.z + dz},
-         (Point){end.x + dx, y, end.z + dz}, (Point){end.x - dx, y, end.z - dz},
+         (Point){end.x + dx, end_y, end.z + dz}, (Point){end.x - dx, end_y, end.z - dz},
          game->shot_ticks ? 0xff8eeaff : paper);
     if (scene.overflow)
         return false;
@@ -265,6 +330,14 @@ static void draw_ui(const Combat *game, const CombatView *view)
         vita2d_pgf_draw_text(font, 228, 292, paper, 0.86f, "Left stick: Move     Right stick: Aim");
 #endif
         vita2d_pgf_draw_text(font, 228, 328, paper, 0.86f, "Weapon fires automatically. Collect XP to upgrade.");
+#ifdef COMBAT_FOREST_RUN
+    } else if (view->screen == SCREEN_CHARACTER) {
+        panel("CHOOSE CHARACTER");
+        vita2d_pgf_draw_text(font, 228, 248, accent, 1, COMBAT_TONY_MCZOOM.name);
+        vita2d_pgf_draw_text(font, 228, 292, paper, 0.90f, CONFIRM ": Enter Forest     " BACK ": Title");
+        vita2d_pgf_draw_textf(font, 228, 330, paper, 0.86f, "Runs %u   Clears %u   Best level %u",
+                             view->progress.runs, view->progress.clears, view->progress.best_level);
+#endif
     } else if (view->screen == SCREEN_BENCHMARK) {
         panel("BENCHMARK SETUP");
         vita2d_pgf_draw_textf(font, 228, 249, accent, 1, "%u enemies   /   %s", view->count,
@@ -302,6 +375,10 @@ static void draw_ui(const Combat *game, const CombatView *view)
     }
     if (view->screen != SCREEN_RUN)
         return;
+#ifdef COMBAT_FOREST_RUN
+    if (game->forest_active && view->save_failed && (game->phase == COMBAT_DEFEAT || game->phase == COMBAT_EXITED))
+        vita2d_pgf_draw_text(font, 228, 340, accent, 0.86f, "Run record could not be saved");
+#endif
     vita2d_draw_rectangle(18, 16, 560, 44, ink);
     if (game->benchmark) {
         vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "BENCHMARK  %s   /   %u live   /   %s",

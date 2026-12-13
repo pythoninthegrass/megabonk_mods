@@ -13,6 +13,11 @@ bool sweep_start(Combat *game, bool gate);
 bool sweep_active(void);
 void sweep_cancel(void);
 void sweep_update(Combat *game);
+#ifdef COMBAT_FOREST_RUN
+void sweep_forest_begin(void);
+void sweep_forest_sample(void);
+void sweep_forest_end(const Combat *game);
+#endif
 const char *sweep_status(void);
 #endif
 

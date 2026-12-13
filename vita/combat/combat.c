@@ -81,6 +81,47 @@ static CombatVec benchmark_position(unsigned i, unsigned count, bool scattered)
     return scale(position, scattered ? 2.25f : 0.75f);
 }
 
+#ifdef COMBAT_FOREST_RUN
+static CombatVec tile_center(int cell)
+{
+    return (CombatVec){forest_center_x(cell), forest_center_z(cell)};
+}
+
+static void advance_on_forest(const ForestMap *map, CombatVec *at, CombatVec direction, float amount)
+{
+    float x = at->x + direction.x * amount;
+    if (forest_can_move(map, at->x, at->z, x, at->z))
+        at->x = x;
+    float z = at->z + direction.z * amount;
+    if (forest_can_move(map, at->x, at->z, at->x, z))
+        at->z = z;
+}
+
+static void update_routes(Combat *game)
+{
+    int cell = forest_cell(game->player.x, game->player.z);
+    if (cell != game->route_target) {
+        forest_routes(&game->forest, cell, game->routes);
+        game->route_target = cell;
+    }
+}
+
+static CombatVec forest_spawn_position(const Combat *game, unsigned index, float angle)
+{
+    int cell = game->route_target < 0 ? game->forest.start : game->route_target;
+    unsigned passages = game->forest.tiles[cell].passages;
+    for (unsigned offset = 0; offset < 4; ++offset) {
+        unsigned direction = (index + offset) % 4;
+        if (!(passages & (1u << direction)))
+            continue;
+        CombatVec position = tile_center(forest_neighbor(cell, direction));
+        advance(&position, (CombatVec){sinf(angle), -cosf(angle)}, 2.5f);
+        return position;
+    }
+    return tile_center(cell);
+}
+#endif
+
 static bool spawn_enemy(Combat *game, unsigned hp, CombatEnemyKind kind)
 {
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -88,7 +129,12 @@ static bool spawn_enemy(Combat *game, unsigned hp, CombatEnemyKind kind)
             continue;
         const unsigned index = game->spawn_index++;
         const float angle = index * 2.399963f;
-        game->enemies[i] = (CombatEnemy){{sinf(angle) * 9, -cosf(angle) * 9}, hp, kind};
+        CombatVec position = {sinf(angle) * 9, -cosf(angle) * 9};
+#ifdef COMBAT_FOREST_RUN
+        if (game->forest_active)
+            position = forest_spawn_position(game, index, angle);
+#endif
+        game->enemies[i] = (CombatEnemy){position, hp, kind};
         ++game->live;
         return true;
     }
@@ -150,6 +196,24 @@ void combat_start(Combat *game)
         spawn(game);
 }
 
+#ifdef COMBAT_FOREST_RUN
+void combat_start_forest(Combat *game, uint32_t seed)
+{
+    combat_seed(game, seed);
+    initialize(game);
+    game->forest_seed = seed & INT32_MAX;
+    forest_generate(&game->forest, game->forest_seed);
+    game->forest_active = true;
+    game->player = tile_center(game->forest.start);
+    game->spawner = tile_center(game->forest.first);
+    game->aim = scale(subtract(game->spawner, game->player), 1.0f / FOREST_TILE_WIDTH);
+    game->route_target = -1;
+    update_routes(game);
+    for (unsigned i = 0; i < 20; ++i)
+        spawn(game);
+}
+#endif
+
 bool combat_benchmark(Combat *game, unsigned count, bool scattered)
 {
     if (!count || count > COMBAT_CAPACITY)
@@ -210,6 +274,11 @@ static void fire(Combat *game)
         if (!game->enemies[i].hp)
             continue;
         CombatVec delta = subtract(game->enemies[i].position, game->player);
+#ifdef COMBAT_FOREST_RUN
+        if (game->forest_active && fabsf(forest_surface(&game->forest, game->player.x, game->player.z) -
+                                        forest_surface(&game->forest, game->enemies[i].position.x, game->enemies[i].position.z)) > 1.5f)
+            continue;
+#endif
         float forward = delta.x * game->aim.x + delta.z * game->aim.z;
         float side = fabsf(delta.x * game->aim.z - delta.z * game->aim.x);
         if (forward >= 0 && forward < distance && side < 0.55f + forward * 0.12f) {
@@ -249,10 +318,25 @@ static void chase(Combat *game)
         CombatEnemy *enemy = &game->enemies[i];
         if (!enemy->hp)
             continue;
-        CombatVec delta = subtract(game->player, enemy->position);
+        CombatVec target = game->player;
+#ifdef COMBAT_FOREST_RUN
+        if (game->forest_active) {
+            int cell = forest_cell(enemy->position.x, enemy->position.z);
+            if (cell != game->route_target && cell >= 0 && game->routes[cell] >= 0)
+                target = tile_center(game->routes[cell]);
+        }
+#endif
+        CombatVec delta = subtract(target, enemy->position);
         float length = length_squared(delta);
         if (length > 0.36f) {
-            advance(&enemy->position, delta, 0.042f / sqrtf(length));
+            const float step = 0.042f / sqrtf(length);
+#ifdef COMBAT_FOREST_RUN
+            if (game->forest_active) {
+                advance_on_forest(&game->forest, &enemy->position, delta, step);
+                continue;
+            }
+#endif
+            advance(&enemy->position, delta, step);
         } else if (!game->hit_cooldown && !game->benchmark) {
             game->hit_cooldown = COMBAT_HZ;
             if (!--game->health)
@@ -268,9 +352,18 @@ void combat_tick(Combat *game, CombatInput input)
     ++game->ticks;
     float speed = length_squared(input.move);
     const float step = PLAYER_SPEED * upgrades_stat(&game->upgrades, game->character, STAT_MOVE_SPEED);
-    advance(&game->player, input.move, speed > 1 ? step / sqrtf(speed) : step);
-    game->player.x = fmaxf(-COMBAT_ARENA, fminf(COMBAT_ARENA, game->player.x));
-    game->player.z = fmaxf(-COMBAT_ARENA, fminf(COMBAT_ARENA, game->player.z));
+    float movement = speed > 1 ? step / sqrtf(speed) : step;
+#ifdef COMBAT_FOREST_RUN
+    if (game->forest_active) {
+        advance_on_forest(&game->forest, &game->player, input.move, movement);
+        update_routes(game);
+    } else
+#endif
+    {
+        advance(&game->player, input.move, movement);
+        game->player.x = fmaxf(-COMBAT_ARENA, fminf(COMBAT_ARENA, game->player.x));
+        game->player.z = fmaxf(-COMBAT_ARENA, fminf(COMBAT_ARENA, game->player.z));
+    }
     float aim = length_squared(input.aim);
     if (aim > 0)
         game->aim = scale(input.aim, 1 / sqrtf(aim));

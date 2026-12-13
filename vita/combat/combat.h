@@ -6,6 +6,9 @@
 
 #include "character.h"
 #include "upgrades.h"
+#ifdef COMBAT_FOREST_RUN
+#include "forest.h"
+#endif
 
 enum { COMBAT_BENCHMARK_MAX = 240 };
 #ifdef COMBAT_PROFILE_STRESS
@@ -39,10 +42,20 @@ typedef struct {
     int xp;
     unsigned level, kills, spawn_index;
     bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm;
+#ifdef COMBAT_FOREST_RUN
+    ForestMap forest;
+    int16_t routes[FOREST_CELLS];
+    int route_target;
+    uint32_t forest_seed;
+    bool forest_active;
+#endif
 } Combat;
 
 float combat_axis(uint8_t raw);
 void combat_start(Combat *game);
+#ifdef COMBAT_FOREST_RUN
+void combat_start_forest(Combat *game, uint32_t seed);
+#endif
 bool combat_benchmark(Combat *game, unsigned count, bool scattered);
 void combat_tick(Combat *game, CombatInput input);
 unsigned combat_timer_ticks(const Combat *game);

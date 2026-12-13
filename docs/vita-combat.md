@@ -100,6 +100,24 @@ GO for the swarm spike. At 960×544 on the PCH-2000, the 96-enemy Gathered workl
 
 Assumptions and limits: the clock readbacks (333/222/111/111 MHz) are treated as the default clocks at the maintainer's direction, not independently verified; the memory figures are upper bounds under the stated capacity readings; and the remaining headroom (at least 230 MiB MAIN and 89 MiB CDRAM) is what a full port's textures, models and audio would have to fit into, which this spike does not test.
 
+## Playable Forest graybox
+
+The separate Forest run build (`MBVK00008`) adds Tony McZoom selection and a generated stage. Cross selects Play from the title, then confirms Tony. The left stick moves, the right stick aims, Cross chooses an upgrade, and Square summons the boss or enters the portal when in range. Cross restarts after death or a portal exit. Start abandons a live run and returns to the title. The two-count combat profile and the handheld benchmark titles stay separate.
+
+```sh
+mise exec -- task vita:forest
+mise exec -- task vita:forest:desktop
+mise exec -- uv run pytest -n0 tests/test_vita_forest.py
+```
+
+The VPK is `.tools/vita-forest/megabonk-vita-combat.vpk` by default. The optional desktop build runs `.tools/forest-desktop/forest-combat`; use Enter to confirm, WASD to move, arrow keys to aim or navigate, E to interact, and Esc to return. For a focus-free Vita3K check, use the [isolated emulator setup](vita-runtime.md#combat-with-focus-free-emulator-controls) and pass `--forest` to `verify_runtime.py`.
+
+The stage generator follows [OpenBonk](https://github.com/martin2844/OpenBonk)'s `Maze.Generate` and `MazeHeightGenerator.GenerateHeightMe` for the measured Tier 1 Forest parameters. A local reference runner confirmed spawn cell, first direction, every passage flag, tile height, and ramp orientation for four seeds. The graybox uses a uniformly scaled version of the 15×15 terrain, renders ramps and adjoining cliff faces, and lets actors cross tile edges where their heights join. Enemies follow the maze passages toward the player's tile. Spawn props, exterior meshes, jump physics, the boss station location, and the spike's weapon and enemy mechanics still lack stock parity. No game assets are packaged in this build.
+
+The Forest profile keeps cumulative runs, portal exits, kills, and best level; these are prototype records, not stock unlocks. A terminal outcome is recorded once, and abandoning a live run does not earn progress. The Vita stores two checksummed records in `ux0:data/megabonk-forest/progress.0` and `.1`; the newest valid record is loaded on startup and an interrupted write can fall back to the previous slot. The desktop prototype uses `~/.megabonk-vita-forest-progress.0` and `.1` independently of both the Vita profile and the shipped game's saves.
+
+On Vita, the run appends a row to `ux0:data/megabonk-forest/run-metrics.csv` after portal exit, defeat, or abandonment. The row records seed, outcome, stage ticks, elapsed time between confirmed frames, confirmed completion intervals, missed vblanks, confirmation errors, clocks, and initial and minimum sampled free MAIN/CDRAM. p95 and p99 are histogram upper bounds rounded up to 100 µs through 199.9 ms; the final bin uses the observed maximum. Free pools are sampled about every 250 ms and are distinct from process allocation totals. Use a complete PCH-2000 run with valid memory samples and no framebuffer confirmation errors to compare against the GO benchmark above. The emulator verifies boot, controls, rendering, and telemetry export; it does not validate the physical run or its performance.
+
 ## Character data
 
 `vita/combat/character.c` holds Tony McZoom's data, read from the pinned build with `query_objects` on `WeaponData` (the weapon, `WeaponWirelessDagger`, `eWeapon` 25) and from the stock modifier table in [characters](characters.md#stats-and-passives). The weapon is a bouncing projectile: damage 9, knockback 0.4, one projectile with one bounce, attack duration 2.5, burst time 1.1, end cooldown 0.5, projectile speed 0.75, spawn range 40 and only fired while enemies are close. The character modifiers are `MaxHealth` Flat -30 (base 100, so 70), `Shield` Flat 10, `MoveSpeedMultiplier` Addition 0.3 and `PickupRange` Flat 3.

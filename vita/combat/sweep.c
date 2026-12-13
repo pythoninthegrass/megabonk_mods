@@ -1,5 +1,8 @@
 #include "sweep.h"
 #include "benchmark.h"
+#ifdef COMBAT_FOREST_RUN
+#include "forest_pacing.h"
+#endif
 
 #include <inttypes.h>
 #include <stdatomic.h>
@@ -31,6 +34,34 @@ static uint64_t timestamps[CAPACITY];
 static uint32_t vcounts[CAPACITY], intervals[CAPACITY], scratch[CAPACITY];
 static void *queued_base;
 
+#ifdef COMBAT_FOREST_RUN
+static atomic_bool forest_capture;
+static ForestPacing forest_pacing;
+static uint64_t forest_first_time, forest_last_time, forest_next_sample;
+static uint32_t forest_last_vcount, forest_display_errors;
+static SceKernelFreeMemorySizeInfo forest_minimum;
+static bool forest_memory_valid;
+static int forest_first_clocks[4];
+
+static void record_forest_vblank(bool valid, uint32_t vcount)
+{
+    uint64_t now = sceKernelGetProcessTimeWide();
+    if (!valid || (forest_last_time && (vcount == forest_last_vcount || now <= forest_last_time))) {
+        ++forest_display_errors;
+        return;
+    }
+    if (forest_last_time) {
+        uint64_t interval = now - forest_last_time;
+        forest_pacing_add(&forest_pacing, interval > UINT32_MAX ? UINT32_MAX : (uint32_t)interval,
+                          vcount - forest_last_vcount);
+    } else {
+        forest_first_time = now;
+    }
+    forest_last_time = now;
+    forest_last_vcount = vcount;
+}
+#endif
+
 int __real_sceDisplaySetFrameBuf(const SceDisplayFrameBuf *, SceDisplaySetBufSync);
 int __real_sceDisplayWaitVblankStart(void);
 
@@ -44,14 +75,26 @@ int __wrap_sceDisplaySetFrameBuf(const SceDisplayFrameBuf *frame, SceDisplaySetB
 int __wrap_sceDisplayWaitVblankStart(void)
 {
     int result = __real_sceDisplayWaitVblankStart();
-    if (!atomic_load(&capture))
+    const bool benchmark_capture = atomic_load(&capture);
+#ifdef COMBAT_FOREST_RUN
+    const bool run_capture = atomic_load(&forest_capture);
+    if (!benchmark_capture && !run_capture)
+#else
+    if (!benchmark_capture)
+#endif
         return result;
     SceDisplayFrameBuf current = {.size = sizeof(current)};
     const int vcount = sceDisplayGetVcount();
-    if (result < 0 || !queued_base || vcount < 0 ||
-        sceDisplayGetFrameBuf(&current, SCE_DISPLAY_SETBUF_IMMEDIATE) < 0 ||
-        current.base != queued_base || current.width != 960 || current.height != 544 ||
-        frame_count == CAPACITY || (frame_count && (uint32_t)vcount == vcounts[frame_count - 1])) {
+    const bool valid = result >= 0 && queued_base && vcount >= 0 &&
+        sceDisplayGetFrameBuf(&current, SCE_DISPLAY_SETBUF_IMMEDIATE) >= 0 &&
+        current.base == queued_base && current.width == 960 && current.height == 544;
+#ifdef COMBAT_FOREST_RUN
+    if (run_capture)
+        record_forest_vblank(valid, (uint32_t)vcount);
+    if (!benchmark_capture)
+        return result;
+#endif
+    if (!valid || frame_count == CAPACITY || (frame_count && (uint32_t)vcount == vcounts[frame_count - 1])) {
         ++display_errors;
         return result;
     }
@@ -92,6 +135,66 @@ static void clocks(int out[4])
     out[2] = scePowerGetGpuClockFrequency();
     out[3] = scePowerGetGpuXbarClockFrequency();
 }
+
+#ifdef COMBAT_FOREST_RUN
+void sweep_forest_sample(void)
+{
+    uint64_t now = sceKernelGetProcessTimeWide();
+    if (!atomic_load(&forest_capture) || now < forest_next_sample)
+        return;
+    forest_next_sample = now + 250000;
+    SceKernelFreeMemorySizeInfo info;
+    if (!read_memory(&info)) {
+        forest_memory_valid = false;
+        return;
+    }
+    if (info.size_user < forest_minimum.size_user)
+        forest_minimum.size_user = info.size_user;
+    if (info.size_cdram < forest_minimum.size_cdram)
+        forest_minimum.size_cdram = info.size_cdram;
+}
+
+void sweep_forest_begin(void)
+{
+    sceGxmDisplayQueueFinish();
+    forest_pacing = (ForestPacing){0};
+    forest_first_time = forest_last_time = 0;
+    forest_next_sample = 0;
+    forest_display_errors = 0;
+    forest_minimum = baseline;
+    forest_memory_valid = baseline_valid;
+    clocks(forest_first_clocks);
+    atomic_store(&forest_capture, true);
+    sweep_forest_sample();
+}
+
+void sweep_forest_end(const Combat *game)
+{
+    if (!atomic_load(&forest_capture))
+        return;
+    forest_next_sample = 0;
+    sweep_forest_sample();
+    sceGxmDisplayQueueFinish();
+    atomic_store(&forest_capture, false);
+    const char *outcome = game->phase == COMBAT_EXITED ? "portal" : game->phase == COMBAT_DEFEAT ? "defeat" : "abandoned";
+    int last_clocks[4];
+    clocks(last_clocks);
+    FILE *out = fopen("ux0:data/megabonk-forest/run-metrics.csv", "a+");
+    if (!out)
+        return;
+    if (fseek(out, 0, SEEK_END) == 0 && ftell(out) == 0)
+        fputs("seed,outcome,stage_ticks,kills,level,elapsed_us,intervals,display_errors,missed_vblanks,p95_upper_us,p99_upper_us,max_us,over_33300,over_50000,memory_valid,initial_free_main,initial_free_cdram,min_free_main,min_free_cdram,arm_start,bus_start,gpu_start,xbar_start,arm_end,bus_end,gpu_end,xbar_end\n", out);
+    fprintf(out, "%u,%s,%u,%u,%u,%llu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+            game->forest_seed, outcome, game->ticks, game->kills, game->level,
+            (unsigned long long)(forest_last_time - forest_first_time), forest_pacing.intervals,
+            forest_display_errors, forest_pacing.missed, forest_pacing_percentile(&forest_pacing, 95),
+            forest_pacing_percentile(&forest_pacing, 99), forest_pacing.maximum, forest_pacing.late, forest_pacing.hitches,
+            (unsigned)forest_memory_valid, baseline.size_user, baseline.size_cdram, forest_minimum.size_user,
+            forest_minimum.size_cdram, forest_first_clocks[0], forest_first_clocks[1], forest_first_clocks[2],
+            forest_first_clocks[3], last_clocks[0], last_clocks[1], last_clocks[2], last_clocks[3]);
+    fclose(out);
+}
+#endif
 
 static void end_capture(void)
 {

@@ -7,6 +7,9 @@ int main(void)
     if (!desktop_init())
         return 1;
     CombatView view = {.count = 48};
+#ifdef COMBAT_FOREST_RUN
+    combat_view_load_progress(&view);
+#endif
     combat_start(desktop_game());
     uint64_t last = vr_time_us();
     DesktopPacer pacer = desktop_pacer_start(last);

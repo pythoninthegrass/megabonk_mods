@@ -1,6 +1,14 @@
 #include "render.h"
 #include "sweep.h"
 
+#ifdef COMBAT_FOREST_RUN
+#include <stdio.h>
+#include <stdlib.h>
+#define COMBAT_RUNTIME_NAME "megabonk-forest"
+#else
+#define COMBAT_RUNTIME_NAME "combat-runtime"
+#endif
+
 #ifdef COMBAT_DESKTOP
 #include "desktop.h"
 #else
@@ -37,6 +45,43 @@ static uint64_t clock_us(void)
 #endif
 }
 
+#ifdef COMBAT_FOREST_RUN
+static bool progress_path(char *path, size_t size)
+{
+#ifdef COMBAT_DESKTOP
+    const char *home = getenv("HOME");
+    if (!home || !*home)
+        return false;
+    int n = snprintf(path, size, "%s/.megabonk-vita-forest-progress", home);
+#else
+    int n = snprintf(path, size, "ux0:data/%s/progress", COMBAT_RUNTIME_NAME);
+#endif
+    return n > 0 && (size_t)n < size;
+}
+
+void combat_view_load_progress(CombatView *view)
+{
+    char path[768];
+    if (progress_path(path, sizeof path))
+        forest_progress_load(path, &view->progress);
+}
+
+static void start_forest_run(void)
+{
+    combat_start_forest(&game, (uint32_t)clock_us());
+#ifndef COMBAT_DESKTOP
+    sweep_forest_begin();
+#endif
+}
+
+static void save_run(CombatView *view)
+{
+    char path[768];
+    forest_progress_record(&view->progress, game.phase == COMBAT_EXITED, game.kills, game.level);
+    view->save_failed = !progress_path(path, sizeof path) || !forest_progress_store(path, &view->progress);
+}
+#endif
+
 static void choose_benchmark(CombatView *view, uint32_t pressed)
 {
     if ((pressed & BUTTON(LEFT)) && view->count > COUNT_STEP)
@@ -65,6 +110,10 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
     if (pressed & BUTTON(START)) {
         if (view->screen == SCREEN_TITLE)
             return false;
+#if defined(COMBAT_FOREST_RUN) && !defined(COMBAT_DESKTOP)
+        if (game.forest_active)
+            sweep_forest_end(&game);
+#endif
         sweep_cancel();
         view->screen = SCREEN_TITLE;
         combat_start(&game);
@@ -75,11 +124,25 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
         if (pressed & BUTTON(TRIANGLE)) {
             view->screen = SCREEN_BENCHMARK;
         } else if (pressed & BUTTON(CROSS)) {
+#ifdef COMBAT_FOREST_RUN
+            view->screen = SCREEN_CHARACTER;
+#else
             combat_start(&game);
             combat_seed(&game, (uint32_t)clock_us());
             view->screen = SCREEN_RUN;
+#endif
         }
         break;
+#ifdef COMBAT_FOREST_RUN
+    case SCREEN_CHARACTER:
+        if (pressed & BUTTON(CIRCLE))
+            view->screen = SCREEN_TITLE;
+        else if (pressed & BUTTON(CROSS)) {
+            start_forest_run();
+            view->screen = SCREEN_RUN;
+        }
+        break;
+#endif
     case SCREEN_BENCHMARK:
         choose_benchmark(view, pressed);
         break;
@@ -93,8 +156,13 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
         if (!game.benchmark && (pressed & BUTTON(SQUARE)))
             if (!combat_interact(&game))
                 combat_exit(&game);
-        if ((game.phase == COMBAT_DEFEAT || game.phase == COMBAT_EXITED) && (pressed & BUTTON(CROSS)))
+        if ((game.phase == COMBAT_DEFEAT || game.phase == COMBAT_EXITED) && (pressed & BUTTON(CROSS))) {
+#ifdef COMBAT_FOREST_RUN
+            start_forest_run();
+#else
             combat_start(&game);
+#endif
+        }
         if (game.phase == COMBAT_UPGRADE) {
             if ((pressed & BUTTON(UP)) && view->choice > 0)
                 --view->choice;
@@ -136,6 +204,18 @@ static bool advance_frame(CombatView *view, uint32_t pressed, CombatInput input,
 #endif
     if (game.ticks < previous_tick)
         accumulator = 0;
+#ifdef COMBAT_FOREST_RUN
+    if (was_running && game.forest_active && (game.phase == COMBAT_DEFEAT || game.phase == COMBAT_EXITED)) {
+#ifndef COMBAT_DESKTOP
+        sweep_forest_end(&game);
+#endif
+        save_run(view);
+    }
+#ifndef COMBAT_DESKTOP
+    if (game.forest_active)
+        sweep_forest_sample();
+#endif
+#endif
     bool rendered = render_frame(&game, view);
 #ifdef COMBAT_PROFILE
     return rendered;
@@ -167,7 +247,7 @@ int main(void)
 {
     sweep_memory_baseline();
 #ifdef COMBAT_RUNTIME
-    vr_platform_desc platform = {"combat-runtime", NULL};
+    vr_platform_desc platform = {COMBAT_RUNTIME_NAME, NULL};
     if (vr_platform_init(&platform) != VR_OK || !render_init())
         return 1;
     vr_input_state pad;
@@ -178,6 +258,9 @@ int main(void)
     SceCtrlData pad = {.lx = 128, .ly = 128, .rx = 128, .ry = 128};
 #endif
     CombatView view = {.screen = SCREEN_TITLE, .count = 48};
+#ifdef COMBAT_FOREST_RUN
+    combat_view_load_progress(&view);
+#endif
     combat_start(&game);
     uint32_t previous_buttons = 0;
     uint64_t last = clock_us();
