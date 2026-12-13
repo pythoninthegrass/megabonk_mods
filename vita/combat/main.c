@@ -4,7 +4,7 @@
 #ifdef COMBAT_FOREST_RUN
 #include <stdio.h>
 #include <stdlib.h>
-#define COMBAT_RUNTIME_NAME "megabonk-forest"
+#define COMBAT_RUNTIME_NAME FOREST_APP_NAME
 #else
 #define COMBAT_RUNTIME_NAME "combat-runtime"
 #endif
@@ -52,7 +52,11 @@ static bool progress_path(char *path, size_t size)
     const char *home = getenv("HOME");
     if (!home || !*home)
         return false;
+#ifdef COMBAT_OFFLINE
+    int n = snprintf(path, size, "%s/." FOREST_APP_NAME "-progress", home);
+#else
     int n = snprintf(path, size, "%s/.megabonk-vita-forest-progress", home);
+#endif
 #else
     int n = snprintf(path, size, "ux0:data/%s/progress", COMBAT_RUNTIME_NAME);
 #endif
@@ -77,7 +81,12 @@ static void start_forest_run(void)
 static void save_run(CombatView *view)
 {
     char path[768];
-    forest_progress_record(&view->progress, game.phase == COMBAT_EXITED, game.kills, game.level);
+#ifdef COMBAT_OFFLINE
+    const bool cleared = game.boss_defeated;
+#else
+    const bool cleared = game.phase == COMBAT_EXITED;
+#endif
+    forest_progress_record(&view->progress, cleared, game.kills, game.level);
     view->save_failed = !progress_path(path, sizeof path) || !forest_progress_store(path, &view->progress);
 }
 #endif
@@ -121,9 +130,13 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
     }
     switch (view->screen) {
     case SCREEN_TITLE:
+#ifndef COMBAT_OFFLINE
         if (pressed & BUTTON(TRIANGLE)) {
             view->screen = SCREEN_BENCHMARK;
-        } else if (pressed & BUTTON(CROSS)) {
+            break;
+        }
+#endif
+        if (pressed & BUTTON(CROSS)) {
 #ifdef COMBAT_FOREST_RUN
             view->screen = SCREEN_CHARACTER;
 #else

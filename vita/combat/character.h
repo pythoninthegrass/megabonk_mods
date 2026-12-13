@@ -19,6 +19,9 @@ typedef struct {
 } CombatCharacter;
 
 extern const CombatCharacter COMBAT_TONY_MCZOOM;
+#ifdef COMBAT_OFFLINE
+extern const CombatCharacter COMBAT_SIR_OOFIE;
+#endif
 
 unsigned combat_character_health(const CombatCharacter *character);
 float combat_character_speed_scale(const CombatCharacter *character);

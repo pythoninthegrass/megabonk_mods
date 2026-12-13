@@ -26,6 +26,25 @@ const CombatCharacter COMBAT_TONY_MCZOOM = {
     },
 };
 
+#ifdef COMBAT_OFFLINE
+const CombatCharacter COMBAT_SIR_OOFIE = {
+    .name = "Sir Oofie",
+    .max_health_flat = 50,
+    .move_speed_addition = -0.02f,
+    .weapon = {
+        .name = "Sword",
+        .damage = 11,
+        .knockback = 2,
+        .attack_duration = 0.5f,
+        .max_duration = 0.5f,
+        .end_cooldown = 0.75f,
+        .burst_time = 0.5f,
+        .min_burst_interval = 0.1f,
+        .projectiles = 1,
+    },
+};
+#endif
+
 unsigned combat_character_health(const CombatCharacter *character)
 {
     return (unsigned)(BASE_MAX_HEALTH + character->max_health_flat);

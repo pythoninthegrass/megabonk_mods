@@ -1,0 +1,37 @@
+# Vita offline content
+
+The behavioral reference is Megabonk v1.0.69, Windows Steam build `21750826`, depot `3405342`, manifest `446680890915713051`. The local data export is [megabonk_data](https://github.com/pythoninthegrass/megabonk_data) at `093dac234d15b3c7d937a6d33ed4810ea2cc4bc2`. The export identifies itself as v1.0.69 and contains no embedded Steam manifest. The compiler pins the export files by SHA-256 independently of the player's build identity. [OpenBonk](https://github.com/martin2844/OpenBonk) at `5f0d282efdc7d44021d9d50dfb74871a8b8345fd` is a readable gameplay reference; its platform probes and unlock overrides are not stock game behavior.
+
+## Compile the local catalog
+
+With the supported data checkout beside this repository, run `task vita:offline:content`. For another location, set `VITA_MEGABONK_DATA_DIR` to the checkout root. The task reads five JSON files under `src/`. It rejects missing or modified files and only replaces `.tools/vita-offline/content.json` after the full catalog builds. Running it twice from the same inputs produces identical bytes. No game installation, executable, runtime module, art, or save is needed for this step.
+
+The local output indexes data rows by their source IDs and includes quest predicates, known unlock rewards, challenge modifiers, and English localization. It retains disabled rows and item-pool flags so the gameplay implementation can distinguish unused definitions from obtainable content. A missing reward link in this catalog is not proof that a quest pays nothing: some rewards, localization, and event triggers are resolved by game logic. Keep the generated catalog in `.tools/`.
+
+## Progression coverage
+
+| Reference content | Data inventory |
+| --- | --- |
+| Forest and Desert | Three generated stages each. Tiers 1–3 select one through three stages; the preceding clear opens the next tier. |
+| Graveyard | One generated 16-minute stage, with Tier 3 enemy scaling and the crypt fight. |
+| Characters and weapons | 21 character records and 30 weapon records, including quest-gated and starter content. |
+| Tomes and items | 23 enabled tomes plus 3 disabled; 87 item records, 86 in the ordinary pool. |
+| Enemies and bosses | 53 records, including stage pool entries, minibosses, special fights, final boss phases, and 2 test enemies. |
+| Quests and shop | 117 enabled general quests, 22 hat quests, 112 skin quests, 13 disabled quest records, and 8 shop upgrades. |
+| Challenges | 55 enabled challenges split across the 7 available map and tier combinations. |
+
+Forest opens first, with Fox and Sir Oofie as starters. CL4NK's Forest Tier 1 clear quest and purchase lead to the Forest Tier 2 stage transition that unlocks Desert. The Desert Tier 2 grave and statue encounter as Calcium unlocks Graveyard. A normal stage boss, an inter-stage portal, final swarm, and the final boss arena are distinct parts of the route. The Forest-only title's terminal portal is the resolution for that standalone slice.
+
+Run `uv run pytest tests/test_vita_offline_content.py` to check deterministic output, source rejection, ID validation, and preservation of an existing catalog after an invalid input. This checks the local content build; the catalog is not yet consumed by the playable title.
+
+## Playable starter preview
+
+`task vita:offline` validates the local source snapshot and builds `.tools/vita-offline/megabonk-vita-combat.vpk` as `MBVK00009` (Megabonk Offline Preview). The VPK contains the graybox executable, placeholder LiveArea images, and the same bundled open font used by the Forest title. The catalog stays alongside the VPK. The preview writes run records and diagnostic CSVs to `ux0:data/megabonk-vita-offline/`; the desktop build writes run records under `~/.megabonk-vita-offline-progress.*`. These paths are separate from the [Forest-only title](vita-combat.md#playable-forest-graybox), benchmarks, and desktop game saves.
+
+Run `task vita:offline:desktop` for the SDL2 lifecycle fixture or launch `.tools/offline-desktop/forest-combat` for manual play. Use Cross (Enter) to start, left stick (WASD) to move, right stick (arrow keys) to aim, Square (E) to interact, and Start (Esc) to return to title. Sir Oofie uses an automatic, short-range, multi-target Sword sweep. The Sword uses its reference base damage and attack timings; sweep radius, health, traversal, and enemies use graybox units and rules.
+
+The Tier 1 boss starts the grace period and then the final swarm. There is no exit portal at this tier; the preview records the clear when the run ends in defeat. This follows the [observed Tier 1 portal rule](development.md#custom-tier-cap), while the Forest-only title still uses its terminal portal. The desktop lifecycle check covers title and character screens, generated terrain traversal, a controlled boss kill, final swarm, defeat and retry, and reloading isolated run records beside a seeded Forest-only save. `uv run pytest tests/test_vita_offline_play.py` checks Sword attack timing and near versus out-of-range hits.
+
+An isolated Vita3K run using normal controller input verified boot, Sir Oofie selection, Forest movement, boss summoning, upgrade confirmation, and normal defeat. The run ended at level 5 with 24 defeated; a clean relaunch showed one run, zero clears, and best level 5. The save was byte-identical after relaunch. The boss kill and post-boss clear were verified by the controlled desktop fixture.
+
+The preview has one playable character and one Forest stage. Stock stage transitions, the shop and quest state, additional maps and characters, full item and weapon interactions, and audio still need implementation.

@@ -1,6 +1,25 @@
 version: "3.0"
 
 tasks:
+  offline:content:
+    desc: Validate and compile the pinned local Megabonk data export
+    cmds:
+      - uv run python scripts/build_vita_offline_content.py "${VITA_MEGABONK_DATA_DIR:-$HOME/git/megabonk_data}"
+
+  offline:
+    desc: Build and validate the offline starter preview VPK
+    cmds:
+      - task: offline:content
+      - task: build
+        vars: { APP: combat, BUILD_DIR: '.tools/vita-offline', OPTIONS: '-DCOMBAT_OFFLINE=ON' }
+
+  offline:desktop:
+    desc: Build and test the native SDL2 offline starter preview
+    cmds:
+      - cmake -S vita/combat -B .tools/offline-desktop -DCOMBAT_DESKTOP=ON -DCOMBAT_OFFLINE=ON
+      - cmake --build .tools/offline-desktop --parallel
+      - ctest --test-dir .tools/offline-desktop --output-on-failure
+
   forest:
     desc: Build and validate the graybox Forest run VPK
     cmds:

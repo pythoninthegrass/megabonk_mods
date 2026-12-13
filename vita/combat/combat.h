@@ -50,6 +50,9 @@ typedef struct {
     int xp;
     unsigned level, kills, spawn_index;
     bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm;
+#ifdef COMBAT_OFFLINE
+    float sword_radius;
+#endif
 #ifdef COMBAT_FOREST_RUN
     ForestMap forest;
     CombatDagger daggers[COMBAT_DAGGER_CAPACITY];

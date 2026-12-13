@@ -179,7 +179,7 @@ void sweep_forest_end(const Combat *game)
     const char *outcome = game->phase == COMBAT_EXITED ? "portal" : game->phase == COMBAT_DEFEAT ? "defeat" : "abandoned";
     int last_clocks[4];
     clocks(last_clocks);
-    FILE *out = fopen("ux0:data/megabonk-forest/run-metrics.csv", "a+");
+    FILE *out = fopen("ux0:data/" FOREST_APP_NAME "/run-metrics.csv", "a+");
     if (!out)
         return;
     if (fseek(out, 0, SEEK_END) == 0 && ftell(out) == 0)

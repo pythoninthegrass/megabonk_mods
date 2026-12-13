@@ -294,6 +294,22 @@ static bool draw_world(const Combat *game)
     // SDL draws back to front. Each box contributes a top and a front quad.
     qsort(vertices + first_box, (scene.count - first_box) / BOX_VERTICES, BOX_VERTICES * sizeof(Vertex), compare_depth);
 #endif
+#ifdef COMBAT_OFFLINE
+    if (scene.forest && game->shot_ticks && game->sword_radius > 0) {
+        const CombatVec center = game->shot_end;
+        const float y = 0.15f;
+        const float outer = game->sword_radius, inner = outer * 0.94f;
+        const float step = 6.2831853f / 12;
+        for (unsigned i = 0; i < 12; ++i) {
+            const float ax = cosf(i * step), az = sinf(i * step);
+            const float bx = cosf((i + 1) * step), bz = sinf((i + 1) * step);
+            quad(&scene, (Point){center.x + ax * outer, y, center.z + az * outer},
+                 (Point){center.x + ax * inner, y, center.z + az * inner},
+                 (Point){center.x + bx * inner, y, center.z + bz * inner},
+                 (Point){center.x + bx * outer, y, center.z + bz * outer}, 0xff8eeaff);
+        }
+    }
+#endif
 #ifdef COMBAT_FOREST_RUN
     if (!scene.forest)
 #endif
@@ -333,19 +349,31 @@ static void panel(const char *title)
 static void draw_ui(const Combat *game, const CombatView *view)
 {
     if (view->screen == SCREEN_TITLE) {
+#ifdef COMBAT_OFFLINE
+        panel("MEGABONK OFFLINE PREVIEW");
+        vita2d_pgf_draw_text(font, 228, 249, accent, 1, CONFIRM ": Play     " BACK ": Quit");
+#else
         panel("FOREST COMBAT");
 #ifdef COMBAT_DESKTOP
         desktop_text(228, 249, accent, 1, "Enter: Play     B: Benchmark     Esc: Quit");
-        desktop_text(228, 292, paper, 0.86f, "WASD: Move     Arrows: Aim     E: Interact");
 #else
         vita2d_pgf_draw_text(font, 228, 249, accent, 1, "Cross: Play     Triangle: Benchmark");
+#endif
+#endif
+#ifdef COMBAT_DESKTOP
+        desktop_text(228, 292, paper, 0.86f, "WASD: Move     Arrows: Aim     E: Interact");
+#else
         vita2d_pgf_draw_text(font, 228, 292, paper, 0.86f, "Left stick: Move     Right stick: Aim");
 #endif
         vita2d_pgf_draw_text(font, 228, 328, paper, 0.86f, "Weapon fires automatically. Collect XP to upgrade.");
 #ifdef COMBAT_FOREST_RUN
     } else if (view->screen == SCREEN_CHARACTER) {
         panel("CHOOSE CHARACTER");
+#ifdef COMBAT_OFFLINE
+        vita2d_pgf_draw_text(font, 228, 248, accent, 1, COMBAT_SIR_OOFIE.name);
+#else
         vita2d_pgf_draw_text(font, 228, 248, accent, 1, COMBAT_TONY_MCZOOM.name);
+#endif
         vita2d_pgf_draw_text(font, 228, 292, paper, 0.90f, CONFIRM ": Enter Forest     " BACK ": Title");
         vita2d_pgf_draw_textf(font, 228, 330, paper, 0.86f, "Runs %u   Clears %u   Best level %u",
                              view->progress.runs, view->progress.clears, view->progress.best_level);
@@ -381,7 +409,11 @@ static void draw_ui(const Combat *game, const CombatView *view)
         vita2d_pgf_draw_textf(font, 228, 250, accent, 1, "Level %u   /   %u defeated", game->level, game->kills);
         vita2d_pgf_draw_text(font, 228, 302, paper, 0.90f, CONFIRM ": Play again     " BACK ": Title");
     } else if (game->phase == COMBAT_DEFEAT) {
+#ifdef COMBAT_OFFLINE
+        panel(game->boss_defeated ? "FOREST TIER 1 CLEAR" : "RUN OVER");
+#else
         panel("RUN OVER");
+#endif
         vita2d_pgf_draw_textf(font, 228, 250, accent, 1, "Level %u   /   %u defeated", game->level, game->kills);
         vita2d_pgf_draw_text(font, 228, 302, paper, 0.90f, CONFIRM ": Retry     " BACK ": Title");
     }
@@ -399,8 +431,13 @@ static void draw_ui(const Combat *game, const CombatView *view)
     } else {
 #ifdef COMBAT_FOREST_RUN
         if (game->forest_active)
+#ifdef COMBAT_OFFLINE
+            vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   %s",
+                                 game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level, game->character->weapon.name);
+#else
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   WIRELESS DAGGER",
                                  game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level);
+#endif
         else
 #endif
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   DMG %u   SHOT %u TICKS",
@@ -412,7 +449,8 @@ static void draw_ui(const Combat *game, const CombatView *view)
                              game->final_swarm ? "SWARM " : "", clock);
         const char *prompt = combat_can_interact(game) ? ACTION ": Summon boss" :
             combat_can_exit(game) ? ACTION ": Enter portal" :
-            game->portal_open ? "Boss defeated - portal open" : NULL;
+            game->portal_open ? "Boss defeated - portal open" :
+            game->boss_defeated ? "Boss defeated - survive" : NULL;
         if (prompt && game->phase == COMBAT_PLAY) {
             vita2d_draw_rectangle(330, 480, 300, 40, ink);
             vita2d_pgf_draw_text(font, 346, 508, accent, 0.95f, prompt);

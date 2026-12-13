@@ -212,6 +212,13 @@ void combat_start_forest(Combat *game, uint32_t seed)
 {
     combat_seed(game, seed);
     initialize(game);
+#ifdef COMBAT_OFFLINE
+    game->character = &COMBAT_SIR_OOFIE;
+    game->health = game->health * combat_character_health(game->character) / 100;
+    game->upgrades.level[UPGRADE_WIRELESS_DAGGER] = 0;
+    game->upgrades.level[UPGRADE_SWORD] = 1;
+    refresh_stats(game);
+#endif
     game->forest_seed = seed & INT32_MAX;
     forest_generate(&game->forest, game->forest_seed);
     game->forest_active = true;
@@ -285,7 +292,10 @@ static void hit_enemy(Combat *game, unsigned target, unsigned damage)
     if (enemy->kind == COMBAT_ENEMY_BOSS) {
         enemy->hp = 0;
         --game->live;
-        game->boss_defeated = game->portal_open = true;
+        game->boss_defeated = true;
+#ifndef COMBAT_OFFLINE
+        game->portal_open = true;
+#endif
         collect_all_xp(game);
         if (game->ticks < COMBAT_STAGE_TICKS - COMBAT_BOSS_GRACE_TICKS)
             game->ticks = COMBAT_STAGE_TICKS - COMBAT_BOSS_GRACE_TICKS;
@@ -331,6 +341,26 @@ static float dagger_value(const Combat *game, UpgradeStat stat, float base)
 {
     return (base + game->upgrades.weapon_flat[stat]) * (1 + game->upgrades.weapon_addition[stat]);
 }
+
+#ifdef COMBAT_OFFLINE
+static void swing_sword(Combat *game)
+{
+    const float size = dagger_value(game, STAT_SIZE, 1) *
+                       upgrades_stat(&game->upgrades, game->character, STAT_SIZE);
+    const float radius = 1.15f * size;
+    const float damage = dagger_value(game, STAT_DAMAGE, game->character->weapon.damage) *
+                         upgrades_stat(&game->upgrades, game->character, STAT_DAMAGE);
+    game->shot_ticks = (unsigned)ceilf(game->character->weapon.attack_duration * COMBAT_HZ);
+    game->shot_end = game->player;
+    advance(&game->shot_end, game->aim, 2.5f * DAGGER_WORLD_SCALE * size);
+    game->sword_radius = radius;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (game->enemies[i].hp &&
+            length_squared(subtract(game->enemies[i].position, game->shot_end)) <= radius * radius)
+            hit_enemy(game, i, (unsigned)fmaxf(1, roundf(damage)));
+    }
+}
+#endif
 
 static unsigned dagger_target(const Combat *game, CombatVec position, unsigned exclude)
 {
@@ -382,7 +412,7 @@ static void emit_dagger(Combat *game)
     }
 }
 
-static void start_dagger_volley(Combat *game)
+static void start_forest_volley(Combat *game)
 {
     const CombatWeapon *weapon = &game->character->weapon;
     const float attack_speed = upgrades_stat(&game->upgrades, game->character, STAT_ATTACK_SPEED);
@@ -426,12 +456,17 @@ static void advance_dagger(Combat *game, CombatDagger *dagger)
         --dagger->ticks_left;
 }
 
-static void tick_forest_daggers(Combat *game)
+static void tick_forest_weapon(Combat *game)
 {
     if (!game->cooldown || !--game->cooldown)
-        start_dagger_volley(game);
+        start_forest_volley(game);
     if (game->dagger_pending && (!game->dagger_wait || !--game->dagger_wait)) {
-        emit_dagger(game);
+#ifdef COMBAT_OFFLINE
+        if (game->character == &COMBAT_SIR_OOFIE)
+            swing_sword(game);
+        else
+#endif
+            emit_dagger(game);
         --game->dagger_pending;
         game->dagger_wait = game->dagger_interval;
     }
@@ -516,7 +551,7 @@ void combat_tick(Combat *game, CombatInput input)
         return;
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
-        tick_forest_daggers(game);
+        tick_forest_weapon(game);
         return;
     }
 #endif

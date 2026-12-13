@@ -1,6 +1,12 @@
 #ifndef COMBAT_FOREST_H
 #define COMBAT_FOREST_H
 
+#ifdef COMBAT_OFFLINE
+#define FOREST_APP_NAME "megabonk-vita-offline"
+#else
+#define FOREST_APP_NAME "megabonk-forest"
+#endif
+
 #include <stdbool.h>
 #include <stdint.h>
 
