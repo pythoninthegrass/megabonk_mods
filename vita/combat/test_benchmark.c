@@ -54,14 +54,20 @@ int main(void)
         assert(gate.scattered == ((i % 2) != (i / 2 % 2)));
     }
     assert(!benchmark_gate_trial(BENCHMARK_GATE_TRIALS, &last));
-    for (unsigned i = 0; i < 12; ++i) {
+    const unsigned profile_counts[] = {96, 240,
+#ifdef COMBAT_PROFILE_STRESS
+        500, 1000,
+#endif
+    };
+    const unsigned profile_trials = 6 * (sizeof profile_counts / sizeof profile_counts[0]);
+    for (unsigned i = 0; i < profile_trials; ++i) {
         BenchmarkTrial trial;
         assert(benchmark_profile_trial(i, &trial));
-        assert(trial.count == (i < 6 ? 96 : 240));
+        assert(trial.count == profile_counts[i / 6]);
         assert(trial.repeat == i / 2 % 3 + 1);
         assert(trial.scattered == ((i % 2) != (i / 2 % 2)));
     }
-    assert(!benchmark_profile_trial(12, &last));
+    assert(!benchmark_profile_trial(profile_trials, &last));
     Combat game = {.live = 2, .player = {1, 1}};
     game.enemies[0] = (CombatEnemy){.hp = 1, .position = {1, 9}};
     game.enemies[1] = (CombatEnemy){.hp = 1, .position = {1, 10}};

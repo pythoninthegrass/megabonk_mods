@@ -101,6 +101,37 @@ static void benchmark_layouts(void)
     assert(reset.live == 24 && reset.enemies[0].hp > 0 && !reset.drops[0].active);
 }
 
+#ifdef COMBAT_PROFILE_STRESS
+static void stress_storage(void)
+{
+    static Combat game, saved;
+    assert(COMBAT_CAPACITY == 1000);
+    const unsigned counts[] = {500, 1000};
+    for (unsigned test = 0; test < sizeof counts / sizeof counts[0]; ++test) {
+        unsigned count = counts[test];
+        for (unsigned scattered = 0; scattered < 2; ++scattered) {
+            assert(combat_benchmark(&game, count, scattered));
+            for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+                assert((game.enemies[i].hp > 0) == (i < count));
+                if (i < count) {
+                    assert(fabsf(game.enemies[i].position.x) < COMBAT_ARENA);
+                    assert(fabsf(game.enemies[i].position.z) < COMBAT_ARENA);
+                }
+            }
+            for (unsigned tick = 0; tick < 330; ++tick)
+                combat_tick(&game, (CombatInput){0});
+            unsigned live = 0;
+            for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+                live += game.enemies[i].hp > 0;
+            assert(live == count && game.live == count && game.ticks == 330);
+            memcpy(&saved, &game, sizeof saved);
+            assert(!combat_benchmark(&game, COMBAT_CAPACITY + 1, scattered));
+            assert(!memcmp(&game, &saved, sizeof game));
+        }
+    }
+}
+#endif
+
 static void boss_opens_portal(void)
 {
     Combat game;
@@ -288,4 +319,7 @@ int main(void)
     movement_and_aim();
     fight_and_upgrade();
     benchmark_layouts();
+#ifdef COMBAT_PROFILE_STRESS
+    stress_storage();
+#endif
 }

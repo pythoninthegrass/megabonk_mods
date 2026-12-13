@@ -8,13 +8,14 @@ from statistics import mean, median
 BASE_COLUMNS = ("enemies", "layout", "repeat", "frame", "interval_us")
 PHASE_COLUMNS = ("simulation_us", "submission_us", "present_us", "sleep_requested_us", "sleep_actual_us", "overhead_us")
 COUNTS = (96, 240)
+STRESS_COUNTS = (*COUNTS, 500, 1000)
 LAYOUTS = ("gathered", "scattered")
 REPEATS = (1, 2, 3)
 WINDOW_US = 5_000_000
 
 
-def read_trials(path):
-    trials = {(n, layout, r): [] for n in COUNTS for layout in LAYOUTS for r in REPEATS}
+def read_trials(path, counts=COUNTS):
+    trials = {(n, layout, r): [] for n in counts for layout in LAYOUTS for r in REPEATS}
     with open(path, newline="") as source:
         reader = csv.DictReader(source)
         columns = tuple(reader.fieldnames or ())
@@ -53,10 +54,10 @@ def percentiles(data):
     return data[(95 * count - 1) // 100], data[(99 * count - 1) // 100]
 
 
-def report(path):
-    trials, phases = read_trials(path)
+def report(path, counts=COUNTS):
+    trials, phases = read_trials(path, counts)
     print("enemies layout frames p95_us p99_us max_us over_33300 over_50000 fps mean_us median_us over_60hz_budget")
-    for n in COUNTS:
+    for n in counts:
         for layout in LAYOUTS:
             data = sorted(sample[0] for r in REPEATS for sample in trials[n, layout, r])
             count = len(data)
@@ -69,7 +70,7 @@ def report(path):
             )
     if phases:
         print("enemies layout phase frames mean_us median_us p95_us p99_us max_us")
-        for n in COUNTS:
+        for n in counts:
             for layout in LAYOUTS:
                 samples = [sample for r in REPEATS for sample in trials[n, layout, r]]
                 for index, phase in enumerate((*phases, "sleep_delta_us"), start=1):
@@ -94,7 +95,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("frames")
     parser.add_argument("--run-log")
+    parser.add_argument("--stress", action="store_true")
     args = parser.parse_args()
-    report(args.frames)
+    report(args.frames, STRESS_COUNTS if args.stress else COUNTS)
     if args.run_log:
         report_process(args.run_log)

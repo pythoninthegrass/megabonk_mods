@@ -7,7 +7,8 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parents[1] / "vita" / "combat"
 
 
-def test_benchmark_summary(tmp_path):
+@pytest.mark.parametrize("stress", [False, True])
+def test_benchmark_summary(tmp_path, stress):
     executable = tmp_path / "test_benchmark"
     subprocess.run(
         [
@@ -16,6 +17,7 @@ def test_benchmark_summary(tmp_path):
             "-Wall",
             "-Wextra",
             "-Werror",
+            *(["-DCOMBAT_PROFILE_STRESS"] if stress else []),
             str(SOURCE / "test_benchmark.c"),
             str(SOURCE / "benchmark.c"),
             "-o",
@@ -26,20 +28,24 @@ def test_benchmark_summary(tmp_path):
     subprocess.run([executable], check=True)
 
 
-def test_profile_report_requires_complete_trials(tmp_path):
+@pytest.mark.parametrize("stress", [False, True])
+def test_profile_report_requires_complete_trials(tmp_path, stress):
     path = tmp_path / "frames.csv"
     rows = ["enemies,layout,repeat,frame,interval_us"]
-    for enemies in (96, 240):
+    counts = (96, 240, 500, 1000) if stress else (96, 240)
+    for enemies in counts:
         for layout in ("gathered", "scattered"):
             for repeat in (1, 2, 3):
                 for frame in range(298):
                     interval = 51000 if frame == 0 else 16667
                     rows.append(f"{enemies},{layout},{repeat},{frame},{interval}")
     command = [sys.executable, str(SOURCE / "report.py"), str(path)]
+    if stress:
+        command.append("--stress")
     path.write_text("\n".join(rows))
     output = subprocess.check_output(command, text=True)
-    assert "240 scattered 894 16667 16667 51000 3 3" in output
-    for bad in (rows[:-298], rows[:-1] + [rows[-2]], rows[:-1] + ["240,scattered,3,297,0"]):
+    assert f"{counts[-1]} scattered 894 16667 16667 51000 3 3" in output
+    for bad in (rows[:-298], rows[:-1] + [rows[-2]], rows[:-1] + [f"{counts[-1]},scattered,3,297,0"]):
         path.write_text("\n".join(bad))
         with pytest.raises(subprocess.CalledProcessError):
             subprocess.run(command, check=True)

@@ -3,7 +3,16 @@ set -eu
 
 emulator="${VITA3K:-$PWD/.tools/Vita3K.app/Contents/MacOS/Vita3K}"
 vpk="${VITA_PROFILE_VITA_DIR:-$PWD/.tools/profile-vita}/megabonk-vita-combat.vpk"
-case "${1:-}" in
+backend="${1:-}"
+shift || true
+limit=85
+if [[ $# = 1 && $1 = --stress ]]; then
+    limit=180
+elif [[ $# != 0 ]]; then
+    echo "Usage: bash vita/combat/profile.sh mac|vita3k [--stress]" >&2
+    exit 2
+fi
+case "$backend" in
     mac)
         root="$(mktemp -d "$PWD/.tools/mac-profile.XXXXXXXX")"
         echo "Native evidence: $root"
@@ -19,7 +28,7 @@ case "${1:-}" in
         printf "pref-path: '%s/'\ninitial-setup: true\nbackend-renderer: Vulkan\nresolution-multiplier: 1\nv-sync: true\n" \
             "${root//\'/\'\'}" > "$root/config.yml"
         status=0
-        /usr/bin/time -l timeout -k 5 85 "$emulator" --frontend sdl -f -c "$root/config.yml" "$vpk" \
+        /usr/bin/time -l timeout -k 5 "$limit" "$emulator" --frontend sdl -f -c "$root/config.yml" "$vpk" \
             > "$root/run.log" 2>&1 || status=$?
         if [[ $status != 0 && $status != 124 ]]; then
             tail -25 "$root/run.log" >&2
@@ -28,9 +37,9 @@ case "${1:-}" in
         frames="$root/ux0/data/combat-profile/frames.csv"
         ;;
     *)
-        echo "Usage: bash vita/combat/profile.sh mac|vita3k" >&2
+        echo "Usage: bash vita/combat/profile.sh mac|vita3k [--stress]" >&2
         exit 2
         ;;
 esac
 grep -q 'profile complete' "$root/run.log" || { tail -25 "$root/run.log" >&2; exit 1; }
-uv run --no-project python vita/combat/report.py "$frames" --run-log "$root/run.log"
+uv run --no-project python vita/combat/report.py "$frames" --run-log "$root/run.log" "$@"

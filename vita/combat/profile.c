@@ -13,7 +13,7 @@
 #define REPORT "ux0:data/combat-profile/frames.csv"
 #endif
 
-void profile_begin(unsigned count, bool scattered);
+bool profile_begin(unsigned count, bool scattered);
 const Combat *profile_frame(uint64_t elapsed);
 
 enum { WARMUP = 500000, WINDOW = 5000000, CAPACITY = 1200 };
@@ -55,7 +55,12 @@ static bool measure(FILE *out, BenchmarkTrial trial, BenchmarkWorkload *work)
     static PhaseSample phases[CAPACITY];
 #endif
     *work = (BenchmarkWorkload){.target_live = trial.count, .live_min = UINT32_MAX, .near_min = UINT32_MAX};
-    profile_begin(trial.count, trial.scattered);
+    const char *layout = trial.scattered ? "scattered" : "gathered";
+    if (!profile_begin(trial.count, trial.scattered)) {
+        vr_log(VR_LOG_ERROR, "trial %u %s %u exceeds simulation capacity %u",
+               trial.count, layout, trial.repeat, (unsigned)COMBAT_CAPACITY);
+        return false;
+    }
     unsigned count = 0;
     uint64_t start = vr_time_us(), last = start, previous = 0, measured = 0, sample = 0;
 #ifdef COMBAT_DESKTOP
@@ -74,6 +79,11 @@ static bool measure(FILE *out, BenchmarkTrial trial, BenchmarkWorkload *work)
                 return false;
 #endif
         const Combat *game = profile_frame(now - last);
+        if (!game) {
+            vr_log(VR_LOG_ERROR, "trial %u %s %u failed scene allocation or submission",
+                   trial.count, layout, trial.repeat);
+            return false;
+        }
         last = now;
 #ifdef COMBAT_DESKTOP
 #ifdef COMBAT_PROFILE_PHASES
@@ -115,7 +125,6 @@ static bool measure(FILE *out, BenchmarkTrial trial, BenchmarkWorkload *work)
     BenchmarkSummary stats;
     if (!benchmark_summarize(intervals, count, scratch, CAPACITY, WINDOW, &stats))
         return false;
-    const char *layout = trial.scattered ? "scattered" : "gathered";
     for (unsigned i = 0; i < count; ++i) {
 #ifdef COMBAT_PROFILE_PHASES
         const PhaseSample *sample = &phases[i];
@@ -145,8 +154,10 @@ static bool run(FILE *out)
     for (unsigned i = 0; benchmark_profile_trial(i, &trial); ++i) {
         if (!measure(out, trial, &pair[trial.scattered]))
             return false;
-        if (i % 2 && !benchmark_matched_pair(pair[0], pair[1]))
+        if (i % 2 && !benchmark_matched_pair(pair[0], pair[1])) {
+            vr_log(VR_LOG_ERROR, "trial %u pair %u failed the live-count or crowding check", trial.count, trial.repeat);
             return false;
+        }
     }
     return true;
 }

@@ -122,6 +122,18 @@ int main(void)
     SDL_Event quit = {.type = SDL_QUIT};
     CHECK(SDL_PushEvent(&quit) == 1);
     CHECK(!desktop_step(&view, 17000));
+#ifdef COMBAT_PROFILE_STRESS
+    const unsigned counts[] = {500, 1000};
+    for (unsigned i = 0; i < SDL_arraysize(counts); ++i) {
+        CHECK(combat_benchmark(game, counts[i], true));
+        for (unsigned slot = 0; slot < COMBAT_CAPACITY; ++slot)
+            game->drops[slot] = (CombatDrop){.active = true};
+        game->portal_open = true;
+        game->benchmark = false;
+        CHECK(render_frame(game, &(CombatView){.screen = SCREEN_RUN}));
+        SDL_RenderPresent(desktop_renderer);
+    }
+#endif
     desktop_end();
     return 0;
 }

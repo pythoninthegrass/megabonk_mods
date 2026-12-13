@@ -41,7 +41,7 @@ static void choose_benchmark(CombatView *view, uint32_t pressed)
 {
     if ((pressed & BUTTON(LEFT)) && view->count > COUNT_STEP)
         view->count -= COUNT_STEP;
-    if ((pressed & BUTTON(RIGHT)) && view->count < COMBAT_CAPACITY)
+    if ((pressed & BUTTON(RIGHT)) && view->count < COMBAT_BENCHMARK_MAX)
         view->count += COUNT_STEP;
     if (pressed & BUTTON(UP))
         view->scattered = false;
@@ -136,8 +136,13 @@ static bool advance_frame(CombatView *view, uint32_t pressed, CombatInput input,
 #endif
     if (game.ticks < previous_tick)
         accumulator = 0;
-    render_frame(&game, view);
+    bool rendered = render_frame(&game, view);
+#ifdef COMBAT_PROFILE
+    return rendered;
+#else
+    (void)rendered;
     return true;
+#endif
 }
 
 #ifdef COMBAT_DESKTOP
@@ -216,16 +221,15 @@ int main(void)
 #endif
 
 #ifdef COMBAT_PROFILE
-void profile_begin(unsigned count, bool scattered)
+bool profile_begin(unsigned count, bool scattered)
 {
     accumulator = 0;
-    combat_benchmark(&game, count, scattered);
+    return combat_benchmark(&game, count, scattered);
 }
 
 const Combat *profile_frame(uint64_t elapsed)
 {
     CombatView view = {.screen = SCREEN_RUN};
-    advance_frame(&view, 0, (CombatInput){0}, elapsed);
-    return &game;
+    return advance_frame(&view, 0, (CombatInput){0}, elapsed) ? &game : NULL;
 }
 #endif

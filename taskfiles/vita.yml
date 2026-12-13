@@ -4,10 +4,10 @@ tasks:
   combat:profile:
     desc: Build release timing probes for SDL2 and Vita3K
     cmds:
-      - cmake -S vita/combat -B "${VITA_PROFILE_MAC_DIR:-.tools/profile-mac}" -DCMAKE_BUILD_TYPE=Release -DCOMBAT_DESKTOP=ON -DCOMBAT_PROFILE=ON -DCOMBAT_PROFILE_PHASES="${COMBAT_PROFILE_PHASES:-ON}"
+      - cmake -S vita/combat -B "${VITA_PROFILE_MAC_DIR:-.tools/profile-mac}" -DCMAKE_BUILD_TYPE=Release -DCOMBAT_DESKTOP=ON -DCOMBAT_PROFILE=ON -DCOMBAT_PROFILE_PHASES="${COMBAT_PROFILE_PHASES:-ON}" -DCOMBAT_PROFILE_STRESS="${COMBAT_PROFILE_STRESS:-OFF}"
       - cmake --build "${VITA_PROFILE_MAC_DIR:-.tools/profile-mac}" --target combat-profile --parallel
       - task: build
-        vars: { APP: combat, BUILD_DIR: '${VITA_PROFILE_VITA_DIR:-.tools/profile-vita}', OPTIONS: '-DCOMBAT_PROFILE=ON -DCOMBAT_PROFILE_PHASES=${COMBAT_PROFILE_PHASES:-ON}' }
+        vars: { APP: combat, BUILD_DIR: '${VITA_PROFILE_VITA_DIR:-.tools/profile-vita}', OPTIONS: '-DCOMBAT_PROFILE=ON -DCOMBAT_PROFILE_PHASES=${COMBAT_PROFILE_PHASES:-ON} -DCOMBAT_PROFILE_STRESS=${COMBAT_PROFILE_STRESS:-OFF}' }
 
   combat:desktop:
     desc: Build and test native SDL2 combat

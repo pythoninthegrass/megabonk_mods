@@ -70,9 +70,14 @@ static void open_upgrade_menu(Combat *game)
     game->offer_count = upgrades_roll(&game->upgrades, &game->rng, luck, game->offers);
 }
 
-static CombatVec benchmark_position(unsigned i, bool scattered)
+static CombatVec benchmark_position(unsigned i, unsigned count, bool scattered)
 {
     CombatVec position = {(float)((int)(i % 16) - 7), (float)((int)(i / 16) - 15)};
+    if (count > COMBAT_BENCHMARK_MAX) {
+        enum { COLUMNS = 32 };
+        unsigned rows = (count + COLUMNS - 1) / COLUMNS;
+        position = (CombatVec){i % COLUMNS - (COLUMNS - 1) * 0.5f, i / COLUMNS - (rows - 1) * 0.5f};
+    }
     return scale(position, scattered ? 2.25f : 0.75f);
 }
 
@@ -154,7 +159,7 @@ bool combat_benchmark(Combat *game, unsigned count, bool scattered)
     game->scattered = scattered;
     game->live = count;
     for (unsigned i = 0; i < count; ++i)
-        game->enemies[i] = (CombatEnemy){benchmark_position(i, scattered), 1, COMBAT_ENEMY_NORMAL};
+        game->enemies[i] = (CombatEnemy){benchmark_position(i, count, scattered), 1, COMBAT_ENEMY_NORMAL};
     return true;
 }
 
@@ -230,7 +235,7 @@ static void fire(Combat *game)
         if (game->ticks < COMBAT_STAGE_TICKS - COMBAT_BOSS_GRACE_TICKS)
             game->ticks = COMBAT_STAGE_TICKS - COMBAT_BOSS_GRACE_TICKS;
     } else if (game->benchmark) {
-        *enemy = (CombatEnemy){benchmark_position(target, game->scattered), 1, COMBAT_ENEMY_NORMAL};
+        *enemy = (CombatEnemy){benchmark_position(target, game->live, game->scattered), 1, COMBAT_ENEMY_NORMAL};
     } else {
         drop_xp(game, enemy->position);
         enemy->hp = 0;

@@ -31,9 +31,24 @@ typedef struct {
     unsigned count;
     float zoom;
     CombatVec center;
+    bool overflow;
 } Scene;
 
-enum { WIDTH = 960, HEIGHT = 544, MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 };
+#ifdef COMBAT_DESKTOP
+enum { BOX_VERTICES = 12 };
+#else
+enum { BOX_VERTICES = 30, VITA2D_POOL_BYTES = 2 * 1024 * 1024 };
+#endif
+enum {
+    WIDTH = 960, HEIGHT = 544, GROUND_RADIUS = 5, TREE_COUNT = 28, QUAD_VERTICES = 6,
+    MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36,
+    SCENE_VERTEX_BOUND = 4 * GROUND_RADIUS * GROUND_RADIUS * QUAD_VERTICES +
+                         (3 * TREE_COUNT + 2 * COMBAT_CAPACITY + 3) * BOX_VERTICES + QUAD_VERTICES,
+};
+_Static_assert(SCENE_VERTEX_BOUND <= MAX_VERTICES, "scene exceeds vertex storage");
+#ifndef COMBAT_DESKTOP
+_Static_assert(MAX_VERTICES * sizeof(Vertex) < VITA2D_POOL_BYTES, "vertices exceed GXM pool");
+#endif
 static const unsigned ink = 0xff24201a, paper = 0xffececde, accent = 0xff9bde81;
 
 #ifndef COMBAT_DESKTOP
@@ -47,7 +62,7 @@ static vita2d_pgf *font;
 
 bool render_init(void)
 {
-    if (vita2d_init_advanced_with_msaa(2 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE) < 0)
+    if (vita2d_init_advanced_with_msaa(VITA2D_POOL_BYTES, SCE_GXM_MULTISAMPLE_NONE) < 0)
         return false;
 #ifdef COMBAT_RUNTIME
     font = vita2d_load_font_file("app0:font.ttf");
@@ -77,6 +92,10 @@ static void vertex(Scene *scene, Point p, unsigned color)
 
 static void quad(Scene *scene, Point a, Point b, Point c, Point d, unsigned color)
 {
+    if (scene->count > MAX_VERTICES - QUAD_VERTICES) {
+        scene->overflow = true;
+        return;
+    }
     vertex(scene, a, color);
     vertex(scene, b, color);
     vertex(scene, c, color);
@@ -113,8 +132,8 @@ static void box(Scene *scene, CombatVec p, float y, float w, float h, float d, u
 
 static void ground(Scene *scene)
 {
-    for (int z = -5; z < 5; ++z) {
-        for (int x = -5; x < 5; ++x) {
+    for (int z = -GROUND_RADIUS; z < GROUND_RADIUS; ++z) {
+        for (int x = -GROUND_RADIUS; x < GROUND_RADIUS; ++x) {
             float a = x * 8, b = z * 8;
             quad(scene, (Point){a, 0, b}, (Point){a + 8, 0, b},
                  (Point){a + 8, 0, b + 8}, (Point){a, 0, b + 8},
@@ -125,7 +144,7 @@ static void ground(Scene *scene)
 
 static void trees(Scene *scene)
 {
-    for (int i = 0; i < 28; ++i) {
+    for (int i = 0; i < TREE_COUNT; ++i) {
         float angle = i * 2.399963f, radius = 14 + (i * 7 % 23);
         CombatVec p = {cosf(angle) * radius, sinf(angle) * radius};
         box(scene, p, 0, 0.22f, 2.5f, 0.22f, 0xff42749a);
@@ -164,7 +183,7 @@ static int compare_depth(const void *a, const void *b)
 }
 #endif
 
-static void draw_world(const Combat *game)
+static bool draw_world(const Combat *game)
 {
 #ifdef COMBAT_DESKTOP
     static Vertex vertices[MAX_VERTICES];
@@ -179,7 +198,7 @@ static void draw_world(const Combat *game)
         .center = game->player,
     };
     if (!scene.vertices)
-        return;
+        return false;
     ground(&scene);
 #ifdef COMBAT_DESKTOP
     unsigned first_box = scene.count;
@@ -197,9 +216,11 @@ static void draw_world(const Combat *game)
             boss ? 1.1f : 0.31f, enemy_color(&game->enemies[i]));
     }
     box(&scene, game->player, 0, 0.38f, 1.35f, 0.38f, accent);
+    if (scene.overflow)
+        return false;
 #ifdef COMBAT_DESKTOP
     // SDL draws back to front. Each box contributes a top and a front quad.
-    qsort(vertices + first_box, (scene.count - first_box) / 12, 12 * sizeof(Vertex), compare_depth);
+    qsort(vertices + first_box, (scene.count - first_box) / BOX_VERTICES, BOX_VERTICES * sizeof(Vertex), compare_depth);
 #endif
     CombatVec end = game->shot_ticks ? game->shot_end :
         (CombatVec){game->player.x + 1.55f * game->aim.x, game->player.z + 1.55f * game->aim.z};
@@ -209,6 +230,8 @@ static void draw_world(const Combat *game)
          (Point){game->player.x + dx, y, game->player.z + dz},
          (Point){end.x + dx, y, end.z + dz}, (Point){end.x - dx, y, end.z - dz},
          game->shot_ticks ? 0xff8eeaff : paper);
+    if (scene.overflow)
+        return false;
 #ifdef COMBAT_DESKTOP
     static SDL_Vertex triangles[MAX_VERTICES];
     for (unsigned i = 0; i < scene.count; ++i) {
@@ -216,9 +239,10 @@ static void draw_world(const Combat *game)
         triangles[i].position = (SDL_FPoint){v.x, v.y};
         triangles[i].color = (SDL_Color){v.color, v.color >> 8, v.color >> 16, 255};
     }
-    SDL_RenderGeometry(desktop_renderer, NULL, triangles, scene.count, NULL, 0);
+    return SDL_RenderGeometry(desktop_renderer, NULL, triangles, scene.count, NULL, 0) == 0;
 #else
     vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLES, scene.vertices, scene.count);
+    return true;
 #endif
 }
 
@@ -301,18 +325,19 @@ static void draw_ui(const Combat *game, const CombatView *view)
     }
 }
 
-void render_frame(const Combat *game, const CombatView *view)
+bool render_frame(const Combat *game, const CombatView *view)
 {
 #ifdef COMBAT_PROFILE_PHASES
     profile_timing.submission_start = vr_time_us();
 #endif
 #ifdef COMBAT_DESKTOP
     desktop_clear();
-    draw_world(game);
+    bool rendered = draw_world(game);
     draw_ui(game, view);
 #ifdef COMBAT_PROFILE_PHASES
     profile_timing.submission_end = vr_time_us();
 #endif
+    return rendered;
 }
 #else
     SceGxmContext *ctx = vita2d_get_context();
@@ -321,7 +346,7 @@ void render_frame(const Combat *game, const CombatView *view)
     sceGxmSetFrontDepthWriteEnable(ctx, SCE_GXM_DEPTH_WRITE_ENABLED);
     vita2d_clear_screen();
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
-    draw_world(game);
+    bool rendered = draw_world(game);
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_ALWAYS);
     sceGxmSetFrontDepthWriteEnable(ctx, SCE_GXM_DEPTH_WRITE_DISABLED);
     draw_ui(game, view);
@@ -333,6 +358,7 @@ void render_frame(const Combat *game, const CombatView *view)
 #ifdef COMBAT_PROFILE_PHASES
     profile_timing.present_end = vr_time_us();
 #endif
+    return rendered;
 }
 
 void render_end(void)

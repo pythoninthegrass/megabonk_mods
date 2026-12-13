@@ -1,11 +1,13 @@
 import os
+import pytest
 import subprocess
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1] / "vita" / "combat"
 
 
-def test_vita_combat_simulation(tmp_path):
+@pytest.mark.parametrize("stress", [False, True])
+def test_vita_combat_simulation(tmp_path, stress):
     binary = tmp_path / "test_combat"
     subprocess.run(
         [
@@ -14,6 +16,7 @@ def test_vita_combat_simulation(tmp_path):
             "-Wall",
             "-Wextra",
             "-Werror",
+            *(["-DCOMBAT_PROFILE_STRESS"] if stress else []),
             str(SOURCE / "test_combat.c"),
             str(SOURCE / "combat.c"),
             str(SOURCE / "character.c"),

@@ -12,7 +12,7 @@ typedef struct {
 } CombatView;
 
 bool render_init(void);
-void render_frame(const Combat *game, const CombatView *view);
+bool render_frame(const Combat *game, const CombatView *view);
 void render_end(void);
 
 #endif

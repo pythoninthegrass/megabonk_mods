@@ -24,6 +24,8 @@ Both layouts use the same enemy geometry, initial HP, AI, weapon targeting and v
 
 Version 01.00 installed and launched on a physical PCH-2000. The playtest confirmed independent movement and aim, automatic combat, XP pickup, a single upgrade application, and resumed combat. Both benchmark layouts ran, and Square restored their starting positions. The tester noticed no performance dips, but the enemy count was not recorded and this version does not capture timing or memory telemetry. This observation does not establish the performance threshold.
 
+The [four-count stress profile](vita-runtime.md#four-count-combat-stress-profile) runs separately on native macOS and Vita3K. The 500- and 1,000-enemy results are emulator and desktop observations; the handheld benchmark and its measurements below use the 240-slot build.
+
 ## Instrumentation pilot
 
 Version 01.01 adds an automated sweep. Set `VITA_COMBAT_SSH` to the intended console's SSH user and host, then run `mise exec -- task vita:combat:deploy` with the combat app closed. This builds, validates, stages, and reinstalls only `MBVK00002`. It does not update or restart the SSH server. Launch the combat app from LiveArea.

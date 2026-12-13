@@ -32,9 +32,15 @@ static int compare_intervals(const void *left, const void *right)
 
 bool benchmark_profile_trial(unsigned index, BenchmarkTrial *trial)
 {
-    if (index >= 2 * BENCHMARK_GATE_TRIALS)
+    static const unsigned counts[] = {BENCHMARK_GATE_COUNT, COMBAT_BENCHMARK_MAX,
+#ifdef COMBAT_PROFILE_STRESS
+        500, 1000,
+#endif
+    };
+    unsigned count_index = index / BENCHMARK_GATE_TRIALS;
+    if (count_index >= sizeof counts / sizeof counts[0])
         return false;
-    *trial = scheduled_trial(index, index < BENCHMARK_GATE_TRIALS ? BENCHMARK_GATE_COUNT : 240);
+    *trial = scheduled_trial(index, counts[count_index]);
     return true;
 }
 

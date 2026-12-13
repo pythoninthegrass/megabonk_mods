@@ -196,6 +196,57 @@ An initial phase run used a 1920×1088 native drawable because of display scalin
 
 Whole-process CPU and peak RSS were 2.96% and 75.2 MiB on SDL2, and 9.26% and 574.2 MiB in Vita3K. Interval-only controls were 2.73% and 72.9 MiB on SDL2, and 7.72% and 571.9 MiB in Vita3K. Phase-enabled minus interval-only mean frame time varied from +0.264 to +1.924 ms per workload on SDL2 and −0.818 to +0.955 ms per workload in Vita3K; the transient stalls confound these deltas.
 
+## Four-count combat stress profile
+
+Set `COMBAT_PROFILE_STRESS=ON` to measure 96, 240, 500, and 1,000 enemies in one phase-enabled probe. This build alone raises the simulation and scene storage to 1,000 enemy and drop slots; the ordinary game, handheld benchmark, and two-count profile are still capped at 240. The four-count Vita3K package has its own title ID, `MBVK00007`. The controls keep their existing starting positions. For 500 and 1,000, both layouts use a 32-column grid centered within the arena, with spacing 0.75 for Gathered and 2.25 for Scattered. Defeated enemies respawn in the same slot. The 96 and 240 controls in the stress build also scan the larger storage arrays.
+
+```sh
+COMBAT_PROFILE_STRESS=ON COMBAT_PROFILE_PHASES=ON VITA_PROFILE_MAC_DIR=.tools/profile-stress-mac \
+  VITA_PROFILE_VITA_DIR=.tools/profile-stress-vita mise exec -- task vita:combat:profile
+SDL_VIDEO_HIGHDPI_DISABLED=1 VITA_PROFILE_MAC_DIR=.tools/profile-stress-mac \
+  mise exec -- bash vita/combat/profile.sh mac --stress
+SDL_VIDEO_HIGHDPI_DISABLED=1 VITA_PROFILE_VITA_DIR=.tools/profile-stress-vita \
+  mise exec -- bash vita/combat/profile.sh vita3k --stress
+```
+
+Run one backend at a time with capture and readback off. Each sweep runs 24 trials (three pairs per count) with the same 500 ms warmup, five-second measurement window and 250 ms crowding samples as the two-count probe. Allow about 132 seconds plus startup per sweep. The wrapper allows up to 180 seconds for the emulator. Verify the native renderer reports `metal output=960x544`. Keep each wrapper evidence directory. Recompute the phase report with `mise exec -- uv run --no-project python vita/combat/report.py <frames.csv> --stress --run-log <run.log>`. `--stress` requires all four counts and rejects incomplete trial data. The probe reports a trial failure on unsupported simulation capacity, scene allocation/submission failure, or a failed live-count/density check.
+
+The scene vertex bound covers the ground, 84 tree boxes, two portal boxes, the player, the shot, and all enemy and drop slots together. At 1,000 slots that bound is 63,216 GXM vertices; the reserved vertex array uses 1,193,472 bytes of the 2 MiB libvita2d pool. The emulator's host RSS and swap times do not establish device memory headroom, hardware frame pacing, or GPU execution time.
+
+### Mac mini stress results
+
+Apple M4, macOS 27.2.1, SDL2 2.32.72 and Metal at a confirmed 960×544 drawable. The native release sweep passed all 24 trials and all live-count/density checks. The phase columns are per-frame means, pooled across the three repeats for each layout; presentation is caller wall time. Near is the sampled mean number of enemies within eight world units of the player.
+
+| Native workload | FPS | p95 / p99 ms | Over 33.3 / 50 ms | Near | Simulation / submission / present / wait ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 96 gathered | 59.97 | 22.915 / 24.268 | 0 / 0 | 85.7 | 0.004 / 0.133 / 0.411 / 15.993 |
+| 96 scattered | 59.98 | 23.336 / 24.430 | 0 / 0 | 0.0 | 0.004 / 0.132 / 0.403 / 16.010 |
+| 240 gathered | 59.97 | 22.779 / 23.992 | 0 / 0 | 230.5 | 0.004 / 0.198 / 0.417 / 15.939 |
+| 240 scattered | 59.99 | 22.793 / 23.984 | 0 / 0 | 66.8 | 0.004 / 0.202 / 0.422 / 15.926 |
+| 500 gathered | 59.97 | 22.631 / 24.006 | 0 / 0 | 477.6 | 0.005 / 0.314 / 0.445 / 15.793 |
+| 500 scattered | 60.00 | 22.937 / 23.952 | 0 / 0 | 149.6 | 0.005 / 0.314 / 0.444 / 15.788 |
+| 1,000 gathered | 60.00 | 22.583 / 23.879 | 0 / 0 | 881.4 | 0.007 / 0.547 / 0.491 / 15.505 |
+| 1,000 scattered | 59.96 | 22.760 / 23.770 | 0 / 0 | 151.8 | 0.006 / 0.542 / 0.490 / 15.521 |
+
+Native peak process RSS was 87.3 MiB, and whole-process CPU was 9.11% of one logical core. Submission rose from roughly 0.13 ms at 96 enemies to 0.55 ms at 1,000; the deadline compensated with a shorter wait. Native pacing held through 1,000, and the run remained paced rather than measuring peak throughput.
+
+Stock Vita3K v0.2.1 `4579-3bae7db7` ran on the same Mini with the SDL frontend, Vulkan 1× and v-sync. The guest also completed all 24 trials and all live-count/density checks.
+
+| Vita3K workload | FPS | p95 / p99 ms | Over 33.3 / 50 ms | Near | Simulation / submission / swap / wait ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 96 gathered | 60.00 | 23.357 / 24.165 | 0 / 0 | 85.8 | 0.027 / 0.609 / 16.017 / 0.000 |
+| 96 scattered | 60.00 | 22.905 / 24.564 | 0 / 0 | 0.0 | 0.028 / 0.611 / 16.017 / 0.000 |
+| 240 gathered | 60.01 | 23.609 / 24.686 | 0 / 0 | 230.7 | 0.039 / 0.788 / 15.826 / 0.000 |
+| 240 scattered | 60.01 | 23.130 / 24.313 | 0 / 0 | 66.8 | 0.046 / 0.805 / 15.802 / 0.000 |
+| 500 gathered | 60.02 | 23.060 / 24.280 | 0 / 0 | 477.6 | 0.061 / 1.118 / 15.472 / 0.000 |
+| 500 scattered | 59.97 | 23.524 / 24.357 | 0 / 0 | 149.5 | 0.076 / 1.114 / 15.474 / 0.000 |
+| 1,000 gathered | 60.02 | 23.572 / 24.569 | 0 / 0 | 880.6 | 0.117 / 1.768 / 14.764 / 0.000 |
+| 1,000 scattered | 59.96 | 23.562 / 24.415 | 0 / 0 | 151.8 | 0.137 / 1.733 / 14.793 / 0.000 |
+
+Vita3K peak host RSS was 396.1 MiB, including the emulator. Guest submission grew from about 0.61 ms at 96 to 1.77 ms at 1,000 while the swap's caller wall time fell from about 16.0 to 14.8 ms. The app does no explicit sleep here. Both sweeps remained paced through 1,000; submission was the largest measured increase outside waiting on both backends. Neither sweep reached a throughput limit or measured a physical Vita at the larger counts.
+
+The sweeps ran sequentially without capture. The four-second process snapshots showed no competing benchmark, build, or scan; one emulator snapshot showed WebKit at 59.5% CPU. The Mini retains both raw frame CSVs, logs, phase reports, and load snapshots under `.tools/stress-20261212-184841`.
+
 ## Run
 
 Use the [Vita3K desktop release](https://github.com/Vita3K/Vita3K/releases/tag/continuous) with the SDL frontend and GNU `timeout`. Put the macOS app in `.tools/Vita3K.app` or set `VITA3K` to the executable. Run from the repository root:
