@@ -4,7 +4,7 @@ title: Port the full offline Megabonk base game to PS Vita
 status: In Progress
 assignee: []
 created_date: '2026-11-18T06:02:00Z'
-updated_date: '2026-12-13T22:26:06Z'
+updated_date: '2026-12-13T22:29:35Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -74,4 +74,6 @@ Wrote failing checks before implementing the compiler, starter Sword, save isola
 task check built the mod and reached the Python suite: 3,007 passed, 354 skipped and 1 expected failure, with 8 failures and 4 errors matching the previously recorded missing KF1 outputs and unavailable x86_64 execution on the build host. Focused Ruff, formatting, Markdown lint and git diff checks passed. Remaining work includes stock stage/boss and ownership-reference verification, additional playable routes and characters, shop/challenges/quests, full combat and item effects, and audio. The physical Forest dependency stays In Progress; physical parity, performance qualification and reproducible VPK delivery have not started.
 
 Branch feat/vita-offline-parity (345c24a, 95cbe08, 49be4bd). The content compiler now also writes a local-only .tools/vita-offline/content_tables.h of #define constants for character health, shield, speed, pickup, luck and evasion and for weapon base stats; unsupported character modifier types are rejected. Sir Oofie, the Sword, Fox and the Firestaff read those constants, and the offline CMake build fails with a hint when the header is missing. Fox is a second starter on the character screen (left/right), with Firestaff upgrade offers from the catalog and no cross-starter weapon offers. Fox's starting weapon comes from the data checkout's wiki table, not the exported character rows, and is unconfirmed against the shipped game; Fox has not been run in Vita3K. Tests were written first: content pytest (8 passed), C sword and fox fixtures (ASan/UBSan, 5 repeats each), offline/forest/combat desktop ctest, and VPK builds with check_vpk for MBVK00009, MBVK00008, MBVK00002 and MBVK00005. task check matched the recorded baseline (8 failed, 4 errors, 3010 passed). Maintainer approved the table approach and use of the pinned Windows installation for route verification; the latter has not been started. Remaining: stage transitions and bosses, shop, quests, challenges, more maps, characters, weapons, items and audio.
+
+Fox in Vita3K (patched emulator, isolated profile, normal controller input): character screen cycled to Fox, Firestaff showed in the HUD, 4 enemies defeated, defeat at 0:07, Start returned to the title. Not yet checked in the emulator: a Firestaff level-up offer and Fox's save record after relaunch. Fox dies quickly at 6 health with no movement beyond the start; whether that matches stock Fox durability is unverified. Evidence is local under .tools/fox-vita3k.
 <!-- SECTION:NOTES:END -->
