@@ -4,7 +4,7 @@ title: Complete a full Forest run on PS Vita
 status: In Progress
 assignee: []
 created_date: '2026-11-18T06:02:00Z'
-updated_date: '2026-12-13T02:15:17Z'
+updated_date: '2026-12-13 06:16'
 labels:
   - ps-vita
   - vita-delivery
@@ -13,7 +13,6 @@ dependencies:
 documentation:
   - .agents/skills/vita-port/SKILL.md
 parent_task_id: TASK-084
-type: feature
 ordinal: 289000
 ---
 
@@ -29,14 +28,6 @@ Start only after the PCH-2000 swarm gate explicitly records GO (recorded in TASK
 - [ ] #2 Death and restart work, and earned offline progression survives a clean relaunch without touching desktop saves.
 - [ ] #3 A representative full run records frame pacing, peak memory and any regressions against the GO benchmark.
 <!-- AC:END -->
-
-## Definition of Done
-<!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [x] #2 Tests written first for testable logic
-- [x] #3 Docs updated
-- [x] #4 Conventional commit with no attribution
-<!-- DOD:END -->
 
 ## Implementation Plan
 
@@ -56,6 +47,8 @@ Proposed order, each step host-tested first in `vita/combat/test_*.c` and run vi
 Open decisions for the maintainer before step 1: character choice, map-gen fidelity (exact port vs simplified layout), and whether step 7 uses converted game meshes or stays graybox for this slice.
 
 Resume on the Mini from merged main on an isolated Forest branch. Preserve the established Tony McZoom, reference-algorithm layout, graybox-first decisions. Start with red tests for seeded Forest topology and tile heights, traversal, character selection and separately stored run records; use the pinned behavior research and compare the generator to the existing local OpenBonk reference. Keep the prior 240-enemy hardware replay and stress profile reproducible. Then validate combat/parity gaps and run the PCH-2000 acceptance checks when the hardware endpoint is available.
+
+Replace the Forest-only aimed shot with the reference Wireless Dagger homing and bounce, with host tests for travel, hit count, retargeting, and upgrades. Retain prototype enemy balance and the benchmark combat path.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -88,4 +81,14 @@ Upgrade offers (host-tested, VPK builds, not installed): vita/combat/upgrades.c 
 Merged main already contains the boss/swarm/portal lifecycle, Tony data, and the upgrade-offer port. The existing local OpenBonk tree contains Forest maze and height generation reference code. The Mini has the compiler and Vita3K; a physical console endpoint is not configured in the Mini worktree. Work is isolated in feat/vita-forest-run.
 
 Forest graybox on the Mini, code/docs commit 518dd2a. Added a separate MBVK00008 build with Tony selection, seeded Tier 1 maze/height metadata compared against the local OpenBonk reference on four seeds, walkable graybox terrain and enemy routing, existing boss/swarm/portal flow, isolated two-slot offline run records, and device run telemetry export. The old benchmark/profile builds remain separate. Host lifecycle tests cover traversal, controlled boss kill/portal, death/restart and reloading records; raw file tests verify relaunch and partial-write fallback. Patched Vita3K verified boot, character selection, rendered generated terrain, held movement, title return and metrics export; this was not a full run. Thirteen focused Python tests, repeated desktop lifecycle CTest, ASan/UBSan, VPK validation and lint passed. task check had 3,001 Python passes and the identical pre-existing Mini missing-KF1/unavailable-x86_64 failure set. The previously used Vita endpoint was unavailable on both configured service ports from the Mini; no physical installation, full-run timing or pool-bound claims. Leave hardware acceptance checks open. Remaining parity gaps include weapon, enemy/spawn data, stock collision details, props and unlock rules.
+
+Wireless Dagger follow-up (408a310): Forest now renders and simulates homing, distinct-target bounce, target loss and expiry, and applicable weapon upgrades. Geometry, sight, and damage remain graybox approximations. Fourteen focused Vita Python tests, desktop lifecycle CTest, ASan/UBSan lifecycle CTest, targeted lint, and MBVK00008 VPK validation passed. Patched Vita3K entered Tony selection, loaded Forest, accepted held movement, and exported abandoned-run telemetry on title return. It did not complete a full run. The previously used physical endpoint did not accept connections from the Mini on ports 22 or 2222. No physical installation or hardware metrics. task check reached 3,002 Python passes and the known missing KF1 and unavailable x86-64 failures.
 <!-- SECTION:NOTES:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
+<!-- DOD:END -->
