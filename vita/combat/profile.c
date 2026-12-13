@@ -7,6 +7,7 @@
 #endif
 #ifdef COMBAT_DESKTOP
 #include "desktop.h"
+#include "desktop_pacing.h"
 #define REPORT "frames.csv"
 #else
 #define REPORT "ux0:data/combat-profile/frames.csv"
@@ -57,6 +58,9 @@ static bool measure(FILE *out, BenchmarkTrial trial, BenchmarkWorkload *work)
     profile_begin(trial.count, trial.scattered);
     unsigned count = 0;
     uint64_t start = vr_time_us(), last = start, previous = 0, measured = 0, sample = 0;
+#ifdef COMBAT_DESKTOP
+    DesktopPacer pacer = desktop_pacer_start(start);
+#endif
     while (measured < WINDOW) {
         uint64_t now = vr_time_us();
 #ifdef COMBAT_PROFILE_PHASES
@@ -77,19 +81,14 @@ static bool measure(FILE *out, BenchmarkTrial trial, BenchmarkWorkload *work)
 #endif
         SDL_RenderPresent(desktop_renderer);
         uint64_t presented = vr_time_us();
-        uint64_t spent = presented - now;
+        uint64_t requested = desktop_pace(&pacer, presented, vr_time_us, vr_sleep_us);
 #ifdef COMBAT_PROFILE_PHASES
         profile_timing.present_end = presented;
         sleep_start = presented;
+        sleep_requested = requested;
+#else
+        (void)requested;
 #endif
-        if (spent < 1000000 / COMBAT_HZ) {
-            const uint64_t delay = 1000000 / COMBAT_HZ - spent;
-#ifdef COMBAT_PROFILE_PHASES
-            sleep_requested = delay;
-            sleep_start = vr_time_us();
-#endif
-            vr_sleep_us(delay);
-        }
 #endif
         uint64_t end = vr_time_us();
 #if defined(COMBAT_PROFILE_PHASES) && !defined(COMBAT_DESKTOP)

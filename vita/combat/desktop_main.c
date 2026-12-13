@@ -1,4 +1,5 @@
 #include "desktop.h"
+#include "desktop_pacing.h"
 #include <vr/vr_platform.h>
 
 int main(void)
@@ -8,15 +9,14 @@ int main(void)
     CombatView view = {.count = 48};
     combat_start(desktop_game());
     uint64_t last = vr_time_us();
+    DesktopPacer pacer = desktop_pacer_start(last);
     for (;;) {
         uint64_t now = vr_time_us();
         if (!desktop_step(&view, now - last))
             break;
         last = now;
         SDL_RenderPresent(desktop_renderer);
-        uint64_t spent = vr_time_us() - now;
-        if (spent < 1000000 / COMBAT_HZ)
-            vr_sleep_us(1000000 / COMBAT_HZ - spent);
+        desktop_pace(&pacer, vr_time_us(), vr_time_us, vr_sleep_us);
     }
     desktop_end();
     return 0;

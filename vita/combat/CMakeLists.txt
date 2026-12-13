@@ -28,7 +28,7 @@ if(COMBAT_DESKTOP)
   add_subdirectory("${vr}" runtime EXCLUDE_FROM_ALL)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(TTF REQUIRED IMPORTED_TARGET SDL2_ttf sdl2>=2.0.18)
-  add_library(combat_host STATIC ${combat_sources} desktop.c)
+  add_library(combat_host STATIC ${combat_sources} desktop.c desktop_pacing.c)
   target_compile_definitions(combat_host PUBLIC COMBAT_DESKTOP COMBAT_RUNTIME
     PRIVATE COMBAT_FONT="${CMAKE_CURRENT_BINARY_DIR}/font.ttf")
   target_compile_options(combat_host PRIVATE -Wall -Wextra -Werror -ffp-contract=off)
