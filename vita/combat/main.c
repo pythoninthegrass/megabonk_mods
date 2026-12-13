@@ -70,9 +70,14 @@ void combat_view_load_progress(CombatView *view)
         forest_progress_load(path, &view->progress);
 }
 
-static void start_forest_run(void)
+static void start_forest_run(const CombatView *view)
 {
+#ifdef COMBAT_OFFLINE
+    combat_start_forest_as(&game, (uint32_t)clock_us(), COMBAT_STARTERS[view->character]);
+#else
+    (void)view;
     combat_start_forest(&game, (uint32_t)clock_us());
+#endif
 #ifndef COMBAT_DESKTOP
     sweep_forest_begin();
 #endif
@@ -148,10 +153,16 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
         break;
 #ifdef COMBAT_FOREST_RUN
     case SCREEN_CHARACTER:
+#ifdef COMBAT_OFFLINE
+        if ((pressed & BUTTON(LEFT)) && view->character > 0)
+            --view->character;
+        if ((pressed & BUTTON(RIGHT)) && view->character + 1 < COMBAT_STARTER_COUNT)
+            ++view->character;
+#endif
         if (pressed & BUTTON(CIRCLE))
             view->screen = SCREEN_TITLE;
         else if (pressed & BUTTON(CROSS)) {
-            start_forest_run();
+            start_forest_run(view);
             view->screen = SCREEN_RUN;
         }
         break;
@@ -171,7 +182,7 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
                 combat_exit(&game);
         if ((game.phase == COMBAT_DEFEAT || game.phase == COMBAT_EXITED) && (pressed & BUTTON(CROSS))) {
 #ifdef COMBAT_FOREST_RUN
-            start_forest_run();
+            start_forest_run(view);
 #else
             combat_start(&game);
 #endif

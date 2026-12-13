@@ -37,6 +37,8 @@ const CombatCharacter COMBAT_SIR_OOFIE = {
     .shield = CONTENT_CHARACTER_SirOofie_SHIELD,
     .move_speed_addition = CONTENT_CHARACTER_SirOofie_MOVE_SPEED_ADDITION,
     .pickup_range = CONTENT_CHARACTER_SirOofie_PICKUP_RANGE,
+    .luck = CONTENT_CHARACTER_SirOofie_LUCK,
+    .evasion = CONTENT_CHARACTER_SirOofie_EVASION,
     .weapon = {
         .name = "Sword",
         .damage = CONTENT_WEAPON_Sword_DAMAGE,
@@ -49,6 +51,31 @@ const CombatCharacter COMBAT_SIR_OOFIE = {
         .projectiles = CONTENT_WEAPON_Sword_PROJECTILES,
     },
 };
+
+const CombatCharacter COMBAT_FOX = {
+    .name = "Fox",
+    .max_health_flat = CONTENT_CHARACTER_Fox_MAX_HEALTH_FLAT,
+    .shield = CONTENT_CHARACTER_Fox_SHIELD,
+    .move_speed_addition = CONTENT_CHARACTER_Fox_MOVE_SPEED_ADDITION,
+    .pickup_range = CONTENT_CHARACTER_Fox_PICKUP_RANGE,
+    .luck = CONTENT_CHARACTER_Fox_LUCK,
+    .evasion = CONTENT_CHARACTER_Fox_EVASION,
+    .weapon = {
+        .name = "Firestaff",
+        .damage = CONTENT_WEAPON_FireStaff_DAMAGE,
+        .knockback = CONTENT_WEAPON_FireStaff_KNOCKBACK,
+        .attack_duration = CONTENT_WEAPON_FireStaff_ATTACK_DURATION,
+        .max_duration = CONTENT_WEAPON_FireStaff_MAX_DURATION,
+        .projectile_speed = CONTENT_WEAPON_FireStaff_PROJECTILE_SPEED,
+        .end_cooldown = CONTENT_WEAPON_FireStaff_END_COOLDOWN,
+        .burst_time = CONTENT_WEAPON_FireStaff_BURST_TIME,
+        .min_burst_interval = CONTENT_WEAPON_FireStaff_MIN_BURST_INTERVAL,
+        .spawn_range = CONTENT_WEAPON_FireStaff_SPAWN_RANGE,
+        .projectiles = CONTENT_WEAPON_FireStaff_PROJECTILES,
+    },
+};
+
+const CombatCharacter *const COMBAT_STARTERS[COMBAT_STARTER_COUNT] = {&COMBAT_SIR_OOFIE, &COMBAT_FOX};
 #endif
 
 unsigned combat_character_health(const CombatCharacter *character)

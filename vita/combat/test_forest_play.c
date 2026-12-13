@@ -44,6 +44,17 @@ int main(void)
     Combat *game = desktop_game();
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
+#ifdef COMBAT_OFFLINE
+    CHECK(view.character == 0);
+    tap(&view, SDLK_LEFT);
+    CHECK(view.character == 0);
+    tap(&view, SDLK_RIGHT);
+    CHECK(view.character == 1);
+    tap(&view, SDLK_RIGHT);
+    CHECK(view.character == 1);
+    tap(&view, SDLK_LEFT);
+    CHECK(view.character == 0);
+#endif
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_RUN && game->forest_active);
 #ifdef COMBAT_OFFLINE

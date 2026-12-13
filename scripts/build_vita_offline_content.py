@@ -105,6 +105,8 @@ CHARACTER_STATS = {
     "Shield": ("SHIELD", {"Flat"}),
     "MoveSpeedMultiplier": ("MOVE_SPEED_ADDITION", {"Flat", "Addition"}),
     "PickupRange": ("PICKUP_RANGE", {"Flat"}),
+    "Luck": ("LUCK", {"Flat"}),
+    "Evasion": ("EVASION", {"Flat"}),
 }
 WEAPON_FIELDS = {
     "damage": "DAMAGE",
@@ -114,6 +116,8 @@ WEAPON_FIELDS = {
     "endCooldown": "END_COOLDOWN",
     "burstTime": "BURST_TIME",
     "minBurstInterval": "MIN_BURST_INTERVAL",
+    "projectileSpeed": "PROJECTILE_SPEED",
+    "spawnProjectileRange": "SPAWN_RANGE",
 }
 IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 

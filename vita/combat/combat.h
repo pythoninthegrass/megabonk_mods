@@ -69,6 +69,9 @@ float combat_axis(uint8_t raw);
 void combat_start(Combat *game);
 #ifdef COMBAT_FOREST_RUN
 void combat_start_forest(Combat *game, uint32_t seed);
+#ifdef COMBAT_OFFLINE
+void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *character);
+#endif
 #endif
 bool combat_benchmark(Combat *game, unsigned count, bool scattered);
 void combat_tick(Combat *game, CombatInput input);

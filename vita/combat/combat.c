@@ -208,17 +208,8 @@ void combat_start(Combat *game)
 }
 
 #ifdef COMBAT_FOREST_RUN
-void combat_start_forest(Combat *game, uint32_t seed)
+static void start_forest_map(Combat *game, uint32_t seed)
 {
-    combat_seed(game, seed);
-    initialize(game);
-#ifdef COMBAT_OFFLINE
-    game->character = &COMBAT_SIR_OOFIE;
-    game->health = game->health * combat_character_health(game->character) / 100;
-    game->upgrades.level[UPGRADE_WIRELESS_DAGGER] = 0;
-    game->upgrades.level[UPGRADE_SWORD] = 1;
-    refresh_stats(game);
-#endif
     game->forest_seed = seed & INT32_MAX;
     forest_generate(&game->forest, game->forest_seed);
     game->forest_active = true;
@@ -230,6 +221,32 @@ void combat_start_forest(Combat *game, uint32_t seed)
     for (unsigned i = 0; i < 20; ++i)
         spawn(game);
 }
+
+#ifdef COMBAT_OFFLINE
+void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *character)
+{
+    combat_seed(game, seed);
+    initialize(game);
+    game->character = character;
+    game->health = game->health * combat_character_health(character) / 100;
+    game->upgrades.level[UPGRADE_WIRELESS_DAGGER] = 0;
+    game->upgrades.level[character == &COMBAT_FOX ? UPGRADE_FIRESTAFF : UPGRADE_SWORD] = 1;
+    refresh_stats(game);
+    start_forest_map(game, seed);
+}
+
+void combat_start_forest(Combat *game, uint32_t seed)
+{
+    combat_start_forest_as(game, seed, &COMBAT_SIR_OOFIE);
+}
+#else
+void combat_start_forest(Combat *game, uint32_t seed)
+{
+    combat_seed(game, seed);
+    initialize(game);
+    start_forest_map(game, seed);
+}
+#endif
 #endif
 
 bool combat_benchmark(Combat *game, unsigned count, bool scattered)

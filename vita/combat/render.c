@@ -370,7 +370,8 @@ static void draw_ui(const Combat *game, const CombatView *view)
     } else if (view->screen == SCREEN_CHARACTER) {
         panel("CHOOSE CHARACTER");
 #ifdef COMBAT_OFFLINE
-        vita2d_pgf_draw_text(font, 228, 248, accent, 1, COMBAT_SIR_OOFIE.name);
+        vita2d_pgf_draw_textf(font, 228, 248, accent, 1, "< %s >", COMBAT_STARTERS[view->character]->name);
+        vita2d_pgf_draw_textf(font, 228, 270, paper, 0.86f, "Starts with %s", COMBAT_STARTERS[view->character]->weapon.name);
 #else
         vita2d_pgf_draw_text(font, 228, 248, accent, 1, COMBAT_TONY_MCZOOM.name);
 #endif

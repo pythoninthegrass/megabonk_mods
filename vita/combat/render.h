@@ -19,6 +19,9 @@ typedef enum {
 typedef struct {
     CombatScreen screen;
     unsigned count, choice;
+#ifdef COMBAT_OFFLINE
+    unsigned character;
+#endif
     bool scattered;
 #ifdef COMBAT_FOREST_RUN
     ForestProgress progress;
