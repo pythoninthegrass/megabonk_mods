@@ -4,7 +4,7 @@ title: Complete a full Forest run on PS Vita
 status: In Progress
 assignee: []
 created_date: '2026-11-18T06:02:00Z'
-updated_date: '2026-11-19T06:56:00Z'
+updated_date: '2026-12-13T02:15:17Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -33,9 +33,9 @@ Start only after the PCH-2000 swarm gate explicitly records GO (recorded in TASK
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -54,6 +54,8 @@ Proposed order, each step host-tested first in `vita/combat/test_*.c` and run vi
 8. Device run: frame pacing and peak memory logged against the GO benchmark (p95 16.73 ms, 26 MiB MAIN / 23 MiB CDRAM bounds); docs/vita-combat.md updated with OpenBonk credit.
 
 Open decisions for the maintainer before step 1: character choice, map-gen fidelity (exact port vs simplified layout), and whether step 7 uses converted game meshes or stays graybox for this slice.
+
+Resume on the Mini from merged main on an isolated Forest branch. Preserve the established Tony McZoom, reference-algorithm layout, graybox-first decisions. Start with red tests for seeded Forest topology and tile heights, traversal, character selection and separately stored run records; use the pinned behavior research and compare the generator to the existing local OpenBonk reference. Keep the prior 240-enemy hardware replay and stress profile reproducible. Then validate combat/parity gaps and run the PCH-2000 acceptance checks when the hardware endpoint is available.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -82,4 +84,8 @@ Device check (2026-11-19, PCH-2000): portal exit works as designed (prompt, Squa
 Character data (committed f448e1f, host-tested, VPK builds, not installed): vita/combat/character.c holds Tony McZoom and Wireless Dagger values read from the pinned build; move speed x1.3 applied. Health 70, shield, pickup range and the dagger are staged until Forest enemy HP/damage are ported (native units would break the spike balance). The dagger is a bouncing projectile, not the spike's hitscan beam, so it needs a projectile simulation. WeaponData.baseStats read back as raw garbage through query_objects; upgrade modifiers list is raw ids only (see docs/vita-combat.md).
 
 Upgrade offers (host-tested, VPK builds, not installed): vita/combat/upgrades.c ports OpenBonk's offer rules (3 distinct offers, new-vs-owned draw, luck-weighted rarity, rarity multipliers, weapon 1-2 modifier rule, stat formula with tome accumulators); replaces the spike's Power/Haste menu. Pool is the dagger plus 13 enabled non-achievement tomes read from the pinned build; 2 tome slots. Effects wired: move speed, attack speed (shot interval), pickup range. Everything else is accumulated and displayed only. Open: achievement-locked tomes assumed unavailable on a fresh profile; other weapons not offered; tome raw values (e.g. Regen Flat 40) unverified against in-game text.
+
+Merged main already contains the boss/swarm/portal lifecycle, Tony data, and the upgrade-offer port. The existing local OpenBonk tree contains Forest maze and height generation reference code. The Mini has the compiler and Vita3K; a physical console endpoint is not configured in the Mini worktree. Work is isolated in feat/vita-forest-run.
+
+Forest graybox on the Mini, code/docs commit 518dd2a. Added a separate MBVK00008 build with Tony selection, seeded Tier 1 maze/height metadata compared against the local OpenBonk reference on four seeds, walkable graybox terrain and enemy routing, existing boss/swarm/portal flow, isolated two-slot offline run records, and device run telemetry export. The old benchmark/profile builds remain separate. Host lifecycle tests cover traversal, controlled boss kill/portal, death/restart and reloading records; raw file tests verify relaunch and partial-write fallback. Patched Vita3K verified boot, character selection, rendered generated terrain, held movement, title return and metrics export; this was not a full run. Thirteen focused Python tests, repeated desktop lifecycle CTest, ASan/UBSan, VPK validation and lint passed. task check had 3,001 Python passes and the identical pre-existing Mini missing-KF1/unavailable-x86_64 failure set. The previously used Vita endpoint was unavailable on both configured service ports from the Mini; no physical installation, full-run timing or pool-bound claims. Leave hardware acceptance checks open. Remaining parity gaps include weapon, enemy/spawn data, stock collision details, props and unlock rules.
 <!-- SECTION:NOTES:END -->
