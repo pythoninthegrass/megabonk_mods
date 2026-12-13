@@ -4,7 +4,7 @@ title: Restore native SDL2 combat pacing near 60 FPS
 status: In Progress
 assignee: []
 created_date: '2026-12-12T22:15:00Z'
-updated_date: '2026-12-13T00:36:12Z'
+updated_date: '2026-12-13T00:40:43Z'
 labels:
   - vita
   - performance
@@ -27,7 +27,7 @@ The M4 baseline is 51.44–51.71 FPS across both layouts. Use the phase measurem
 <!-- AC:BEGIN -->
 - [x] #1 Document evidence identifying where the native frame budget is spent.
 - [x] #2 Both interactive and profile builds use consistent pacing; tests cover late frames, recovery and simulation tick counts.
-- [ ] #3 Repeat the 96 and 240 gathered and scattered trials on macOS and document before/after FPS, p95, p99, hitches and CPU use. Target 59–61 FPS per workload without sustained busy waiting.
+- [x] #3 Repeat the 96 and 240 gathered and scattered trials on macOS and document before/after FPS, p95, p99, hitches and CPU use. Target 59–61 FPS per workload without sustained busy waiting.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -63,4 +63,8 @@ The first sequential 960×544 phase-on pair had baseline 50.69–50.97 FPS. The 
 The quieter rerun preflight found an unrelated Unity process above 1,200% CPU as well as recurring security-scan bursts. The preflight withholds launch while the host is busy. No running processes or host policies were changed.
 
 The first stricter laptop preflight timed out without launching either sweep. Confirmed the Mac mini has Apple M4, an active console session, and SDL2/TTF build prerequisites. Retain laptop data as contention evidence and run a same-host release A/B comparison on the Mini.
+
+Pushed the unmerged review branch at ad4cee6 and fetched it into a dedicated Mini worktree; a detached 3100705 worktree is the baseline. Both Mini release probes built with phases enabled from the same pinned runtime dependency. The sequential native sweeps use the default renderer, explicit 960×544 drawable confirmation and in-run process snapshots.
+
+Same-host Mini comparison passed with confirmed 960×544 Metal and phases enabled in both release builds. All 12 candidate trials were 59.85–60.08 FPS; pooled workload FPS was 59.94–59.99 versus baseline 46.06–46.34. Neither Mini sweep had an interval over 33.3 ms. p95 and p99 improved in each workload but p99 remained 23.840–24.251 ms. Whole-process CPU rose from 6.62% to 8.20% of one logical core. Process snapshots show brief Spotlight/browser activity, with no security scan observed. Raw reports, CSVs and snapshots were retained on both machines under .tools/mini-pacing-20261212-183658. The cadence evidence supports moving to the capacity measurements. Leave this task In Progress with the unrelated task check Definition of Done open.
 <!-- SECTION:NOTES:END -->

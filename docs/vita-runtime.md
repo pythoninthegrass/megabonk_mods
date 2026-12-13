@@ -147,11 +147,26 @@ SDL_VIDEO_HIGHDPI_DISABLED=1 mise exec -- bash vita/combat/profile.sh mac
 
 In the deadline build, requested sleep is the sum of the requests for that frame and actual sleep is elapsed wall time from presentation return through the pacer's return boundary when it waited. Both are zero on a skipped wait. Compare the native phase-on builds directly; the earlier interval-only control estimates measurement overhead rather than a pacing-policy difference.
 
-The pacing comparison pools three gathered/scattered pairs per enemy count from each release sweep. Each trial starts a fresh simulation, warms up for 500 ms, and records at least five seconds. The matched runs use Metal at a confirmed 960×544 drawable on the same M4 Max and macOS version as above. Overruns include any interval above 1/60 s at microsecond resolution; also compare the 33.3 ms and 50 ms counts to distinguish small variations from visible stalls.
+Each pacing comparison pools three gathered/scattered pairs per enemy count from each release sweep. Each trial starts a fresh simulation, warms up for 500 ms, and records at least five seconds. All runs use Metal at a confirmed 960×544 drawable. Overruns include any interval above 1/60 s at microsecond resolution; also compare the 33.3 ms and 50 ms counts to distinguish small variations from visible stalls.
+
+#### Mac mini deadline comparison
+
+The Mac mini runs used Apple M4, macOS 27.2.1, SDL2 2.32.72, default renderer selection, and the high-DPI override. Both the previous relative limiter and the deadline candidate were built in separate worktrees with phase timing enabled. The Mini's baseline sleep overshot by 4.914–5.044 ms on average; subtracting that difference again leaves a 16.667 ms mean in each workload. Compare the Mini runs to each other; the laptop results below use a different host, OS, and renderer selection setting.
+
+| Workload | FPS before → after | p95 ms | p99 ms | Over 1/60 s | Over 33.3 ms | Over 50 ms | Mean wait requested / actual ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 96 gathered | 46.34 → 59.98 | 24.729 → 22.803 | 24.868 → 23.840 | 696 → 406 | 0 → 0 | 0 → 0 | 15.970 / 20.884 → 12.179 / 15.989 |
+| 96 scattered | 46.31 → 59.94 | 24.732 → 22.910 | 24.929 → 24.251 | 696 → 419 | 0 → 0 | 0 → 0 | 15.972 / 20.898 → 12.159 / 16.026 |
+| 240 gathered | 46.06 → 59.97 | 24.723 → 22.738 | 24.909 → 24.189 | 693 → 415 | 0 → 0 | 0 → 0 | 15.912 / 20.955 → 12.140 / 15.961 |
+| 240 scattered | 46.24 → 59.99 | 24.721 → 22.748 | 24.915 → 24.110 | 695 → 423 | 0 → 0 | 0 → 0 | 15.913 / 20.871 → 12.112 / 15.952 |
+
+All 12 candidate trials reached 59.85–60.08 FPS and passed the live-count and layout checks. The deadline absorbs typical late returns by shortening subsequent waits; average sleep still overshot by 3.810–3.867 ms and p99 stayed near 24 ms. Whole-process CPU rose from 6.62% to 8.20% of one logical CPU (+1.58 percentage points) as the app presented about 30% more frames per second. The wait remains blocking; the measured CPU delta covers the entire app and does not isolate the pacer's cost.
+
+The sweeps ran sequentially with no capture or concurrent builds. Four-second snapshots showed brief Spotlight activity (148.8% in one candidate snapshot) and browser plug-in activity (79.1% in one candidate snapshot); neither sweep recorded a frame over 33.3 ms. The comparison establishes the cadence target on this host. The laptop diagnostics retain the behavior under heavier contention. Both hosts' raw logs are retained locally; `.tools/mini-pacing-20261212-183658` contains the Mini `frames.csv`, `run.log`, reporter output, and process snapshots for each build.
 
 #### First deadline pair under host contention
 
-Both sweeps used `SDL_RENDER_DRIVER=metal` in addition to the high-DPI override. No other benchmark, capture, or build ran during the sweeps. Each started after three low-activity snapshots, but four-second process snapshots during the runs showed ThreatLocker using up to 440.7% CPU for the baseline and 445.5% for the candidate. The candidate's second 96-scattered trial recorded four hitches, including a 322.308 ms frame with 322.027 ms spent around a 14.735 ms sleep request. Its third repeat ran at 59.96 FPS with no intervals over 33.3 ms. The stalls were observed during a contended sweep; the snapshots cannot attribute individual stalls to a specific process.
+Both sweeps ran on the M4 Max laptop described above and used `SDL_RENDER_DRIVER=metal` in addition to the high-DPI override. No other benchmark, capture, or build ran during the sweeps. Each started after three low-activity snapshots, but four-second process snapshots during the runs showed ThreatLocker using up to 440.7% CPU for the baseline and 445.5% for the candidate. The candidate's second 96-scattered trial recorded four hitches, including a 322.308 ms frame with 322.027 ms spent around a 14.735 ms sleep request. Its third repeat ran at 59.96 FPS with no intervals over 33.3 ms. The stalls were observed during a contended sweep; the snapshots cannot attribute individual stalls to a specific process.
 
 | Workload | FPS before → after | p95 ms | p99 ms | Over 1/60 s | Over 33.3 ms | Over 50 ms | Mean wait requested / actual ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -162,7 +177,7 @@ Both sweeps used `SDL_RENDER_DRIVER=metal` in addition to the high-DPI override.
 
 Whole-process CPU was 10.76% before and 10.93% after, an observed difference of 0.17 percentage points. The deadline reduced the requested wait and the common frame intervals. It still relies on the scheduler to resume the sleeping thread; carrying the next deadline corrects cadence after a small overrun without preventing wake-up jitter or masking a long hitch. The raw `frames.csv` and `run.log` files are in `.tools/mac-profile.uzAhAEUu` and `.tools/mac-profile.a6wZfdr8`; `.tools/pacing-20261212-182817` holds the reports and host activity snapshots.
 
-The first attempt to repeat the comparison with default renderer selection did not launch. The quiet preflight timed out during a competing Unity build and recurring security scans; `.tools/pacing-20261212-183144` contains those snapshots.
+Two attempts to repeat the comparison on the laptop with default renderer selection did not launch. The quiet preflights timed out during a competing Unity build and recurring security scans; `.tools/pacing-20261212-183144` and `.tools/pacing-20261212-183510` contain those snapshots.
 
 ### Diagnostic run under host load
 
