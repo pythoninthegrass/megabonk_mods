@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05
 title: Port the full offline Megabonk base game to PS Vita
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-18T06:02:00Z'
-updated_date: '2026-11-19T08:21:00Z'
+updated_date: '2026-12-13T21:05:53Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -12,10 +12,11 @@ dependencies:
   - TASK-084.04
   - TASK-084.03
 references:
-  - 'https://github.com/pythoninthegrass/megabonk_data'
+  - https://github.com/pythoninthegrass/megabonk_data
   - ~/git/megabonk_data
 documentation:
   - .agents/skills/vita-port/SKILL.md
+  - docs/vita-offline.md
 parent_task_id: TASK-084
 type: feature
 ordinal: 290000
@@ -41,3 +42,34 @@ Start only after the PCH-2000 swarm gate explicitly records GO. If it records NO
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Inventory the v1.0.69 source dump, quest and challenge tables by stable ID; link each to its unlock predicate, ownership gate, stage timeline, or specific encounter. Check serialized references missing from the flat dump against OpenBonk and the pinned Windows player before implementing the affected behavior. Keep the detailed raw join local.
+2. Build a test-first local content compiler from the verified snapshot. Reject unsupported or incomplete sources and write a deterministic local-only catalog. Never copy art, binaries, saves, or run output into source control or the VPK.
+3. Add offline title/profile isolation and test the starter character, Forest Tier 1 clear, next-tier unlock, CL4NK purchase, and stage 2 portal route. Keep the Forest-only title and benchmark binaries and save paths working; preserve their existing behavior and evidence. Confirm native stage transitions and end-of-tier rules against the shipped game before wiring them.
+4. Add Forest/Desert/Graveyard as separate playable progression slices: distinct geometry, stage teleport and carry-over inventory, pools/timelines, boss moves and phases, secrets and challenge modifiers. Cover stock unlock predicates, including the Desert and Graveyard gates, with both positive and negative fixtures.
+5. Add the weapons, tomes, items, passives, shop, quests, challenges and cosmetics along those routes. Cover representative stacking, proc ordering, bounded combinations, offer reroll/skip/banish, progression currency, purchase and toggle rules with deterministic host tests.
+6. Complete offline menus, HUD, controls and audio with branch-local desktop/Vita3K runs from a fresh profile and clean relaunch. Run focused regressions and task check; keep physical PCH-2000 qualification and reproducible VPK delivery in their separate tasks.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Maintainer authorized starting this task while the physical Forest dependency remains open. Started on an isolated branch from local main at 0aa30f8. The swarm GO and provisional Vita3K clear remain evidence for their original scope; hardware qualification and reproducible VPK delivery stay in their separate tasks.
+
+On the maintainer host, the installed Windows reference reports Steam build 21750826 and Windows depot 3405342 manifest 446680890915713051. Recorded executable and GameAssembly SHA-256. The data checkout at 093dac234d15b3c7d937a6d33ed4810ea2cc4bc2 labels the dump v1.0.69, matching the pinned player title screen, but the dump has no embedded Steam manifest. Its exact input files are pinned separately from the player. OpenBonk 5f0d282efdc7d44021d9d50dfb74871a8b8345fd supplies behavioral cross-checks; its own unlock overrides and Android probes cannot establish stock behavior.
+
+Local inventory on the build host: .tools/vita-offline-inventory.md. Data census: 3 maps and 7 generated stages (Forest and Desert 3 each, Graveyard 1), 21 characters, 30 weapons, 23 active tomes plus 3 disabled, 87 item rows (86 in pool, Golden Ring enabled but excluded from ordinary pool), 53 enemy rows including 2 test entries, 8 shop upgrades, 3 encounter rows, 55 enabled challenges and 264 quest asset rows (117 general unlock/achievement quests, 22 hats, 112 skins, 13 disabled). Forest Tiers 1–3 and Desert Tiers 1–3 require the prior tier to unlock the next; Desert needs CL4NK entering Forest stage 2 on Tier 2, Graveyard needs the Desert Tier 2 Calcium grave/statue encounter. Single-tier Graveyard uses Tier 3 scaling. OpenBonk locates Spooky Steve at Graveyard crypt overtime. Starter characters are Fox and Sir Oofie; Tony is gated by two challenges plus Wireless Dagger ownership in the stock path.
+
+Parity gaps: current graybox implements one Forest stage, Tony/Wireless Dagger, partial tome effects, a normalized enemy pool, terminal portal and an isolated two-slot record. No shop, offline quests, challenge progression, cosmetics, alternative maps, stocked item/proc systems, or complete HUD/audio. The tier descriptions in the wiki say a final boss map follows every tier; reconstructed portal logic only continues ordinary stages while stage index is below selected tier, and a final-map entrance is placed on the biome's last stage. Do not treat the provisional Forest-only exit portal as the stock Tier 1 transition. Verify tier-end and completion timing with shipped behavior. Some stage-boss and character dependency references are missing from the flat dump; wiki and OpenBonk hints need serialized or gameplay confirmation before implementing them. The raw inventory is a census and join, not a claim of full reachability or parity.
+
+Preview and content compiler committed at 8600363. The local catalog build rejects missing or mismatched snapshot files and invalid IDs, and atomically writes a deterministic artifact from the pinned inputs. The VPK contains only the preview executable, placeholder LiveArea resources, and the open font/license; the generated catalog and inventory remain ignored. The catalog is not yet used for gameplay. No release acceptance criteria are complete.
+
+Closed the Tier 1 portal discrepancy: the shipped-game tier checks in docs/development.md confirm the Tier 1 boss does not open a portal, while the Tier 2 stage 1 boss does. The preview models Tier 1 with Sir Oofie/Sword, normalized Forest enemies, the post-boss grace and final swarm, and saves a clear on terminal defeat after the boss. The timing of stock save commits and final arena routing still need verification. Forest-only keeps its separate terminal portal. Existing Forest clear save slots matched both earlier handoff copies byte for byte.
+
+Wrote failing checks before implementing the compiler, starter Sword, save isolation and Tier 1 post-boss outcome. Twelve focused Python tests passed. Desktop preview, Forest and benchmark CTest fixtures passed; the preview lifecycle also passed five repeats under ASan/UBSan. VitaSDK GCC 15.2.0 built and VPK validation passed for Offline Preview MBVK00009, Forest MBVK00008, Combat MBVK00002, Profile MBVK00006 and Stress Profile MBVK00007. Patched Vita3K normal controls verified preview boot, Sir Oofie selection, movement, boss summon, upgrade selection and defeat at level 5 with 24 kills. After a clean emulator exit and relaunch, the isolated profile showed Runs 1 / Clears 0 / Best level 5 and its save slot was byte-identical. A preview boss kill and post-boss clear were exercised by the desktop fixture only. Emulator evidence is local under .tools/offline-vita3k/normal.Gi9gkg.
+
+task check built the mod and reached the Python suite: 3,007 passed, 354 skipped and 1 expected failure, with 8 failures and 4 errors matching the previously recorded missing KF1 outputs and unavailable x86_64 execution on the build host. Focused Ruff, formatting, Markdown lint and git diff checks passed. Remaining work includes stock stage/boss and ownership-reference verification, additional playable routes and characters, shop/challenges/quests, full combat and item effects, and audio. The physical Forest dependency stays In Progress; physical parity, performance qualification and reproducible VPK delivery have not started.
+<!-- SECTION:NOTES:END -->
