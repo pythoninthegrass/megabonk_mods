@@ -87,13 +87,79 @@ def build_catalog(source, output):
         "challenges": index_rows(snapshot["src/challenges.json"], "asset", "challenges"),
         "localization": snapshot["src/loc_en.json"],
     }
+    header = tables_header(catalog)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
         staged = Path(temporary) / output.name
         with staged.open("w", encoding="utf-8") as stream:
             json.dump(catalog, stream, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
             stream.write("\n")
+        header_staged = Path(temporary) / "content_tables.h"
+        header_staged.write_text(header, encoding="utf-8")
+        header_staged.replace(output.with_name("content_tables.h"))
         staged.replace(output)
+
+
+CHARACTER_STATS = {
+    "MaxHealth": ("MAX_HEALTH_FLAT", {"Flat"}),
+    "Shield": ("SHIELD", {"Flat"}),
+    "MoveSpeedMultiplier": ("MOVE_SPEED_ADDITION", {"Flat", "Addition"}),
+    "PickupRange": ("PICKUP_RANGE", {"Flat"}),
+}
+WEAPON_FIELDS = {
+    "damage": "DAMAGE",
+    "knockback": "KNOCKBACK",
+    "attackDuration": "ATTACK_DURATION",
+    "maxDuration": "MAX_DURATION",
+    "endCooldown": "END_COOLDOWN",
+    "burstTime": "BURST_TIME",
+    "minBurstInterval": "MIN_BURST_INTERVAL",
+}
+IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+
+
+def c_float(value):
+    return f"{float(value)!r}f"
+
+
+def check_identifier(key):
+    if not IDENTIFIER.fullmatch(key):
+        raise ValueError(f"{key} is not usable as a C identifier")
+
+
+def character_defines(key, row):
+    check_identifier(key)
+    totals = {suffix: 0.0 for suffix, _ in CHARACTER_STATS.values()}
+    for index in range(int(row.get("statModifiers.#", 0))):
+        stat = row[f"statModifiers[{index}].stat"]
+        if stat not in CHARACTER_STATS:
+            continue
+        suffix, kinds = CHARACTER_STATS[stat]
+        kind = row[f"statModifiers[{index}].modifyType"]
+        if kind not in kinds:
+            raise ValueError(f"character {key} has unsupported {kind} {stat}")
+        totals[suffix] += row[f"statModifiers[{index}].modification"]
+    return [
+        f"#define CONTENT_CHARACTER_{key}_{suffix} " + (str(int(value)) if suffix == "MAX_HEALTH_FLAT" else c_float(value))
+        for suffix, value in totals.items()
+    ]
+
+
+def weapon_defines(key, row):
+    check_identifier(key)
+    lines = [f"#define CONTENT_WEAPON_{key}_{suffix} {c_float(row[name])}" for name, suffix in WEAPON_FIELDS.items()]
+    return lines + [f"#define CONTENT_WEAPON_{key}_PROJECTILES {int(row['projectiles'])}"]
+
+
+def tables_header(catalog):
+    characters = catalog["catalog"]["characters"]
+    weapons = catalog["catalog"]["weapons"]
+    lines = ["/* Generated from the local Megabonk catalog; not for source control. */"]
+    for key in sorted(characters):
+        lines += character_defines(key, characters[key])
+    for key in sorted(weapons):
+        lines += weapon_defines(key, weapons[key])
+    return "\n".join(lines) + "\n"
 
 
 def main():

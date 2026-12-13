@@ -22,6 +22,8 @@ The local output indexes data rows by their source IDs and includes quest predic
 
 Forest opens first, with Fox and Sir Oofie as starters. CL4NK's Forest Tier 1 clear quest and purchase lead to the Forest Tier 2 stage transition that unlocks Desert. The Desert Tier 2 grave and statue encounter as Calcium unlocks Graveyard. A normal stage boss, an inter-stage portal, final swarm, and the final boss arena are distinct parts of the route. The Forest-only title's terminal portal is the resolution for that standalone slice.
 
+The same step writes `.tools/vita-offline/content_tables.h`, a local-only header of `#define` constants for every character's health, shield, speed and pickup modifiers and every weapon's base stats. The offline build includes it and fails with a hint if it is missing, so Sir Oofie and the Sword read their numbers from the pinned data instead of hand-copied literals. The Forest-only title and benchmarks do not include it. The compiler rejects a character modifier whose type it does not understand rather than guessing.
+
 Run `uv run pytest tests/test_vita_offline_content.py` to check deterministic output, source rejection, ID validation, and preservation of an existing catalog after an invalid input. This checks the local content build; the catalog is not yet consumed by the playable title.
 
 ## Playable starter preview

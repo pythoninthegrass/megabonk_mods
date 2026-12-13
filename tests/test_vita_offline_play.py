@@ -1,11 +1,16 @@
 import os
+import pytest
 import subprocess
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parents[1] / "vita" / "combat"
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "vita" / "combat"
+TABLES = ROOT / ".tools" / "vita-offline"
 
 
 def test_offline_starter_sword_hits_nearby_enemies_on_its_attack_cycle(tmp_path):
+    if not (TABLES / "content_tables.h").exists():
+        pytest.skip("run task vita:offline:content first")
     binary = tmp_path / "test_offline_sword"
     subprocess.run(
         [
@@ -16,6 +21,7 @@ def test_offline_starter_sword_hits_nearby_enemies_on_its_attack_cycle(tmp_path)
             "-Werror",
             "-DCOMBAT_OFFLINE",
             "-DCOMBAT_FOREST_RUN",
+            f"-I{TABLES}",
             *(str(SOURCE / name) for name in ("test_offline_sword.c", "combat.c", "character.c", "upgrades.c", "forest.c")),
             "-lm",
             "-o",

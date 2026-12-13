@@ -1,5 +1,9 @@
 #include "character.h"
 
+#ifdef COMBAT_OFFLINE
+#include "content_tables.h"
+#endif
+
 enum { BASE_MAX_HEALTH = 100 };
 
 const CombatCharacter COMBAT_TONY_MCZOOM = {
@@ -29,18 +33,20 @@ const CombatCharacter COMBAT_TONY_MCZOOM = {
 #ifdef COMBAT_OFFLINE
 const CombatCharacter COMBAT_SIR_OOFIE = {
     .name = "Sir Oofie",
-    .max_health_flat = 50,
-    .move_speed_addition = -0.02f,
+    .max_health_flat = CONTENT_CHARACTER_SirOofie_MAX_HEALTH_FLAT,
+    .shield = CONTENT_CHARACTER_SirOofie_SHIELD,
+    .move_speed_addition = CONTENT_CHARACTER_SirOofie_MOVE_SPEED_ADDITION,
+    .pickup_range = CONTENT_CHARACTER_SirOofie_PICKUP_RANGE,
     .weapon = {
         .name = "Sword",
-        .damage = 11,
-        .knockback = 2,
-        .attack_duration = 0.5f,
-        .max_duration = 0.5f,
-        .end_cooldown = 0.75f,
-        .burst_time = 0.5f,
-        .min_burst_interval = 0.1f,
-        .projectiles = 1,
+        .damage = CONTENT_WEAPON_Sword_DAMAGE,
+        .knockback = CONTENT_WEAPON_Sword_KNOCKBACK,
+        .attack_duration = CONTENT_WEAPON_Sword_ATTACK_DURATION,
+        .max_duration = CONTENT_WEAPON_Sword_MAX_DURATION,
+        .end_cooldown = CONTENT_WEAPON_Sword_END_COOLDOWN,
+        .burst_time = CONTENT_WEAPON_Sword_BURST_TIME,
+        .min_burst_interval = CONTENT_WEAPON_Sword_MIN_BURST_INTERVAL,
+        .projectiles = CONTENT_WEAPON_Sword_PROJECTILES,
     },
 };
 #endif
