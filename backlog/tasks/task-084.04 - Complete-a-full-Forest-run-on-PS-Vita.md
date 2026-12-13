@@ -4,7 +4,7 @@ title: Complete a full Forest run on PS Vita
 status: In Progress
 assignee: []
 created_date: '2026-11-18T06:02:00Z'
-updated_date: '2026-12-13 06:21'
+updated_date: '2026-12-13 10:35'
 labels:
   - ps-vita
   - vita-delivery
@@ -51,6 +51,8 @@ Resume on the Mini from merged main on an isolated Forest branch. Preserve the e
 Replace the Forest-only aimed shot with the reference Wireless Dagger homing and bounce, with host tests for travel, hit count, retargeting, and upgrades. Retain prototype enemy balance and the benchmark combat path.
 
 Use patched Vita3K on the Mini as the provisional functional target for Tony’s Forest run. Verify gameplay through normal controls, game-generated run records, and their reload. Keep physical PCH-2000 frame pacing, memory, and comparison with the hardware GO baseline pending.
+
+On the Mini, use normal Vita3K controller input in the existing isolated Forest-only profile to defeat the boss and exit through its portal. Capture the summary, terminal metrics row and clear count after a clean relaunch. Reproduce and test any gameplay blocker before changing the Forest code.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -89,6 +91,8 @@ Wireless Dagger follow-up (408a310): Forest now renders and simulates homing, di
 Maintainer approved using Vita3K in place of the physical PCH-2000 for now. An isolated Vita3K profile running the validated MBVK00008 build reached the Forest station with normal stick input and summoned the boss with Square; the frame showed the boss model and XP from regular combat. Full boss defeat and portal resolution remain open.
 
 Vita3K functional follow-up: in an isolated MBVK00008 profile, seed 597169 earned and confirmed an upgrade, then ended in normal defeat after 437 simulation ticks with 8 kills and level 2. Cross restarted a fresh level-1 run. After returning to title, exiting through the game menu and relaunching, Tony selection showed Runs 1, Clears 0, Best level 2. The saved slot remained unchanged by the abandoned retry. Screenshots and telemetry are local to the Mini. Boss defeat and portal exit are still verified only by the controlled desktop lifecycle fixture; the Vita3K check reached a live summoned boss in a separate run.
+
+Provisional Vita3K Forest milestone complete on the Mini with the unchanged MBVK00008 build from f53b178. Using normal controller input, Tony McZoom summoned and defeated the boss on seed 495261, then used Square at the open portal. RUN COMPLETE showed level 10 and 87 defeated. The terminal metrics row records outcome=portal, stage_ticks=35512, kills=87, and level=10. The isolated profile went from Runs 2 / Clears 0 / Best level 3 to Runs 3 / Clears 1 / Best level 10. macOS window restoration blocked the initial emulator quit after the game returned to title and closed the save. With window restoration disabled per process, two fresh launches read the same clear, both Vita3K processes exited with status 0, and the save slots were byte-identical across them. The portal prompt, run summary, terminal CSV row and post-relaunch selection are local under .tools/forest-clear.0EwAUi/ on the Mini. No gameplay code changes; seven focused Forest/combat Python tests and both desktop lifecycle CTest runs (regular and ASan/UBSan) passed. Physical PCH-2000 acceptance, pacing, memory and GO benchmark comparison remain open.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
