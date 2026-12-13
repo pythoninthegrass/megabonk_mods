@@ -4,7 +4,7 @@ title: Port the full offline Megabonk base game to PS Vita
 status: In Progress
 assignee: []
 created_date: '2026-11-18T06:02:00Z'
-updated_date: '2026-12-13T22:40:20Z'
+updated_date: '2026-12-13T23:09:10Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -78,4 +78,6 @@ Branch feat/vita-offline-parity (345c24a, 95cbe08, 49be4bd). The content compile
 Fox in Vita3K (patched emulator, isolated profile, normal controller input): character screen cycled to Fox, Firestaff showed in the HUD, 4 enemies defeated, defeat at 0:07, Start returned to the title. Not yet checked in the emulator: a Firestaff level-up offer and Fox's save record after relaunch. Fox dies quickly at 6 health with no movement beyond the start; whether that matches stock Fox durability is unverified. Evidence is local under .tools/fox-vita3k.
 
 Commit 36f88cf: offline Forest tiers 1-3 play as 1-3 consecutive stages. The character screen picks the tier with up/down. Stage timers are 10:00/9:00/8:00, stage boss health scales 1x/2.5x/5x, a stage boss opens the exit portal only while later stages remain, and the portal loads a fresh generated map while keeping level, experience, kills, health, weapons and tomes. The tier's last boss opens no portal and the clear is recorded on terminal defeat. Tests were written first (test_offline_stages.c: Tier 1 no portal, Tier 2 portal to stage 2 with carry-over and timer change, last-stage boss no portal with 2.5x scaling, Tier 3 5x), run under ASan/UBSan with 5 repeats, plus offline/forest/combat desktop ctest and VPK builds with check_vpk for MBVK00009/8/2. Not verified against the shipped game: Tier 2 and 3 end-of-tier timing, the final-boss map after a tier, health carry-over between stages, and the stage-boss scaling formula (taken from the data checkout wiki). The preview run record does not yet store which tier was cleared. Not run in Vita3K yet.
+
+Route verification on the Windows guest (pinned build 21750826, manifest 446680890915713051, GameAssembly SHA-256 4350A7AE...3D9E, checked on a scratch copy; the original install was not modified). A scratch mod build with the custom-level tier cap raised to 2 loaded Forest at tier index 1 under the harness. Stage 1 boss kill: BossEvents A_StageBossDied, A_BossDefeated True, one PortalBlue became interactable; entering it loaded stage index 1 (MapController.index 1, vanilla-generated stage). Stage 2 boss kill (stage index equals tier index): A_StageBossDied, A_BossDefeated False, all three PortalBlue objects and the BossSpawnerFinal object stayed inactive for 30+ seconds afterward, and no final-boss map loaded. This matches the offline preview's rule (portal only while later stages remain). Still open: what activates InteractableBossSpawnerFinal and InteractablePortalFinal, and when; presumably the end of the final swarm, but that was not observed. Boss health at the two stages (8594 at stage 1, 533532 at stage 2) is not comparable to the 2.5x stage multiplier because run-time scaling and character differ, so the scaling formula stays unconfirmed. Health carry-over between stages was not checked.
 <!-- SECTION:NOTES:END -->
