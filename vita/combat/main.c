@@ -73,7 +73,7 @@ void combat_view_load_progress(CombatView *view)
 static void start_forest_run(const CombatView *view)
 {
 #ifdef COMBAT_OFFLINE
-    combat_start_forest_as(&game, (uint32_t)clock_us(), COMBAT_STARTERS[view->character]);
+    combat_start_forest_tier(&game, (uint32_t)clock_us(), COMBAT_STARTERS[view->character], view->tier);
 #else
     (void)view;
     combat_start_forest(&game, (uint32_t)clock_us());
@@ -87,7 +87,7 @@ static void save_run(CombatView *view)
 {
     char path[768];
 #ifdef COMBAT_OFFLINE
-    const bool cleared = game.boss_defeated;
+    const bool cleared = game.boss_defeated && game.stage == game.tier;
 #else
     const bool cleared = game.phase == COMBAT_EXITED;
 #endif
@@ -158,6 +158,10 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             --view->character;
         if ((pressed & BUTTON(RIGHT)) && view->character + 1 < COMBAT_STARTER_COUNT)
             ++view->character;
+        if ((pressed & BUTTON(UP)) && view->tier > 0)
+            --view->tier;
+        if ((pressed & BUTTON(DOWN)) && view->tier < 2)
+            ++view->tier;
 #endif
         if (pressed & BUTTON(CIRCLE))
             view->screen = SCREEN_TITLE;

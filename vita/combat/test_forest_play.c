@@ -54,6 +54,16 @@ int main(void)
     CHECK(view.character == 1);
     tap(&view, SDLK_LEFT);
     CHECK(view.character == 0);
+    CHECK(view.tier == 0);
+    tap(&view, SDLK_UP);
+    CHECK(view.tier == 0);
+    tap(&view, SDLK_DOWN);
+    tap(&view, SDLK_DOWN);
+    tap(&view, SDLK_DOWN);
+    CHECK(view.tier == 2);
+    tap(&view, SDLK_UP);
+    tap(&view, SDLK_UP);
+    CHECK(view.tier == 0);
 #endif
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_RUN && game->forest_active);

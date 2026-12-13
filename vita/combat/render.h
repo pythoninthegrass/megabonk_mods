@@ -20,7 +20,7 @@ typedef struct {
     CombatScreen screen;
     unsigned count, choice;
 #ifdef COMBAT_OFFLINE
-    unsigned character;
+    unsigned character, tier;
 #endif
     bool scattered;
 #ifdef COMBAT_FOREST_RUN

@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 static CombatVec subtract(CombatVec a, CombatVec b)
 {
@@ -191,8 +192,18 @@ static void advance_stage_clock(Combat *game)
 {
     if (game->final_swarm)
         ++game->swarm_ticks;
-    else if (game->ticks >= COMBAT_STAGE_TICKS)
+    else if (game->ticks >= combat_stage_ticks(game))
         game->final_swarm = true;
+}
+
+unsigned combat_stage_ticks(const Combat *game)
+{
+#ifdef COMBAT_OFFLINE
+    return (600 - 60 * game->stage) * COMBAT_HZ;
+#else
+    (void)game;
+    return COMBAT_STAGE_TICKS;
+#endif
 }
 
 unsigned combat_timer_ticks(const Combat *game)
@@ -223,10 +234,11 @@ static void start_forest_map(Combat *game, uint32_t seed)
 }
 
 #ifdef COMBAT_OFFLINE
-void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *character)
+void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter *character, unsigned tier)
 {
     combat_seed(game, seed);
     initialize(game);
+    game->tier = tier < 2 ? tier : 2;
     game->character = character;
     game->health = game->health * combat_character_health(character) / 100;
     game->upgrades.level[UPGRADE_WIRELESS_DAGGER] = 0;
@@ -235,9 +247,28 @@ void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *
     start_forest_map(game, seed);
 }
 
+void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *character)
+{
+    combat_start_forest_tier(game, seed, character, 0);
+}
+
 void combat_start_forest(Combat *game, uint32_t seed)
 {
     combat_start_forest_as(game, seed, &COMBAT_SIR_OOFIE);
+}
+
+static void enter_next_stage(Combat *game)
+{
+    memset(game->enemies, 0, sizeof game->enemies);
+    memset(game->drops, 0, sizeof game->drops);
+    memset(game->daggers, 0, sizeof game->daggers);
+    memset(game->forest_enemy_id, 0, sizeof game->forest_enemy_id);
+    game->live = game->ticks = game->swarm_ticks = game->cooldown = game->shot_ticks = game->hit_cooldown = 0;
+    game->dagger_pending = game->dagger_wait = game->offer_count = game->spawn_index = 0;
+    game->boss_spawned = game->boss_defeated = game->portal_open = game->final_swarm = false;
+    game->phase = COMBAT_PLAY;
+    ++game->stage;
+    start_forest_map(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX);
 }
 #else
 void combat_start_forest(Combat *game, uint32_t seed)
@@ -310,12 +341,14 @@ static void hit_enemy(Combat *game, unsigned target, unsigned damage)
         enemy->hp = 0;
         --game->live;
         game->boss_defeated = true;
-#ifndef COMBAT_OFFLINE
+#ifdef COMBAT_OFFLINE
+        game->portal_open = game->stage < game->tier;
+#else
         game->portal_open = true;
 #endif
         collect_all_xp(game);
-        if (game->ticks < COMBAT_STAGE_TICKS - COMBAT_BOSS_GRACE_TICKS)
-            game->ticks = COMBAT_STAGE_TICKS - COMBAT_BOSS_GRACE_TICKS;
+        if (game->ticks < combat_stage_ticks(game) - COMBAT_BOSS_GRACE_TICKS)
+            game->ticks = combat_stage_ticks(game) - COMBAT_BOSS_GRACE_TICKS;
     } else if (game->benchmark) {
         *enemy = (CombatEnemy){benchmark_position(target, game->live, game->scattered), 1, COMBAT_ENEMY_NORMAL};
     } else {
@@ -587,6 +620,17 @@ void combat_format_clock(unsigned ticks, char *out, unsigned size)
     snprintf(out, size, "%u:%02u", seconds / 60, seconds % 60);
 }
 
+static unsigned boss_hp(const Combat *game)
+{
+#ifdef COMBAT_OFFLINE
+    static const float STAGE_SCALE[] = {1, 2.5f, 5};
+    return (unsigned)lroundf(COMBAT_BOSS_HP * STAGE_SCALE[game->stage < 3 ? game->stage : 2]);
+#else
+    (void)game;
+    return COMBAT_BOSS_HP;
+#endif
+}
+
 bool combat_interact(Combat *game)
 {
     if (!combat_can_interact(game))
@@ -594,7 +638,7 @@ bool combat_interact(Combat *game)
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->enemies[i].hp)
             continue;
-        set_run_enemy(game, i, game->spawner, COMBAT_BOSS_HP, COMBAT_ENEMY_BOSS);
+        set_run_enemy(game, i, game->spawner, boss_hp(game), COMBAT_ENEMY_BOSS);
         game->boss_spawned = true;
         return true;
     }
@@ -610,6 +654,10 @@ bool combat_exit(Combat *game)
 {
     if (!combat_can_exit(game))
         return false;
+#ifdef COMBAT_OFFLINE
+    enter_next_stage(game);
+    return true;
+#endif
     game->phase = COMBAT_EXITED;
     return true;
 }

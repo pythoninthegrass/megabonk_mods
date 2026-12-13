@@ -52,6 +52,7 @@ typedef struct {
     bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm;
 #ifdef COMBAT_OFFLINE
     float sword_radius;
+    unsigned tier, stage;
 #endif
 #ifdef COMBAT_FOREST_RUN
     ForestMap forest;
@@ -71,11 +72,13 @@ void combat_start(Combat *game);
 void combat_start_forest(Combat *game, uint32_t seed);
 #ifdef COMBAT_OFFLINE
 void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *character);
+void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter *character, unsigned tier);
 #endif
 #endif
 bool combat_benchmark(Combat *game, unsigned count, bool scattered);
 void combat_tick(Combat *game, CombatInput input);
 unsigned combat_timer_ticks(const Combat *game);
+unsigned combat_stage_ticks(const Combat *game);
 bool combat_can_interact(const Combat *game);
 bool combat_interact(Combat *game);
 bool combat_can_exit(const Combat *game);

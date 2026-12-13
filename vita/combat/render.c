@@ -3,6 +3,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <stdio.h>
 #ifdef COMBAT_PROFILE_PHASES
 #include "profile_timing.h"
 #include <vr/vr_platform.h>
@@ -371,7 +372,8 @@ static void draw_ui(const Combat *game, const CombatView *view)
         panel("CHOOSE CHARACTER");
 #ifdef COMBAT_OFFLINE
         vita2d_pgf_draw_textf(font, 228, 248, accent, 1, "< %s >", COMBAT_STARTERS[view->character]->name);
-        vita2d_pgf_draw_textf(font, 228, 270, paper, 0.86f, "Starts with %s", COMBAT_STARTERS[view->character]->weapon.name);
+        vita2d_pgf_draw_textf(font, 228, 270, paper, 0.86f, "Starts with %s     Forest Tier %u (Up/Down)",
+                             COMBAT_STARTERS[view->character]->weapon.name, view->tier + 1);
 #else
         vita2d_pgf_draw_text(font, 228, 248, accent, 1, COMBAT_TONY_MCZOOM.name);
 #endif
@@ -411,7 +413,13 @@ static void draw_ui(const Combat *game, const CombatView *view)
         vita2d_pgf_draw_text(font, 228, 302, paper, 0.90f, CONFIRM ": Play again     " BACK ": Title");
     } else if (game->phase == COMBAT_DEFEAT) {
 #ifdef COMBAT_OFFLINE
-        panel(game->boss_defeated ? "FOREST TIER 1 CLEAR" : "RUN OVER");
+        if (game->boss_defeated && game->stage == game->tier) {
+            char title[32];
+            snprintf(title, sizeof title, "FOREST TIER %u CLEAR", game->tier + 1);
+            panel(title);
+        } else {
+            panel("RUN OVER");
+        }
 #else
         panel("RUN OVER");
 #endif
@@ -433,8 +441,9 @@ static void draw_ui(const Combat *game, const CombatView *view)
 #ifdef COMBAT_FOREST_RUN
         if (game->forest_active)
 #ifdef COMBAT_OFFLINE
-            vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   %s",
-                                 game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level, game->character->weapon.name);
+            vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   %s   T%u-%u",
+                                 game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level, game->character->weapon.name,
+                                 game->tier + 1, game->stage + 1);
 #else
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   WIRELESS DAGGER",
                                  game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level);
