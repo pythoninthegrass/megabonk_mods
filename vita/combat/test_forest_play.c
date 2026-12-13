@@ -52,7 +52,9 @@ int main(void)
         game->enemies[i].hp = game->enemies[i].kind == COMBAT_ENEMY_BOSS;
     game->live = 1;
     game->cooldown = 0;
-    CHECK(desktop_step(&view, 17000) && game->portal_open && game->boss_defeated);
+    for (unsigned remaining = COMBAT_HZ; remaining && !game->portal_open; --remaining)
+        CHECK(desktop_step(&view, 17000));
+    CHECK(game->portal_open && game->boss_defeated);
     tap(&view, SDLK_e);
     CHECK(game->phase == COMBAT_EXITED && view.progress.runs == 1 && view.progress.clears == 1);
     CHECK(desktop_step(&view, 100000) && view.progress.runs == 1);

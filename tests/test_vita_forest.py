@@ -37,3 +37,14 @@ def test_forest_run_pacing_summary(tmp_path):
         check=True,
     )
     subprocess.run([binary], check=True)
+
+
+def test_forest_wireless_dagger(tmp_path):
+    binary = tmp_path / "test_forest_dagger"
+    subprocess.run(
+        [os.environ.get("CC", "cc"), "-std=c11", "-Wall", "-Wextra", "-Werror", "-DCOMBAT_FOREST_RUN",
+         *(str(SOURCE / name) for name in ("test_forest_dagger.c", "combat.c", "character.c", "upgrades.c", "forest.c")),
+         "-lm", "-o", str(binary)],
+        check=True,
+    )
+    subprocess.run([binary], check=True)

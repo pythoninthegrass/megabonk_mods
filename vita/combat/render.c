@@ -47,14 +47,19 @@ enum {
     WIDTH = 960, HEIGHT = 544, GROUND_RADIUS = 5, TREE_COUNT = 28, QUAD_VERTICES = 6,
 #ifdef COMBAT_FOREST_RUN
     FOREST_VERTICES = (FOREST_CELLS + 2 * FOREST_SIDE * (FOREST_SIDE - 1)) * QUAD_VERTICES,
+    DAGGER_VERTICES = COMBAT_DAGGER_CAPACITY * BOX_VERTICES,
+    FOREST_VERTEX_BOUND = FOREST_VERTICES + DAGGER_VERTICES + (2 * COMBAT_CAPACITY + 3) * BOX_VERTICES,
 #else
     FOREST_VERTICES = 0,
+    DAGGER_VERTICES = 0,
+    FOREST_VERTEX_BOUND = 0,
 #endif
-    MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 + FOREST_VERTICES,
+    MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 + FOREST_VERTICES + DAGGER_VERTICES,
     SCENE_VERTEX_BOUND = 4 * GROUND_RADIUS * GROUND_RADIUS * QUAD_VERTICES +
                          (3 * TREE_COUNT + 2 * COMBAT_CAPACITY + 3) * BOX_VERTICES + QUAD_VERTICES,
 };
 _Static_assert(SCENE_VERTEX_BOUND <= MAX_VERTICES, "scene exceeds vertex storage");
+_Static_assert(FOREST_VERTEX_BOUND <= MAX_VERTICES, "Forest scene exceeds vertex storage");
 #ifndef COMBAT_DESKTOP
 _Static_assert(MAX_VERTICES * sizeof(Vertex) < VITA2D_POOL_BYTES, "vertices exceed GXM pool");
 #endif
@@ -274,6 +279,14 @@ static bool draw_world(const Combat *game)
         box(&scene, game->enemies[i].position, 0, boss ? 1.1f : 0.31f, boss ? 3.2f : 0.95f,
             boss ? 1.1f : 0.31f, enemy_color(&game->enemies[i]));
     }
+#ifdef COMBAT_FOREST_RUN
+    if (scene.forest) {
+        for (unsigned i = 0; i < COMBAT_DAGGER_CAPACITY; ++i) {
+            if (game->daggers[i].ticks_left)
+                box(&scene, game->daggers[i].position, 0.55f, 0.13f, 0.20f, 0.13f, 0xff8eeaff);
+        }
+    }
+#endif
     box(&scene, game->player, 0, 0.38f, 1.35f, 0.38f, accent);
     if (scene.overflow)
         return false;
@@ -281,20 +294,19 @@ static bool draw_world(const Combat *game)
     // SDL draws back to front. Each box contributes a top and a front quad.
     qsort(vertices + first_box, (scene.count - first_box) / BOX_VERTICES, BOX_VERTICES * sizeof(Vertex), compare_depth);
 #endif
-    CombatVec end = game->shot_ticks ? game->shot_end :
-        (CombatVec){game->player.x + 1.55f * game->aim.x, game->player.z + 1.55f * game->aim.z};
-    float y = 0.72f, end_y = y, w = game->shot_ticks ? 0.047f : 0.025f;
 #ifdef COMBAT_FOREST_RUN
-    if (scene.forest) {
-        y += scene.camera_height;
-        end_y += forest_surface(scene.forest, end.x, end.z);
-    }
+    if (!scene.forest)
 #endif
-    float dx = game->aim.z * w, dz = -game->aim.x * w;
-    quad(&scene, (Point){game->player.x - dx, y, game->player.z - dz},
-         (Point){game->player.x + dx, y, game->player.z + dz},
-         (Point){end.x + dx, end_y, end.z + dz}, (Point){end.x - dx, end_y, end.z - dz},
-         game->shot_ticks ? 0xff8eeaff : paper);
+    {
+        CombatVec end = game->shot_ticks ? game->shot_end :
+            (CombatVec){game->player.x + 1.55f * game->aim.x, game->player.z + 1.55f * game->aim.z};
+        const float y = 0.72f, w = game->shot_ticks ? 0.047f : 0.025f;
+        float dx = game->aim.z * w, dz = -game->aim.x * w;
+        quad(&scene, (Point){game->player.x - dx, y, game->player.z - dz},
+             (Point){game->player.x + dx, y, game->player.z + dz},
+             (Point){end.x + dx, y, end.z + dz}, (Point){end.x - dx, y, end.z - dz},
+             game->shot_ticks ? 0xff8eeaff : paper);
+    }
     if (scene.overflow)
         return false;
 #ifdef COMBAT_DESKTOP
@@ -385,8 +397,14 @@ static void draw_ui(const Combat *game, const CombatView *view)
                              game->scattered ? "Scattered" : "Gathered", game->live,
                              *sweep_status() ? sweep_status() : ACTION ": Reset");
     } else {
-        vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   DMG %u   SHOT %u TICKS",
-                             game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level, game->damage, game->interval);
+#ifdef COMBAT_FOREST_RUN
+        if (game->forest_active)
+            vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   WIRELESS DAGGER",
+                                 game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level);
+        else
+#endif
+            vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   DMG %u   SHOT %u TICKS",
+                                 game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level, game->damage, game->interval);
         char clock[16];
         combat_format_clock(combat_timer_ticks(game), clock, sizeof clock);
         vita2d_draw_rectangle(792, 16, 150, 44, ink);

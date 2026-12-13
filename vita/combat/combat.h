@@ -21,6 +21,14 @@ enum { COMBAT_HZ = 60, COMBAT_XP_PER_LEVEL = 4, COMBAT_ARENA = 40, COMBAT_BOSS_H
 
 typedef struct { float x, z; } CombatVec;
 typedef struct { CombatVec move, aim; } CombatInput;
+#ifdef COMBAT_FOREST_RUN
+enum { COMBAT_DAGGER_CAPACITY = 128 };
+typedef struct {
+    CombatVec position;
+    float speed;
+    unsigned target, target_id, bounces_left, ticks_left;
+} CombatDagger;
+#endif
 typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST,
     COMBAT_ENEMY_GHOST_PURPLE, COMBAT_ENEMY_GHOST_RED } CombatEnemyKind;
 typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } CombatEnemy;
@@ -44,6 +52,9 @@ typedef struct {
     bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm;
 #ifdef COMBAT_FOREST_RUN
     ForestMap forest;
+    CombatDagger daggers[COMBAT_DAGGER_CAPACITY];
+    unsigned forest_enemy_id[COMBAT_CAPACITY], forest_enemy_serial;
+    unsigned dagger_pending, dagger_wait, dagger_interval;
     int16_t routes[FOREST_CELLS];
     int route_target;
     uint32_t forest_seed;

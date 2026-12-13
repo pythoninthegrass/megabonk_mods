@@ -122,6 +122,18 @@ static CombatVec forest_spawn_position(const Combat *game, unsigned index, float
 }
 #endif
 
+static void set_run_enemy(Combat *game, unsigned slot, CombatVec position, unsigned hp, CombatEnemyKind kind)
+{
+#ifdef COMBAT_FOREST_RUN
+    if (game->forest_active) {
+        hp = (unsigned)lroundf(hp * game->character->weapon.damage);
+        game->forest_enemy_id[slot] = ++game->forest_enemy_serial;
+    }
+#endif
+    game->enemies[slot] = (CombatEnemy){position, hp, kind};
+    ++game->live;
+}
+
 static bool spawn_enemy(Combat *game, unsigned hp, CombatEnemyKind kind)
 {
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -134,8 +146,7 @@ static bool spawn_enemy(Combat *game, unsigned hp, CombatEnemyKind kind)
         if (game->forest_active)
             position = forest_spawn_position(game, index, angle);
 #endif
-        game->enemies[i] = (CombatEnemy){position, hp, kind};
-        ++game->live;
+        set_run_enemy(game, i, position, hp, kind);
         return true;
     }
     return false;
@@ -263,36 +274,11 @@ static void collect_all_xp(Combat *game)
         open_upgrade_menu(game);
 }
 
-static void fire(Combat *game)
+static void hit_enemy(Combat *game, unsigned target, unsigned damage)
 {
-    unsigned target = COMBAT_CAPACITY;
-    float distance = 13;
-    game->cooldown = game->interval;
-    game->shot_ticks = 4;
-    game->shot_end = game->player;
-    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
-        if (!game->enemies[i].hp)
-            continue;
-        CombatVec delta = subtract(game->enemies[i].position, game->player);
-#ifdef COMBAT_FOREST_RUN
-        if (game->forest_active && fabsf(forest_surface(&game->forest, game->player.x, game->player.z) -
-                                        forest_surface(&game->forest, game->enemies[i].position.x, game->enemies[i].position.z)) > 1.5f)
-            continue;
-#endif
-        float forward = delta.x * game->aim.x + delta.z * game->aim.z;
-        float side = fabsf(delta.x * game->aim.z - delta.z * game->aim.x);
-        if (forward >= 0 && forward < distance && side < 0.55f + forward * 0.12f) {
-            target = i;
-            distance = forward;
-        }
-    }
-    advance(&game->shot_end, game->aim, distance);
-    if (target == COMBAT_CAPACITY)
-        return;
     CombatEnemy *enemy = &game->enemies[target];
-    game->shot_end = enemy->position;
-    if (enemy->hp > game->damage) {
-        enemy->hp -= game->damage;
+    if (enemy->hp > damage) {
+        enemy->hp -= damage;
         return;
     }
     ++game->kills;
@@ -311,6 +297,148 @@ static void fire(Combat *game)
         --game->live;
     }
 }
+
+static void fire(Combat *game)
+{
+    unsigned target = COMBAT_CAPACITY;
+    float distance = 13;
+    game->cooldown = game->interval;
+    game->shot_ticks = 4;
+    game->shot_end = game->player;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!game->enemies[i].hp)
+            continue;
+        CombatVec delta = subtract(game->enemies[i].position, game->player);
+        float forward = delta.x * game->aim.x + delta.z * game->aim.z;
+        float side = fabsf(delta.x * game->aim.z - delta.z * game->aim.x);
+        if (forward >= 0 && forward < distance && side < 0.55f + forward * 0.12f) {
+            target = i;
+            distance = forward;
+        }
+    }
+    advance(&game->shot_end, game->aim, distance);
+    if (target == COMBAT_CAPACITY)
+        return;
+    CombatEnemy *enemy = &game->enemies[target];
+    game->shot_end = enemy->position;
+    hit_enemy(game, target, game->damage);
+}
+
+#ifdef COMBAT_FOREST_RUN
+static const float DAGGER_WORLD_SCALE = FOREST_TILE_WIDTH / 40.0f;
+
+static float dagger_value(const Combat *game, UpgradeStat stat, float base)
+{
+    return (base + game->upgrades.weapon_flat[stat]) * (1 + game->upgrades.weapon_addition[stat]);
+}
+
+static unsigned dagger_target(const Combat *game, CombatVec position, unsigned exclude)
+{
+    const float range = game->character->weapon.spawn_range * DAGGER_WORLD_SCALE;
+    float distance = range * range;
+    unsigned target = COMBAT_CAPACITY;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (i == exclude || !game->enemies[i].hp)
+            continue;
+        float current = length_squared(subtract(game->enemies[i].position, position));
+        if (current < distance) {
+            distance = current;
+            target = i;
+        }
+    }
+    return target;
+}
+
+static void dagger_set_target(const Combat *game, CombatDagger *dagger, unsigned target)
+{
+    if (target == COMBAT_CAPACITY) {
+        dagger->ticks_left = 0;
+        return;
+    }
+    dagger->target = target;
+    dagger->target_id = game->forest_enemy_id[target];
+}
+
+static void emit_dagger(Combat *game)
+{
+    unsigned target = dagger_target(game, game->player, COMBAT_CAPACITY);
+    if (target == COMBAT_CAPACITY)
+        return;
+    const CombatWeapon *weapon = &game->character->weapon;
+    for (unsigned i = 0; i < COMBAT_DAGGER_CAPACITY; ++i) {
+        CombatDagger *dagger = &game->daggers[i];
+        if (dagger->ticks_left)
+            continue;
+        float speed = dagger_value(game, STAT_PROJECTILE_SPEED, weapon->projectile_speed) *
+                      upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILE_SPEED);
+        float bounces = dagger_value(game, STAT_PROJECTILE_BOUNCES, weapon->bounces) +
+                        upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILE_BOUNCES);
+        float life = weapon->max_duration > 0 ? fminf(weapon->attack_duration, weapon->max_duration) : weapon->attack_duration;
+        *dagger = (CombatDagger){.position = game->player, .speed = speed * DAGGER_WORLD_SCALE,
+                                .bounces_left = weapon->can_bounce ? (unsigned)fmaxf(0, bounces) : 0,
+                                .ticks_left = (unsigned)ceilf(life * COMBAT_HZ)};
+        dagger_set_target(game, dagger, target);
+        return;
+    }
+}
+
+static void start_dagger_volley(Combat *game)
+{
+    const CombatWeapon *weapon = &game->character->weapon;
+    const float attack_speed = upgrades_stat(&game->upgrades, game->character, STAT_ATTACK_SPEED);
+    const float count = dagger_value(game, STAT_PROJECTILES, weapon->projectiles) +
+                        upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILES);
+    game->dagger_pending = (unsigned)fminf(COMBAT_DAGGER_CAPACITY, fmaxf(1, count));
+    const float burst = fmaxf(weapon->burst_time / game->dagger_pending, weapon->min_burst_interval) / attack_speed;
+    game->dagger_interval = (unsigned)fmaxf(1, ceilf(burst * COMBAT_HZ));
+    game->dagger_wait = 0;
+    game->cooldown = game->dagger_interval * game->dagger_pending +
+                     (unsigned)ceilf(weapon->end_cooldown * COMBAT_HZ / attack_speed);
+}
+
+static void advance_dagger(Combat *game, CombatDagger *dagger)
+{
+    if (!dagger->ticks_left)
+        return;
+    unsigned target = dagger->target;
+    if (!game->enemies[target].hp || game->forest_enemy_id[target] != dagger->target_id) {
+        target = dagger_target(game, dagger->position, target);
+        dagger_set_target(game, dagger, target);
+        if (!dagger->ticks_left)
+            return;
+    }
+    CombatVec delta = subtract(game->enemies[target].position, dagger->position);
+    float distance = sqrtf(length_squared(delta));
+    if (distance <= 0.4f) {
+        float damage = dagger_value(game, STAT_DAMAGE, game->character->weapon.damage) *
+                       upgrades_stat(&game->upgrades, game->character, STAT_DAMAGE);
+        hit_enemy(game, target, (unsigned)fmaxf(1, roundf(damage)));
+        if (!dagger->bounces_left) {
+            dagger->ticks_left = 0;
+            return;
+        }
+        --dagger->bounces_left;
+        dagger_set_target(game, dagger, dagger_target(game, dagger->position, target));
+    } else {
+        advance(&dagger->position, delta, fminf(1, dagger->speed / distance));
+    }
+    if (dagger->ticks_left)
+        --dagger->ticks_left;
+}
+
+static void tick_forest_daggers(Combat *game)
+{
+    if (!game->cooldown || !--game->cooldown)
+        start_dagger_volley(game);
+    if (game->dagger_pending && (!game->dagger_wait || !--game->dagger_wait)) {
+        emit_dagger(game);
+        --game->dagger_pending;
+        game->dagger_wait = game->dagger_interval;
+    }
+    for (unsigned i = 0; i < COMBAT_DAGGER_CAPACITY && game->phase == COMBAT_PLAY; ++i)
+        advance_dagger(game, &game->daggers[i]);
+}
+#endif
 
 static void chase(Combat *game)
 {
@@ -384,7 +512,15 @@ void combat_tick(Combat *game, CombatInput input)
         }
     }
     chase(game);
-    if (game->phase == COMBAT_PLAY && (!game->cooldown || !--game->cooldown))
+    if (game->phase != COMBAT_PLAY)
+        return;
+#ifdef COMBAT_FOREST_RUN
+    if (game->forest_active) {
+        tick_forest_daggers(game);
+        return;
+    }
+#endif
+    if (!game->cooldown || !--game->cooldown)
         fire(game);
 }
 
@@ -406,9 +542,8 @@ bool combat_interact(Combat *game)
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->enemies[i].hp)
             continue;
-        game->enemies[i] = (CombatEnemy){game->spawner, COMBAT_BOSS_HP, COMBAT_ENEMY_BOSS};
+        set_run_enemy(game, i, game->spawner, COMBAT_BOSS_HP, COMBAT_ENEMY_BOSS);
         game->boss_spawned = true;
-        ++game->live;
         return true;
     }
     return false;
