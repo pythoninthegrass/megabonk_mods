@@ -65,8 +65,8 @@ The probe uses microseconds from `vr_time_us`: host `CLOCK_MONOTONIC` on macOS a
 | `simulation_us` | Fixed-step accumulator update and all simulation ticks in the frame |
 | `submission_us` | Draw setup, geometry construction, and draw calls through SDL submission or `vita2d_end_drawing` |
 | `present_us` | The call to `SDL_RenderPresent` or `vita2d_swap_buffers`, including any flush, queue, or blocking work inside it |
-| `sleep_requested_us` | Explicit native delay requested from `vr_sleep_us` (`nanosleep`) after presentation; guest or skipped delay is zero |
-| `sleep_actual_us` | Elapsed time around the native sleep call, including wake-up latency; guest or skipped delay is zero |
+| `sleep_requested_us` | Sum of explicit native delays requested from `vr_sleep_us` (`nanosleep`) after presentation; guest or skipped delay is zero |
+| `sleep_actual_us` | Wall time around native sleeping, including wake-up latency and any retry; guest or skipped delay is zero |
 | `overhead_us` | Interval minus simulation, submission, presentation, and actual sleep; includes event polling, workload sampling, and loop and probe bookkeeping |
 
 `sleep_requested_us` is a target and is not part of the sum. The reporter also shows actual minus requested sleep. The probe rejects backward clock boundaries; the reporter rejects missing or out-of-order samples, invalid durations, non-reconciling phase sums, and incomplete trials. The submission and present values are caller wall time: rendering calls can block or defer work, and swap wall time does not specify how long the GPU ran. No additional flush, GPU synchronization, or readback is inserted. Neither probe measures physical display latches or maximum throughput. The [handheld measurements](vita-combat.md) use a separate vblank verification path.
@@ -132,7 +132,37 @@ Enabling phase timing changed the native mean by −0.111 to +0.181 ms across wo
 
 **Native diagnosis:** Subtracting only measured sleep overshoot from the native mean leaves 16.667 ms in every workload to the shown precision. Presentation consumes part of the budget before the limiter decides how long to sleep. As the count rose, submission mean increased by about 0.07 ms and the limiter requested a correspondingly shorter sleep. The remaining 2.836–3.131 ms over budget came from elapsed sleep exceeding the request. The 37.388 ms outlier had both a 7.021 ms present call and a 30.100 ms sleep against a 9.379 ms request.
 
-Start pacing work with one monotonic frame deadline and a wait measured against that deadline, with an explicit policy for missed deadlines. Keep the 60 Hz simulation accumulator independent, and compare cadence, tail latency, and process CPU against the interval-only control.
+### Native desktop deadline
+
+Interactive `forest-combat` and `combat-profile` call the same SDL2-only pacer after presentation. The pacer advances a monotonic deadline by exactly 1/60 s each frame, rounding up only when converting a deadline to microseconds for the wait. It blocks for the remaining time and retries the remaining delay if a wait returns early. Work or a wakeup that crosses the deadline skips any remaining wait. Lateness below half a frame shortens the next wait and preserves the cadence; at half a frame late or more, the pacer rebases at the observed completion so it doesn't chase expired deadlines. The pacer never spins. The simulation still uses measured start-to-start elapsed time with its existing accumulator and 100 ms input clamp. Vita still paces through its display path.
+
+For the deadline comparison, build each revision independently from its own worktree with phase timing enabled, then run the native sweeps sequentially. Keep their windows visible and unresized; leave capture, readback, and other workloads stopped. Check `metal output=960x544` in both logs and retain the wrapper's evidence directories. Record host process activity during the run to identify contention.
+
+```sh
+mise exec -- cmake -S vita/combat -B .tools/profile-mac -DCMAKE_BUILD_TYPE=Release \
+  -DCOMBAT_DESKTOP=ON -DCOMBAT_PROFILE=ON -DCOMBAT_PROFILE_PHASES=ON
+mise exec -- cmake --build .tools/profile-mac --target combat-profile --parallel
+SDL_VIDEO_HIGHDPI_DISABLED=1 mise exec -- bash vita/combat/profile.sh mac
+```
+
+In the deadline build, requested sleep is the sum of the requests for that frame and actual sleep is elapsed wall time from presentation return through the pacer's return boundary when it waited. Both are zero on a skipped wait. Compare the native phase-on builds directly; the earlier interval-only control estimates measurement overhead rather than a pacing-policy difference.
+
+The pacing comparison pools three gathered/scattered pairs per enemy count from each release sweep. Each trial starts a fresh simulation, warms up for 500 ms, and records at least five seconds. The matched runs use Metal at a confirmed 960×544 drawable on the same M4 Max and macOS version as above. Overruns include any interval above 1/60 s at microsecond resolution; also compare the 33.3 ms and 50 ms counts to distinguish small variations from visible stalls.
+
+#### First deadline pair under host contention
+
+Both sweeps used `SDL_RENDER_DRIVER=metal` in addition to the high-DPI override. No other benchmark, capture, or build ran during the sweeps. Each started after three low-activity snapshots, but four-second process snapshots during the runs showed ThreatLocker using up to 440.7% CPU for the baseline and 445.5% for the candidate. The candidate's second 96-scattered trial recorded four hitches, including a 322.308 ms frame with 322.027 ms spent around a 14.735 ms sleep request. Its third repeat ran at 59.96 FPS with no intervals over 33.3 ms. The stalls were observed during a contended sweep; the snapshots cannot attribute individual stalls to a specific process.
+
+| Workload | FPS before → after | p95 ms | p99 ms | Over 1/60 s | Over 33.3 ms | Over 50 ms | Mean wait requested / actual ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 96 gathered | 50.69 → 59.69 | 20.798 → 19.867 | 22.377 → 20.660 | 762 → 409 | 1 → 1 | 0 → 1 | 15.770 / 18.824 → 13.406 / 15.931 |
+| 96 scattered | 50.97 → 56.38 | 20.803 → 20.516 | 24.027 → 33.557 | 766 → 420 | 1 → 9 | 0 → 4 | 15.848 / 18.802 → 13.315 / 16.904 |
+| 240 gathered | 50.84 → 59.72 | 20.803 → 19.864 | 21.752 → 20.559 | 764 → 415 | 1 → 0 | 0 → 0 | 15.731 / 18.736 → 13.384 / 15.929 |
+| 240 scattered | 50.89 → 59.91 | 20.795 → 19.732 | 21.535 → 20.466 | 765 → 416 | 0 → 0 | 0 → 0 | 15.737 / 18.719 → 13.333 / 15.749 |
+
+Whole-process CPU was 10.76% before and 10.93% after, an observed difference of 0.17 percentage points. The deadline reduced the requested wait and the common frame intervals. It still relies on the scheduler to resume the sleeping thread; carrying the next deadline corrects cadence after a small overrun without preventing wake-up jitter or masking a long hitch. The raw `frames.csv` and `run.log` files are in `.tools/mac-profile.uzAhAEUu` and `.tools/mac-profile.a6wZfdr8`; `.tools/pacing-20261212-182817` holds the reports and host activity snapshots.
+
+The first attempt to repeat the comparison with default renderer selection did not launch. The quiet preflight timed out during a competing Unity build and recurring security scans; `.tools/pacing-20261212-183144` contains those snapshots.
 
 ### Diagnostic run under host load
 
