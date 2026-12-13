@@ -36,23 +36,42 @@ Press **B** at the title for benchmark setup. Left and right adjust the count in
 
 ## Compare native macOS and Vita3K frame pacing
 
-Use the desktop dependencies above, VitaSDK and the stock Vita3K SDL frontend. The wrapper expects macOS `/usr/bin/time` and GNU `timeout`. It uses `.tools/Vita3K.app/Contents/MacOS/Vita3K` unless `VITA3K` names another executable. Run each probe separately, keeping its window visible at the original size:
+Use the desktop dependencies above, VitaSDK and the stock Vita3K SDL frontend. The wrapper expects macOS `/usr/bin/time` and GNU `timeout`. It uses `.tools/Vita3K.app/Contents/MacOS/Vita3K` unless `VITA3K` names another executable. Build the phase probe and the interval-only control before measuring. Run each probe separately, keeping its window visible at the original size, with no other benchmarks, builds, screenshots, or readback running:
 
 ```sh
-mise exec -- task vita:combat:profile
-mise exec -- bash vita/combat/profile.sh mac
+COMBAT_PROFILE_PHASES=ON mise exec -- task vita:combat:profile
+COMBAT_PROFILE_PHASES=OFF VITA_PROFILE_MAC_DIR=.tools/profile-mac-control \
+  VITA_PROFILE_VITA_DIR=.tools/profile-vita-control mise exec -- task vita:combat:profile
+
+SDL_VIDEO_HIGHDPI_DISABLED=1 VITA_PROFILE_MAC_DIR=.tools/profile-mac-control \
+  mise exec -- bash vita/combat/profile.sh mac
+SDL_VIDEO_HIGHDPI_DISABLED=1 mise exec -- bash vita/combat/profile.sh mac
 mise exec -- bash vita/combat/profile.sh vita3k
+VITA_PROFILE_VITA_DIR=.tools/profile-vita-control mise exec -- bash vita/combat/profile.sh vita3k
 ```
 
-The release builds use a separate native executable and `MBVK00006`. The emulator gets a fresh filesystem, Vulkan at 1× resolution and v-sync, with control and readback disabled. Each run takes about 67 seconds plus startup. The wrapper allows up to 85 seconds for Vita3K and requires a completion marker even if the frontend stays open after the guest exits.
+The release builds use a separate native executable and `MBVK00006`. Confirm `metal output=960x544` in the native log; the per-command SDL setting keeps a Retina display from changing the drawable size. The emulator gets a fresh filesystem, Vulkan at 1× resolution and v-sync, with control and readback disabled. Each run takes about 67 seconds plus startup. The wrapper allows up to 85 seconds for Vita3K and requires a completion marker even if the frontend stays open after the guest exits.
 
 Each run starts a fresh simulation for every trial, applies neutral input and alternates which layout goes first in each pair. Each of 96 and 240 enemies gets three gathered/scattered pairs. After 500 ms of warmup, each trial records at least five seconds of frame intervals. Every 250 ms the probe samples the live count and the number of enemies within eight units. A pair fails if either sampled live count differs from the target or if the gathered mean does not exceed the scattered mean.
 
-The wrapper prints the evidence directory. `run.log` holds individual trial summaries, workload checks and peak resident memory in bytes. Recompute the pooled nearest-rank percentiles and FPS with `mise exec -- uv run --no-project python vita/combat/report.py <frames.csv>`. The native CSV is at the root of the evidence directory and the guest CSV is under `ux0/data/combat-profile/`. FPS is interval count divided by total measured time, with warmup and report writes excluded.
+The wrapper prints the evidence directory. `run.log` holds individual trial summaries, workload checks and process resource totals. Recompute the pooled report with `mise exec -- uv run --no-project python vita/combat/report.py <frames.csv> --run-log <run.log>`. The native CSV is at the root of the evidence directory and the guest CSV is under `ux0/data/combat-profile/`. FPS is interval count divided by total measured time, with warmup and report writes excluded. Percentiles are nearest rank; overruns are strictly greater than 1/60 s at integer microsecond resolution (16,667 µs counts as over), and the 33.3 ms and 50 ms thresholds are also strict. Host CPU is `(user + system) / elapsed`, where 100% is one logical CPU. CPU and peak RSS cover the full process run, including startup and shutdown; the Vita3K figures include the emulator and can include idle time after the guest exits.
 
-The native clock measures the loop after SDL presentation and the requested frame delay. The guest clock measures the loop after the GXM buffer swap returns. Both include waiting. Neither measures GPU execution time, physical display latches or maximum throughput. The [handheld measurements](vita-combat.md) use a separate vblank verification path. Host peak RSS covers the whole run, including startup, and Vita3K's figure includes the emulator.
+### Clock boundaries
 
-### Apple M4 results
+The probe uses microseconds from `vr_time_us`: host `CLOCK_MONOTONIC` on macOS and `sceKernelGetProcessTimeWide` in the Vita3K guest, each relative to platform startup. The `interval_us` column is completion-to-completion: after the native present and optional sleep, or after the guest swap. The first completion after warmup establishes the start of the first measured interval. The 60 Hz simulation still uses start-to-start elapsed time and can run zero, one, or several fixed steps per rendered frame.
+
+| CSV field | Elapsed span or quantity |
+| --- | --- |
+| `simulation_us` | Fixed-step accumulator update and all simulation ticks in the frame |
+| `submission_us` | Draw setup, geometry construction, and draw calls through SDL submission or `vita2d_end_drawing` |
+| `present_us` | The call to `SDL_RenderPresent` or `vita2d_swap_buffers`, including any flush, queue, or blocking work inside it |
+| `sleep_requested_us` | Explicit native delay requested from `vr_sleep_us` (`nanosleep`) after presentation; guest or skipped delay is zero |
+| `sleep_actual_us` | Elapsed time around the native sleep call, including wake-up latency; guest or skipped delay is zero |
+| `overhead_us` | Interval minus simulation, submission, presentation, and actual sleep; includes event polling, workload sampling, and loop and probe bookkeeping |
+
+`sleep_requested_us` is a target and is not part of the sum. The reporter also shows actual minus requested sleep. The probe rejects backward clock boundaries; the reporter rejects missing or out-of-order samples, invalid durations, non-reconciling phase sums, and incomplete trials. The submission and present values are caller wall time: rendering calls can block or defer work, and swap wall time does not specify how long the GPU ran. No additional flush, GPU synchronization, or readback is inserted. Neither probe measures physical display latches or maximum throughput. The [handheld measurements](vita-combat.md) use a separate vblank verification path.
+
+### Earlier interval-only results
 
 The native SDL2 Metal run at 960×544 used 86.7 MiB peak RSS. The mean number of nearby enemies was 86 gathered versus 0 scattered at 96 live, and about 230.5 versus 66.8 at 240 live. The observed cadence stayed near 51.5 FPS despite the 60 Hz simulation. The small spread across workloads makes the desktop frame delay worth measuring separately before attributing the gap to the simulation or renderer.
 
@@ -68,6 +87,10 @@ The native SDL2 Metal run at 960×544 used 86.7 MiB peak RSS. The mean number of
 | Vita3K | 240 | Scattered | 903 | 59.99 | 20.074 | 20.523 | 20.817 | 0 | 0 |
 
 Stock Vita3K v0.2.1 `4579-3bae7db7` peaked at 387.1 MiB RSS. The guest averaged 84.9 nearby enemies gathered versus 0 scattered at 96 live, and 230.6 versus 66.9 at 240 live. All 24 trials held the requested live count at every sample. The longest interval was 30.564 ms in the third 240-enemy gathered emulator trial.
+
+### Diagnostic run under host load
+
+An initial phase run used a 1920×1088 native drawable because of display scaling. Host indexing and security scans were active, and a Unity build overlapped the emulator batch. Keep those runs out of the matched overhead estimate. Median native submission was 49–58 µs and median presentation was 119–174 µs, versus 3.81–4.09 ms of median sleep overshoot. The two near-one-second native stalls occurred inside `SDL_RenderPresent`. Vita3K's median swap was 16.21–16.36 ms, with no explicit loop sleep. Its longest interval was 208.611 ms, of which 207.774 ms was inside the guest swap. The slow present intervals show where those threads stalled; they do not identify which host or driver component produced the stall.
 
 ## Run
 

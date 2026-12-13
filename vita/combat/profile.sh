@@ -2,12 +2,13 @@
 set -eu
 
 emulator="${VITA3K:-$PWD/.tools/Vita3K.app/Contents/MacOS/Vita3K}"
-vpk="$PWD/.tools/profile-vita/megabonk-vita-combat.vpk"
+vpk="${VITA_PROFILE_VITA_DIR:-$PWD/.tools/profile-vita}/megabonk-vita-combat.vpk"
 case "${1:-}" in
     mac)
         root="$(mktemp -d "$PWD/.tools/mac-profile.XXXXXXXX")"
         echo "Native evidence: $root"
-        binary="$PWD/.tools/profile-mac/combat-profile"
+        binary="${VITA_PROFILE_MAC_DIR:-$PWD/.tools/profile-mac}/combat-profile"
+        [[ "$binary" = /* ]] || binary="$PWD/$binary"
         (cd "$root" && /usr/bin/time -l "$binary" >run.log 2>&1)
         frames="$root/frames.csv"
         ;;
@@ -32,5 +33,4 @@ case "${1:-}" in
         ;;
 esac
 grep -q 'profile complete' "$root/run.log" || { tail -25 "$root/run.log" >&2; exit 1; }
-grep 'maximum resident set size' "$root/run.log"
-uv run --no-project python vita/combat/report.py "$frames"
+uv run --no-project python vita/combat/report.py "$frames" --run-log "$root/run.log"

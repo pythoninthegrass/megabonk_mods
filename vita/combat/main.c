@@ -14,6 +14,10 @@
 #else
 #define BUTTON(name) SCE_CTRL_##name
 #endif
+#ifdef COMBAT_PROFILE_PHASES
+#include "profile_timing.h"
+ProfileTiming profile_timing;
+#endif
 
 enum { TICK_UNITS = 1000000, COUNT_STEP = 24 };
 
@@ -110,6 +114,9 @@ static bool advance_frame(CombatView *view, uint32_t pressed, CombatInput input,
     const unsigned previous_tick = game.ticks;
     if (!handle_buttons(view, pressed))
         return false;
+#ifdef COMBAT_PROFILE_PHASES
+    profile_timing.simulation_start = vr_time_us();
+#endif
     if (was_running && view->screen == SCREEN_RUN && game.ticks == previous_tick) {
         accumulator += (elapsed > 100000 ? 100000 : (unsigned)elapsed) * COMBAT_HZ;
         while (accumulator >= TICK_UNITS && game.phase == COMBAT_PLAY) {
@@ -121,6 +128,9 @@ static bool advance_frame(CombatView *view, uint32_t pressed, CombatInput input,
     } else {
         accumulator = 0;
     }
+#ifdef COMBAT_PROFILE_PHASES
+    profile_timing.simulation_end = vr_time_us();
+#endif
 #ifndef COMBAT_DESKTOP
     sweep_update(&game);
 #endif

@@ -3,6 +3,10 @@
 
 #include <math.h>
 #include <stddef.h>
+#ifdef COMBAT_PROFILE_PHASES
+#include "profile_timing.h"
+#include <vr/vr_platform.h>
+#endif
 #ifdef COMBAT_DESKTOP
 #include "desktop.h"
 #include <stdlib.h>
@@ -299,10 +303,16 @@ static void draw_ui(const Combat *game, const CombatView *view)
 
 void render_frame(const Combat *game, const CombatView *view)
 {
+#ifdef COMBAT_PROFILE_PHASES
+    profile_timing.submission_start = vr_time_us();
+#endif
 #ifdef COMBAT_DESKTOP
     desktop_clear();
     draw_world(game);
     draw_ui(game, view);
+#ifdef COMBAT_PROFILE_PHASES
+    profile_timing.submission_end = vr_time_us();
+#endif
 }
 #else
     SceGxmContext *ctx = vita2d_get_context();
@@ -316,7 +326,13 @@ void render_frame(const Combat *game, const CombatView *view)
     sceGxmSetFrontDepthWriteEnable(ctx, SCE_GXM_DEPTH_WRITE_DISABLED);
     draw_ui(game, view);
     vita2d_end_drawing();
+#ifdef COMBAT_PROFILE_PHASES
+    profile_timing.submission_end = profile_timing.present_start = vr_time_us();
+#endif
     vita2d_swap_buffers();
+#ifdef COMBAT_PROFILE_PHASES
+    profile_timing.present_end = vr_time_us();
+#endif
 }
 
 void render_end(void)
