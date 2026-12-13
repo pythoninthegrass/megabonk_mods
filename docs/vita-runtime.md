@@ -88,6 +88,52 @@ The native SDL2 Metal run at 960×544 used 86.7 MiB peak RSS. The mean number of
 
 Stock Vita3K v0.2.1 `4579-3bae7db7` peaked at 387.1 MiB RSS. The guest averaged 84.9 nearby enemies gathered versus 0 scattered at 96 live, and 230.6 versus 66.9 at 240 live. All 24 trials held the requested live count at every sample. The longest interval was 30.564 ms in the third 240-enemy gathered emulator trial.
 
+### Matched 960×544 results
+
+Apple M4 Max, macOS 15.8.3, SDL2 2.32.74 with Metal, and stock Vita3K v0.2.1 `4579-3bae7db7` with Vulkan at 1×. Both native logs confirmed a 960×544 drawable. The four release sweeps ran sequentially with capture off. Each sweep started after three quiet process checks; a system security scan was active in some post-run snapshots, so the on/off differences include possible host variation. Each sweep completed all three pairs per count and passed the live-count and density checks.
+
+| Backend | Workload | Frames | FPS | Mean ms | Median ms | p95 ms | p99 ms | Max ms | Over 1/60 s | Over 33.3 ms | Over 50 ms | Mean change vs. control, ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| SDL2 | 96 gathered | 771 | 51.27 | 19.503 | 19.986 | 20.754 | 20.810 | 23.603 | 771 | 0 | 0 | −0.111 |
+| SDL2 | 96 scattered | 766 | 50.96 | 19.624 | 20.243 | 20.740 | 20.814 | 25.506 | 766 | 0 | 0 | −0.029 |
+| SDL2 | 240 gathered | 764 | 50.77 | 19.695 | 20.348 | 20.737 | 20.807 | 24.876 | 764 | 0 | 0 | −0.021 |
+| SDL2 | 240 scattered | 759 | 50.51 | 19.798 | 20.361 | 20.726 | 20.866 | 37.388 | 759 | 1 | 0 | +0.181 |
+| Vita3K | 96 gathered | 902 | 59.94 | 16.683 | 16.641 | 20.005 | 20.662 | 33.122 | 441 | 0 | 0 | −0.030 |
+| Vita3K | 96 scattered | 901 | 59.93 | 16.687 | 16.562 | 19.974 | 20.649 | 33.707 | 435 | 1 | 0 | −0.006 |
+| Vita3K | 240 gathered | 902 | 60.01 | 16.664 | 16.536 | 20.265 | 20.762 | 31.338 | 416 | 0 | 0 | −0.038 |
+| Vita3K | 240 scattered | 902 | 60.01 | 16.663 | 16.534 | 20.237 | 20.750 | 27.979 | 410 | 0 | 0 | −0.039 |
+
+Phase distributions below give the range of each statistic across the four workload groups. They use all measured intervals in each group, including outliers.
+
+| Backend | Phase | Mean ms | Median ms | p95 ms | p99 ms | Max ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| SDL2 | Simulation | 0.002–0.003 | 0.002 | 0.003–0.005 | 0.003–0.014 | 0.004–0.443 |
+| SDL2 | Submission | 0.114–0.192 | 0.121–0.197 | 0.160–0.289 | 0.300–0.466 | 0.708–1.008 |
+| SDL2 | Present | 0.418–0.489 | 0.438–0.482 | 0.647–0.682 | 0.998–1.098 | 2.956–7.290 |
+| SDL2 | Requested sleep | 15.928–16.046 | 15.927–16.040 | 16.390–16.418 | 16.407–16.438 | 16.424–16.515 |
+| SDL2 | Actual sleep | 18.882–19.059 | 19.392–19.607 | 20.168–20.382 | 20.538–20.561 | 22.913–30.100 |
+| SDL2 | Sleep overshoot | 2.836–3.131 | 3.319–3.694 | 4.060–4.088 | 4.141–4.197 | 6.937–20.721 |
+| SDL2 | Unaccounted overhead | 0.055–0.086 | 0.052–0.058 | 0.081–0.162 | 0.158–0.430 | 0.511–3.208 |
+| Vita3K | Simulation | 0.020–0.038 | 0.017–0.038 | 0.035–0.065 | 0.073–0.116 | 0.325–0.623 |
+| Vita3K | Submission | 0.696–0.953 | 0.686–0.917 | 1.130–1.770 | 1.910–2.465 | 4.355–15.136 |
+| Vita3K | Swap | 15.664–15.959 | 15.591–15.941 | 19.241–19.273 | 20.000–20.168 | 27.282–32.818 |
+| Vita3K | Unaccounted overhead | 0.006–0.008 | 0.005–0.006 | 0.014–0.022 | 0.017–0.040 | 0.177–0.941 |
+
+Vita3K had zero requested and actual explicit sleep throughout. Its guest swap accounts for 94–96% of mean frame time. This is caller wall time in the emulator and cannot establish GPU execution time or physical Vita cadence.
+
+| Backend | Probe | Wall s | CPU | Peak RSS, MiB |
+| --- | --- | ---: | ---: | ---: |
+| SDL2 | Interval only | 66.64 | 8.93% | 72.2 |
+| SDL2 | Phase timing | 66.71 | 9.32% | 70.5 |
+| Vita3K | Interval only | 67.24 | 29.46% | 574.0 |
+| Vita3K | Phase timing | 67.43 | 28.12% | 574.5 |
+
+Enabling phase timing changed the native mean by −0.111 to +0.181 ms across workloads and changed the Vita3K mean by −0.039 to −0.006 ms. Whole-process CPU changed by +0.39 percentage points on SDL2 and −1.34 on Vita3K. These are observed instrumentation-on/off differences from one sweep per mode. They do not establish a consistent cadence penalty or an isolated per-frame clock cost.
+
+**Native diagnosis:** Subtracting only measured sleep overshoot from the native mean leaves 16.667 ms in every workload to the shown precision. Presentation consumes part of the budget before the limiter decides how long to sleep. As the count rose, submission mean increased by about 0.07 ms and the limiter requested a correspondingly shorter sleep. The remaining 2.836–3.131 ms over budget came from elapsed sleep exceeding the request. The 37.388 ms outlier had both a 7.021 ms present call and a 30.100 ms sleep against a 9.379 ms request.
+
+Start pacing work with one monotonic frame deadline and a wait measured against that deadline, with an explicit policy for missed deadlines. Keep the 60 Hz simulation accumulator independent, and compare cadence, tail latency, and process CPU against the interval-only control.
+
 ### Diagnostic run under host load
 
 An initial phase run used a 1920×1088 native drawable because of display scaling. Host indexing and security scans were active, and a Unity build overlapped the emulator batch. Keep those runs out of the matched overhead estimate. Median native submission was 49–58 µs and median presentation was 119–174 µs, versus 3.81–4.09 ms of median sleep overshoot. The two near-one-second native stalls occurred inside `SDL_RenderPresent`. Vita3K's median swap was 16.21–16.36 ms, with no explicit loop sleep. Its longest interval was 208.611 ms, of which 207.774 ms was inside the guest swap. The slow present intervals show where those threads stalled; they do not identify which host or driver component produced the stall.
@@ -104,8 +150,6 @@ An initial phase run used a 1920×1088 native drawable because of display scalin
 | Vita3K | 240 scattered | 893 | 59.40 | 16.836 | 16.650 | 20.193 | 26.663 | 81.770 | 438 | 5 | 3 |
 
 Whole-process CPU and peak RSS were 2.96% and 75.2 MiB on SDL2, and 9.26% and 574.2 MiB in Vita3K. Interval-only controls were 2.73% and 72.9 MiB on SDL2, and 7.72% and 571.9 MiB in Vita3K. Phase-enabled minus interval-only mean frame time varied from +0.264 to +1.924 ms per workload on SDL2 and −0.818 to +0.955 ms per workload in Vita3K; the transient stalls confound these deltas.
-
-The native sleep overrun explains the typical slow cadence in this run. Start pacing work with one monotonic frame deadline and a wait measured against that deadline, with an explicit policy for missed deadlines. Keep the 60 Hz simulation accumulator independent, and compare cadence, tail latency, and process CPU against the interval-only control. The 960×544 matched rerun and a reliable instrumentation-overhead estimate are pending an idle host; both retry preflights detected active system scans.
 
 ## Run
 

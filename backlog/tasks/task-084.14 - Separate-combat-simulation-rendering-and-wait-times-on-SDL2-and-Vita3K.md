@@ -4,7 +4,7 @@ title: Separate combat simulation, rendering and wait times on SDL2 and Vita3K
 status: In Progress
 assignee: []
 created_date: '2026-12-12T22:15:00Z'
-updated_date: '2026-12-13T00:06:21Z'
+updated_date: '2026-12-13T00:16:54Z'
 labels:
   - vita
   - performance
@@ -26,7 +26,7 @@ The paired 96/240 profiles include intentional waiting. Break down elapsed time 
 <!-- AC:BEGIN -->
 - [x] #1 Raw samples report simulation, rendering submission, presentation and explicit waiting separately where measurable; document blocking calls and clock boundaries.
 - [x] #2 Automated tests cover reconciliation with total frame time, missing samples and invalid intervals.
-- [ ] #3 Repeat the three paired trials per count on both backends and document phase distributions and instrumentation overhead.
+- [x] #3 Repeat the three paired trials per count on both backends and document phase distributions and instrumentation overhead.
 <!-- AC:END -->
 
 ## Definition of Done
@@ -64,4 +64,8 @@ Implementation and reproduction commands committed as 4f8ad5c on the unmerged re
 Retained the contended evidence in .tools/mac-profile.o2Zd0dAe and .tools/mac-profile.seYDIGiL (1920×1088), and .tools/vita3k-profile.KpH1kIlH and .tools/vita3k-profile.SYqhq8ql. A separate clean retry waits for the active Unity compression process and checks for other high-CPU processes before each sweep.
 
 Recorded the loaded diagnostic frame distributions, phase localization, and process CPU/RSS in docs/vita-runtime.md. Typical native sleep overshoot was about 4 ms; median submission and presentation were each under 0.18 ms. The largest loaded outliers are separate call stalls. Queued a clean retry behind Unity compression and tried again after it ended, but both preflights blocked at 401–478% CPU in the system security scanner. Leave criterion 3 open for the idle-host 960×544 matched rerun and meaningful overhead estimate; no pacing or enemy-capacity changes.
+
+The 960×544 rerun finished all four sequential sweeps after quiet preflights, with no capture. Both native runs confirmed Metal 960×544; all trials passed live-count and layout checks. No competing benchmark was started, but the host scanner was present in some post-run checks, so on/off deltas are observed differences. Evidence: .tools/matched-20261212-180829, .tools/mac-profile.HiXGjMZT (control), .tools/mac-profile.dt0embX3 (phases), .tools/vita3k-profile.krIzJQDO (phases), and .tools/vita3k-profile.3iUDNekI (control).
+
+Native sleep overshot its request by a mean of 2.836–3.131 ms, accounting for the full mean frame-budget deficit to the shown precision. The phase-enabled mean differed from control by −0.111 to +0.181 ms on native and −0.039 to −0.006 ms in Vita3K; no consistent timing penalty was demonstrated. Docs include the phase and frame distributions, CPU/RSS, and reproduction commands. Acceptance criteria are verified; task check remains red on the pre-existing KF1 authored-spots failure, so the task remains In Progress with that Definition of Done item open.
 <!-- SECTION:NOTES:END -->
