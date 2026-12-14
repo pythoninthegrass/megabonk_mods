@@ -1157,6 +1157,53 @@ public class HarnessCommandTests
     }
 
     [Fact]
+    public void TryParse_SilverWithoutAmount_IsARead()
+    {
+        var ok = HarnessCommand.TryParse("""{"command":"silver"}""", out var command, out var error);
+
+        Assert.True(ok);
+        Assert.Null(error);
+        Assert.Equal(HarnessCommandKind.Silver, command.Kind);
+        Assert.Equal("silver", command.Name);
+        Assert.Null(command.Silver.Amount);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(14)]
+    [InlineData(HarnessCommand.MaxSilverAmount)]
+    public void TryParse_SilverWithAmount_ReturnsTheExactAmount(int amount)
+    {
+        var ok = HarnessCommand.TryParse($$"""{"command":"silver","amount":{{amount}}}""", out var command, out var error);
+
+        Assert.True(ok);
+        Assert.Null(error);
+        Assert.Equal(amount, command.Silver.Amount);
+    }
+
+    [Theory]
+    [InlineData("""{"command":"silver","amount":-1}""")]
+    [InlineData("""{"command":"silver","amount":1.5}""")]
+    [InlineData("""{"command":"silver","amount":"lots"}""")]
+    [InlineData("""{"command":"silver","amount":true}""")]
+    public void TryParse_SilverWithBadAmount_FailsNamingTheField(string json)
+    {
+        var ok = HarnessCommand.TryParse(json, out _, out var error);
+
+        Assert.False(ok);
+        Assert.Contains("amount", error);
+    }
+
+    [Fact]
+    public void TryParse_SilverAboveTheCap_Fails()
+    {
+        var ok = HarnessCommand.TryParse($$"""{"command":"silver","amount":{{HarnessCommand.MaxSilverAmount + 1L}}}""", out _, out var error);
+
+        Assert.False(ok);
+        Assert.Contains("amount", error);
+    }
+
+    [Fact]
     public void TryParse_GoldAboveTheCap_Fails()
     {
         var ok = HarnessCommand.TryParse($$"""{"command":"gold","amount":{{HarnessCommand.MaxGoldAmount + 1L}}}""", out _, out var error);

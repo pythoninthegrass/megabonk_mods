@@ -304,6 +304,8 @@ public static class DevHarness
                 return PlayerItems.Apply(command.Item);
             case HarnessCommandKind.Gold:
                 return PlayerGold.Apply(command.Gold);
+            case HarnessCommandKind.Silver:
+                return ProfileSilver.Apply(command.Silver);
             case HarnessCommandKind.GrindSlide:
                 return GrindSlide(command.Held);
             case HarnessCommandKind.FallDamage:
