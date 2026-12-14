@@ -4,10 +4,14 @@ title: 'Dev harness: read or set the player''s gold'
 status: To Do
 assignee: []
 created_date: '2026-12-14T03:21:38Z'
+updated_date: '2026-12-14T22:40:47Z'
 labels:
   - harness
   - mcp
-dependencies: []
+dependencies:
+  - TASK-087.01
+  - TASK-087.02
+  - TASK-087.03
 priority: medium
 type: feature
 ordinal: 373000
@@ -16,9 +20,7 @@ ordinal: 373000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-The dev harness and MCP server have no way to read or change the player's gold. Route and shop checks against the shipped game (for example, buying upgrades during an instrumented run) need a player with enough money, which today takes a long play session.
-
-The pinned build's PlayerInventory has a `gold` float property, a `goldInt` int property and `ChangeGold(int amount)` (see .tools/il2cpp_dump/dump.cs). Follow the existing `item` command (`harness_command.cs`, `player_items.cs`) as the pattern for a read-or-set player value.
+The dev harness and MCP server have no way to read or change the player's gold or silver. Route, shop and progression checks against the shipped game (for example, buying upgrades or a character during an instrumented run) need a player with enough money, which today takes a long play session or many runs. This parent task is complete when the gold command, the silver command and their run.py, MCP and documentation surface are all done; see its subtasks.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
