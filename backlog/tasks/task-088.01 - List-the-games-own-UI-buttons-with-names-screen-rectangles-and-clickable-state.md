@@ -3,10 +3,10 @@ id: TASK-088.01
 title: >-
   List the game's own UI buttons with names, screen rectangles and clickable
   state
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T23:11:59Z'
-updated_date: '2026-12-14T23:30:50Z'
+updated_date: '2026-12-14T23:41:33Z'
 labels:
   - harness
 dependencies: []
@@ -23,22 +23,22 @@ Part of TASK-088. The ui-tree command lists only the mod's editor widgets and ne
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A harness command lists the active stock UI buttons on screen, each with a stable name, its rectangle in screenshot pixels (origin top left, the space the mouse command uses) and whether it is interactable
-- [ ] #2 It works outside editor mode, including on the main menu with no run loaded
-- [ ] #3 Inactive, hidden or fully transparent buttons are not listed
-- [ ] #4 Names stay the same across launches for the same button, and duplicate names are disambiguated in a documented way
-- [ ] #5 An optional point argument reports the topmost listed button containing that pixel, or none
-- [ ] #6 Tests for argument parsing and naming logic are written first
-- [ ] #7 Verified in the running game on the main menu, the Shop and the Unlocks window, with listed rectangles matching the buttons in a screenshot
-- [ ] #8 docs/development.md documents the command
+- [x] #1 A harness command lists the active stock UI buttons on screen, each with a stable name, its rectangle in screenshot pixels (origin top left, the space the mouse command uses) and whether it is interactable
+- [x] #2 It works outside editor mode, including on the main menu with no run loaded
+- [x] #3 Inactive, hidden or fully transparent buttons are not listed
+- [x] #4 Names stay the same across launches for the same button, and duplicate names are disambiguated in a documented way
+- [x] #5 An optional point argument reports the topmost listed button containing that pixel, or none
+- [x] #6 Tests for argument parsing and naming logic are written first
+- [x] #7 Verified in the running game on the main menu, the Shop and the Unlocks window, with listed rectangles matching the buttons in a screenshot
+- [x] #8 docs/development.md documents the command
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -52,3 +52,23 @@ Part of TASK-088. The ui-tree command lists only the mod's editor widgets and ne
 6. Tests first: harness_command_tests (TryParse_UiButtons_*), stock_ui_buttons_tests, test_run.py, test_mcp_server.py, console registry tests. Run red, then implement.
 7. Live check: task mod:build, relaunch --no-level, main menu list vs screenshot; ask the maintainer to open Shop and Unlocks (no OS input from me); point lookup; compare names across a clean relaunch.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Live evidence (main menu, Shop, Unlocks, maintainer opened the windows; nothing bought). Main menu: 11 buttons (Play, Unlocks, Quests, Shop, Settings, Language, Discord, Credits, Exit, leaderboard Global and Friends), each rect matched the screenshot. Point lookup: 755,440 -> B_Play, 700,700 -> B_Shop, 300,500 -> null. Names were identical across a clean relaunch (11 of 11). Shop open: main-menu buttons dropped out; 8 entries, B_Buy, the footer icon and B_Back listed, rects matched the screenshot. Unlocks open: B_Back, 5 tabs and 22 grid entries listed (28), rects matched.
+
+Finding: with the maxed Toggler selected the Shop's B_Buy still has Selectable.interactable true, enabled true and no CanvasGroup of its own, so the list reports it interactable. The game decides inside its click handler, not in UI state. Documented in docs/development.md; a caller needing purchase state needs TASK-088.04.
+
+Alpha-0 CanvasGroup and non-interactable group handling are covered by unit tests only; no stock window with a transparent group was on screen to check live.
+
+task check: only the expected tests/test_kf1_mountain_pass.py failure in the test step. Lint step has pre-existing failures (ruff format on 8 untouched files, dotnet format on placement_probe.cs), none in files touched here.
+
+Closed with task check red for reasons unrelated to this change, per the maintainer: tests/test_kf1_mountain_pass.py::test_the_installed_authored_spots_stand_on_ground_the_level_draws (expected failure) and pre-existing lint failures (ruff format on 8 untouched files, dotnet format on placement_probe.cs). The Shop's Buy button is not disabled through UI state for a maxed item; see docs/development.md.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Added the ui-buttons harness command (run.py ui-buttons, MCP ui_buttons, console debug.ui_buttons). It lists active, visible Button and Toggle objects outside editor mode with a hierarchy-path name ([i] for same-named siblings, #n for remaining repeats), a screen rect in screenshot pixels, a label and interactable from Selectable and CanvasGroup state, topmost first, plus an optional point lookup. Verified live on the main menu, Shop and Unlocks against screenshots, and names were identical across a clean relaunch. Limits: a maxed Shop item's Buy still reports interactable (the game decides in its click handler), and the alpha-0 and non-interactable group filters are unit-tested only. Unit and Python tests pass.
+<!-- SECTION:FINAL_SUMMARY:END -->

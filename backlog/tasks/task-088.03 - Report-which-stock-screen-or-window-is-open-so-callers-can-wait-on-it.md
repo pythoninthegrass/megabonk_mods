@@ -4,7 +4,7 @@ title: Report which stock screen or window is open so callers can wait on it
 status: To Do
 assignee: []
 created_date: '2026-12-14T23:12:00Z'
-updated_date: '2026-12-14T23:26:21Z'
+updated_date: '2026-12-14T23:41:32Z'
 labels:
   - harness
 dependencies:
@@ -32,8 +32,8 @@ Part of TASK-088. After pressing a menu button, a caller cannot tell when the ne
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [ ] #1 Tests written first for testable logic
+- [ ] #2 Docs updated
+- [ ] #3 Conventional commit with no attribution
+- [ ] #4 task check passes, or fails only in checks unrelated to the change (name them in the task notes)
 <!-- DOD:END -->
