@@ -302,6 +302,8 @@ public static class DevHarness
                 return Teleport(command.Teleport);
             case HarnessCommandKind.Item:
                 return PlayerItems.Apply(command.Item);
+            case HarnessCommandKind.Gold:
+                return PlayerGold.Apply(command.Gold);
             case HarnessCommandKind.GrindSlide:
                 return GrindSlide(command.Held);
             case HarnessCommandKind.FallDamage:

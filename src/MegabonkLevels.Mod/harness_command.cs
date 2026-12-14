@@ -50,6 +50,7 @@ public enum HarnessCommandKind
     Palette,
     QueryObjects,
     Item,
+    Gold,
     GrindSlide,
     FallDamage,
     MusicProbe,
@@ -104,6 +105,14 @@ public sealed class ItemArgs
     public string Name { get; init; }
 
     public int? Amount { get; init; }
+}
+
+// The gold to set; a null Amount with Max false reads it, and Max asks for the largest value the HUD and shop accept.
+public sealed class GoldArgs
+{
+    public int? Amount { get; init; }
+
+    public bool Max { get; init; }
 }
 
 // Which interactable to activate: null Type means nearest, null MaxDistance means unbounded, Force bypasses CanInteract.
@@ -162,11 +171,13 @@ public sealed class Kf1LightArgs
 }
 
 // A parsed dev-harness command file; see docs/development.md for the wire format.
-public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Path, CameraPose Pose = default, bool Enabled = false, string Name = null, InputArgs Input = null, TeleportArgs Teleport = null, int Choice = 0, QueryArgs Query = null, LoadOverrides Overrides = default, ItemArgs Item = null, bool? Held = null, DamageArgs Damage = null, PerfArgs Perf = null, int? Offer = null, bool Skip = false, InteractArgs Interact = null, NewLevelArgs? NewLevel = null, string KillTarget = null, MusicArgs Music = null, string Line = null, Kf1LightArgs Kf1Light = null)
+public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Path, CameraPose Pose = default, bool Enabled = false, string Name = null, InputArgs Input = null, TeleportArgs Teleport = null, int Choice = 0, QueryArgs Query = null, LoadOverrides Overrides = default, ItemArgs Item = null, GoldArgs Gold = null, bool? Held = null, DamageArgs Damage = null, PerfArgs Perf = null, int? Offer = null, bool Skip = false, InteractArgs Interact = null, NewLevelArgs? NewLevel = null, string KillTarget = null, MusicArgs Music = null, string Line = null, Kf1LightArgs Kf1Light = null)
 {
     public const int MaxTypeLength = 200;
 
     public const int MaxItemAmount = 999;
+
+    public const int MaxGoldAmount = int.MaxValue;
 
 
     // Returns false with a human-readable error instead of throwing, so a bad file can never crash the game.
@@ -307,6 +318,8 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
                 return TryParseUiTree(root, out command, out error);
             case "item":
                 return TryParseItem(root, out command, out error);
+            case "gold":
+                return TryParseGold(root, out command, out error);
             case "grind-slide":
                 return TryParseGrindSlide(root, out command, out error);
             case "fall-damage":
@@ -434,6 +447,34 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
         }
 
         command = new HarnessCommand(HarnessCommandKind.Camera, null, new CameraPose(p[0], p[1], p[2], r[0], r[1], r[2]));
+        return true;
+    }
+
+    private static bool TryParseGold(JsonObject root, out HarnessCommand command, out string error)
+    {
+        command = default;
+
+        int? amount = null;
+        var max = false;
+        if (root.TryGetPropertyValue("amount", out var node) && node != null)
+        {
+            if (node is JsonValue value && value.TryGetValue(out string text) && text == "max")
+            {
+                max = true;
+            }
+            else if (node is JsonValue number && number.TryGetValue(out int parsed) && parsed >= 0)
+            {
+                amount = parsed;
+            }
+            else
+            {
+                error = "field 'amount' must be a non-negative integer or \"max\"";
+                return false;
+            }
+        }
+
+        command = new HarnessCommand(HarnessCommandKind.Gold, null, Gold: new GoldArgs { Amount = amount, Max = max });
+        error = null;
         return true;
     }
 

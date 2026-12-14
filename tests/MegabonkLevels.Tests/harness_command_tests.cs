@@ -1104,6 +1104,68 @@ public class HarnessCommandTests
         Assert.Contains(field, error);
     }
 
+    [Fact]
+    public void TryParse_GoldWithoutAmount_IsARead()
+    {
+        var ok = HarnessCommand.TryParse("""{"command":"gold"}""", out var command, out var error);
+
+        Assert.True(ok);
+        Assert.Null(error);
+        Assert.Equal(HarnessCommandKind.Gold, command.Kind);
+        Assert.Equal("gold", command.Name);
+        Assert.Null(command.Gold.Amount);
+        Assert.False(command.Gold.Max);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(250)]
+    [InlineData(HarnessCommand.MaxGoldAmount)]
+    public void TryParse_GoldWithAmount_ReturnsTheExactAmount(int amount)
+    {
+        var ok = HarnessCommand.TryParse($$"""{"command":"gold","amount":{{amount}}}""", out var command, out var error);
+
+        Assert.True(ok);
+        Assert.Null(error);
+        Assert.Equal(amount, command.Gold.Amount);
+        Assert.False(command.Gold.Max);
+    }
+
+    [Fact]
+    public void TryParse_GoldWithMax_RequestsTheCap()
+    {
+        var ok = HarnessCommand.TryParse("""{"command":"gold","amount":"max"}""", out var command, out var error);
+
+        Assert.True(ok);
+        Assert.Null(error);
+        Assert.True(command.Gold.Max);
+        Assert.Null(command.Gold.Amount);
+    }
+
+    [Theory]
+    [InlineData("""{"command":"gold","amount":-1}""")]
+    [InlineData("""{"command":"gold","amount":1.5}""")]
+    [InlineData("""{"command":"gold","amount":"lots"}""")]
+    [InlineData("""{"command":"gold","amount":"MAX"}""")]
+    [InlineData("""{"command":"gold","amount":true}""")]
+    [InlineData("""{"command":"gold","amount":2147483648}""")]
+    public void TryParse_GoldWithBadAmount_FailsNamingTheField(string json)
+    {
+        var ok = HarnessCommand.TryParse(json, out _, out var error);
+
+        Assert.False(ok);
+        Assert.Contains("amount", error);
+    }
+
+    [Fact]
+    public void TryParse_GoldAboveTheCap_Fails()
+    {
+        var ok = HarnessCommand.TryParse($$"""{"command":"gold","amount":{{HarnessCommand.MaxGoldAmount + 1L}}}""", out _, out var error);
+
+        Assert.False(ok);
+        Assert.Contains("amount", error);
+    }
+
     [Theory]
     [InlineData("true", true)]
     [InlineData("false", false)]
