@@ -177,7 +177,7 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
 
     public const int MaxItemAmount = 999;
 
-    public const int MaxGoldAmount = int.MaxValue;
+    public const int MaxGoldAmount = 2_000_000_000;
 
 
     // Returns false with a human-readable error instead of throwing, so a bad file can never crash the game.
@@ -462,13 +462,13 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
             {
                 max = true;
             }
-            else if (node is JsonValue number && number.TryGetValue(out int parsed) && parsed >= 0)
+            else if (node is JsonValue number && number.TryGetValue(out int parsed) && parsed >= 0 && parsed <= MaxGoldAmount)
             {
                 amount = parsed;
             }
             else
             {
-                error = "field 'amount' must be a non-negative integer or \"max\"";
+                error = $"field 'amount' must be an integer from 0 to {MaxGoldAmount} or \"max\"";
                 return false;
             }
         }

@@ -14,7 +14,7 @@ public static class PlayerGold
         if (args.Max || args.Amount.HasValue)
         {
             var target = args.Max ? HarnessCommand.MaxGoldAmount : args.Amount.Value;
-            inventory.ChangeGold(checked((int)Math.Clamp((long)target - before, int.MinValue, int.MaxValue)));
+            Set(inventory, target);
         }
 
         return new JsonObject
@@ -22,5 +22,22 @@ public static class PlayerGold
             ["before"] = before,
             ["after"] = inventory.goldInt,
         };
+    }
+
+    // The game caps gold per frame; clearing the frame counter lets one command apply a large delta in chunks.
+    private static void Set(PlayerInventory inventory, int target)
+    {
+        var chunk = Math.Max(1, PlayerInventory.maxGoldPerFrame);
+        while (inventory.goldInt != target)
+        {
+            var previous = inventory.goldInt;
+            var delta = Math.Clamp(target - inventory.goldInt, -chunk, chunk);
+            PlayerInventory.goldThisFrame = 0;
+            inventory.ChangeGold(delta);
+            if (inventory.goldInt == previous)
+            {
+                throw new InvalidOperationException($"gold stuck at {previous}; the game refused a change of {delta}");
+            }
+        }
     }
 }
