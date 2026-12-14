@@ -1,10 +1,10 @@
 ---
 id: TASK-087.01
 title: 'Dev harness: gold command reads or sets the player''s gold'
-status: Done
+status: In Progress
 assignee: []
 created_date: '2026-12-14T22:39:24Z'
-updated_date: '2026-12-14T22:50:39Z'
+updated_date: '2026-12-14T22:50:45Z'
 labels:
   - harness
 dependencies: []
@@ -31,7 +31,7 @@ Route and shop checks against the shipped game need a player with enough gold, w
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [x] #1 task check passes
+- [ ] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [ ] #3 Docs updated
 - [x] #4 Conventional commit with no attribution
@@ -58,6 +58,8 @@ Live findings: ChangeGold throws 'Stats should only increment' when its delta is
 Chest purchase: with gold set by the command, the maintainer clicked OPEN on a chest. The chest price rose from 30 to 72 and two items appeared, so the purchase went through on the set balance. The exact deduction was not isolated because pickups raised gold while the game ran; a clean number needs a paused read before and after the click.
 
 task check: 3,371 passed, 1 skipped, 1 expected failure, 1 failed. The failure is tests/test_kf1_mountain_pass.py::test_the_installed_authored_spots_stand_on_ground_the_level_draws, which fails identically on d063a8d, the commit before any gold change, so it does not come from this work. AC #4 (no live player is rejected) was satisfied by the maintainer's run. Docs for the command are left to TASK-087.03, which owns the harness command table, so Definition of Done item 3 stays unchecked here.
+
+Status reverted from Done: task check has one failing test (the KF1 mountain pass reachability test), so the Definition of Done item 'task check passes' is not met. The failure predates this work.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
