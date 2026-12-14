@@ -4,7 +4,7 @@ title: Drive and read the game's stock menus through the harness
 status: To Do
 assignee: []
 created_date: '2026-12-14T23:11:59Z'
-updated_date: '2026-12-14T23:12:05Z'
+updated_date: '2026-12-14T23:42:13Z'
 labels:
   - harness
 dependencies:
@@ -30,8 +30,8 @@ Checks on the shipped game's own screens (main menu, Shop, Unlocks, death summar
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [ ] #1 Tests written first for testable logic
+- [ ] #2 Docs updated
+- [ ] #3 Conventional commit with no attribution
+- [ ] #4 task check passes, or fails only in checks unrelated to the change (name them in the task notes)
 <!-- DOD:END -->
