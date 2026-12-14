@@ -411,6 +411,13 @@ public sealed class ConsoleCommandRegistry
                 2 when Float(args[0], out var x) && Float(args[1], out var y) => Command(new HarnessCommand(HarnessCommandKind.UiTree, null, Input: new InputArgs { Action = "ui-tree", X = x, Y = y })),
                 _ => NoMatch(),
             }));
+        registry.Add(new ConsoleVerb("debug.ui_buttons", "list the game's own buttons, or the one at a pixel", true, (args, _, _) =>
+            args.Count switch
+            {
+                0 => Command(new HarnessCommand(HarnessCommandKind.UiButtons, null, Input: new InputArgs { Action = "ui-buttons" })),
+                2 when Float(args[0], out var x) && Float(args[1], out var y) => Command(new HarnessCommand(HarnessCommandKind.UiButtons, null, Input: new InputArgs { Action = "ui-buttons", X = x, Y = y })),
+                _ => NoMatch(),
+            }));
         registry.Add(new ConsoleVerb("debug.click_widget", "click the named editor widget", true, (args, _, _) =>
             args.Count == 1 && args[0].Length > 0
                 ? Command(new HarnessCommand(HarnessCommandKind.ClickWidget, null, Input: new InputArgs { Action = "click-widget", Text = args[0] }))

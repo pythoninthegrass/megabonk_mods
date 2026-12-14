@@ -56,6 +56,7 @@ Usage:
     run.py list-levels             Print the saved custom-level files and their directory
     run.py palette                 Print every palette entry for the loaded map as [id, name, category, map] rows
     run.py query-objects <TYPE>    Print the live assets of a UnityEngine.Object type as JSON; --fields and --depth
+    run.py ui-buttons [X Y]        Print the game's own buttons (menus, Shop, Unlocks, death summary) with names, rects and interactable, and the one at X Y when given
     run.py click-widget <name>     Click an editor widget by name (names come from ui-tree), without pixel coordinates
     run.py type <text>             Type text into the focused field (\\b is backspace, \\n is return), at most 200 characters
     run.py teleport X Y Z          Move the player's feet to a world position and print the position reached
@@ -668,6 +669,13 @@ def build_new_level_command(
 
 def build_ui_tree_command(position: tuple[float, float] | None = None) -> dict[str, object]:
     payload: dict[str, object] = {"command": "ui-tree"}
+    if position is not None:
+        payload["x"], payload["y"] = position
+    return payload
+
+
+def build_ui_buttons_command(position: tuple[float, float] | None = None) -> dict[str, object]:
+    payload: dict[str, object] = {"command": "ui-buttons"}
     if position is not None:
         payload["x"], payload["y"] = position
     return payload
@@ -1750,6 +1758,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     mouse.add_argument("--delta", type=float, help="wheel notches for scroll, positive up (toward older console lines)")
     ui_tree = sub.add_parser("ui-tree")
     ui_tree.add_argument("position", type=float, nargs="*", metavar="X Y", help="screenshot pixels, origin top left")
+    ui_buttons = sub.add_parser("ui-buttons")
+    ui_buttons.add_argument("position", type=float, nargs="*", metavar="X Y", help="screenshot pixels, origin top left")
     material_dump = sub.add_parser("material-dump")
     material_dump.add_argument("object", nargs="?", help="substring of an object or ancestor name; defaults to Warehouse")
     kf1_light = sub.add_parser("kf1-light")
@@ -1906,6 +1916,12 @@ def ui_tree_payload(args: argparse.Namespace) -> dict[str, object]:
     if len(args.position) not in (0, 2):
         raise SystemExit("ui-tree: give both X and Y, or neither")
     return build_ui_tree_command((args.position[0], args.position[1]) if args.position else None)
+
+
+def ui_buttons_payload(args: argparse.Namespace) -> dict[str, object]:
+    if len(args.position) not in (0, 2):
+        raise SystemExit("ui-buttons: give both X and Y, or neither")
+    return build_ui_buttons_command((args.position[0], args.position[1]) if args.position else None)
 
 
 def material_dump_payload(args: argparse.Namespace) -> dict[str, object]:
@@ -2302,6 +2318,8 @@ def main(argv: list[str] | None = None) -> int:
             ok = send_printing_result(harness, build_command("shader-report"), args.timeout)
         case "ui-tree":
             ok = send_printing_result(harness, ui_tree_payload(args), args.timeout)
+        case "ui-buttons":
+            ok = send_printing_result(harness, ui_buttons_payload(args), args.timeout)
         case "material-dump":
             ok = send_printing_result(harness, material_dump_payload(args), args.timeout)
         case "kf1-light":

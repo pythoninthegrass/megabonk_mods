@@ -1588,6 +1588,21 @@ def test_build_ui_tree_command_includes_the_point_only_when_given() -> None:
     assert run.build_ui_tree_command((10.0, 20.0)) == {"command": "ui-tree", "x": 10.0, "y": 20.0}
 
 
+def test_build_ui_buttons_command_includes_the_point_only_when_given() -> None:
+    assert run.build_ui_buttons_command() == {"command": "ui-buttons"}
+    assert run.build_ui_buttons_command((10.0, 20.0)) == {"command": "ui-buttons", "x": 10.0, "y": 20.0}
+
+
+def test_ui_buttons_payload_maps_the_subcommand() -> None:
+    assert run.ui_buttons_payload(run.parse_args(["ui-buttons"])) == {"command": "ui-buttons"}
+    assert run.ui_buttons_payload(run.parse_args(["ui-buttons", "5", "6"])) == {"command": "ui-buttons", "x": 5.0, "y": 6.0}
+
+
+def test_ui_buttons_payload_rejects_half_a_point() -> None:
+    with pytest.raises(SystemExit, match="both X and Y"):
+        run.ui_buttons_payload(run.parse_args(["ui-buttons", "5"]))
+
+
 def test_widget_payloads_map_the_subcommands() -> None:
     assert run.click_widget_payload(run.parse_args(["click-widget", "Save"])) == {"command": "click-widget", "name": "Save"}
     assert run.ui_tree_payload(run.parse_args(["ui-tree"])) == {"command": "ui-tree"}

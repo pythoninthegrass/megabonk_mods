@@ -406,6 +406,8 @@ INPUT_TOOL_CASES = [
     ("press_death_confirm", {}, {"command": "press-death-confirm"}),
     ("press_summary_restart", {}, {"command": "press-summary-restart"}),
     ("click_widget", {"name": "Save"}, {"command": "click-widget", "name": "Save"}),
+    ("ui_buttons", {}, {"command": "ui-buttons"}),
+    ("ui_buttons", {"x": 120, "y": 35}, {"command": "ui-buttons", "x": 120, "y": 35}),
     ("ui_tree", {}, {"command": "ui-tree"}),
     ("ui_tree", {"x": 120, "y": 35}, {"command": "ui-tree", "x": 120, "y": 35}),
     ("type_text", {"text": "chest"}, {"command": "type", "text": "chest"}),
@@ -569,6 +571,7 @@ async def test_input_tool_rejection_surfaces_the_error(tmp_path, monkeypatch, to
         ("mouse", {"action": "scroll"}, "delta"),
         ("mouse", {"action": "click", "delta": 1}, "delta"),
         ("ui_tree", {"x": 5}, "both or neither"),
+        ("ui_buttons", {"x": 5}, "both or neither"),
         ("key", {"key": "R", "modifiers": ["LeftShift"], "action": "down"}, "modifiers"),
     ],
 )

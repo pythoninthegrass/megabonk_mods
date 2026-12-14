@@ -216,6 +216,7 @@ public class ConsoleCommandRegistryTests
     [InlineData("debug.heartbeat on")]
     [InlineData("debug.cells on")]
     [InlineData("debug.ui_tree")]
+    [InlineData("debug.ui_buttons")]
     [InlineData("debug.click_widget Save")]
     [InlineData("app.quit")]
     [InlineData("qqq")]
@@ -886,6 +887,19 @@ public class ConsoleCommandRegistryTests
 
         Assert.Equal("MapData", query.TypeName);
         Assert.Equal(new[] { "eMap", "stages" }, query.Fields);
+    }
+
+    [Fact]
+    public void Bind_DebugUiButtonsNeedsBothOrNeitherCoordinate()
+    {
+        var plain = ConsoleCommandRegistry.Default.Bind("debug.ui_buttons", DevState(true), Toggles()).Command.Value;
+        Assert.Equal(HarnessCommandKind.UiButtons, plain.Kind);
+
+        var buttons = ConsoleCommandRegistry.Default.Bind("debug.ui_buttons 960 540", DevState(true), Toggles()).Command.Value;
+        Assert.Equal(960f, buttons.Input.X);
+        Assert.Equal(540f, buttons.Input.Y);
+
+        AssertBindFails("debug.ui_buttons 960");
     }
 
     [Fact]

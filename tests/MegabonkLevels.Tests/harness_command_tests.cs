@@ -890,6 +890,36 @@ public class HarnessCommandTests
     }
 
     [Fact]
+    public void TryParse_UiButtons_NeedsNoArguments()
+    {
+        var ok = HarnessCommand.TryParse("""{"command":"ui-buttons"}""", out var command, out _);
+
+        Assert.True(ok);
+        Assert.Equal(HarnessCommandKind.UiButtons, command.Kind);
+        Assert.Null(command.Input.X);
+        Assert.Null(command.Input.Y);
+    }
+
+    [Fact]
+    public void TryParse_UiButtons_ReadsAPoint()
+    {
+        var ok = HarnessCommand.TryParse("""{"command":"ui-buttons","x":120,"y":35.5}""", out var command, out _);
+
+        Assert.True(ok);
+        Assert.Equal(120f, command.Input.X);
+        Assert.Equal(35.5f, command.Input.Y);
+    }
+
+    [Theory]
+    [InlineData("""{"command":"ui-buttons","x":1}""")]
+    [InlineData("""{"command":"ui-buttons","y":1}""")]
+    public void TryParse_UiButtons_RejectsAHalfPoint(string json)
+    {
+        Assert.False(HarnessCommand.TryParse(json, out _, out var error));
+        Assert.Contains("missing number field", error);
+    }
+
+    [Fact]
     public void TryParse_QueryObjects_ReadsTypeAndFields()
     {
         var ok = HarnessCommand.TryParse("""{"command":"query-objects","type":"MapData","fields":["eMap","icon"]}""", out var command, out var error);

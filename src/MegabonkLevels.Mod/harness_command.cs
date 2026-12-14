@@ -44,6 +44,7 @@ public enum HarnessCommandKind
     Interact,
     ClickWidget,
     UiTree,
+    UiButtons,
     SaveLevel,
     NewLevel,
     ListLevels,
@@ -324,6 +325,8 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
                 return TryParseQueryObjects(root, out command, out error);
             case "ui-tree":
                 return TryParseUiTree(root, out command, out error);
+            case "ui-buttons":
+                return TryParseUiTree(root, out command, out error, HarnessCommandKind.UiButtons, "ui-buttons");
             case "item":
                 return TryParseItem(root, out command, out error);
             case "gold":
@@ -1191,7 +1194,7 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
         return true;
     }
 
-    private static bool TryParseUiTree(JsonObject root, out HarnessCommand command, out string error)
+    private static bool TryParseUiTree(JsonObject root, out HarnessCommand command, out string error, HarnessCommandKind kind = HarnessCommandKind.UiTree, string action = "ui-tree")
     {
         command = default;
 
@@ -1201,7 +1204,7 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
             return false;
         }
 
-        command = new HarnessCommand(HarnessCommandKind.UiTree, null, Input: new InputArgs { Action = "ui-tree", X = x, Y = y });
+        command = new HarnessCommand(kind, null, Input: new InputArgs { Action = action, X = x, Y = y });
         return true;
     }
 

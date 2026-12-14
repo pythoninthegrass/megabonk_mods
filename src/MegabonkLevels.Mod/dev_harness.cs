@@ -284,6 +284,8 @@ public static class DevHarness
                 break;
             case HarnessCommandKind.UiTree:
                 return UiTree(command.Input);
+            case HarnessCommandKind.UiButtons:
+                return StockUiReader.Read(command.Input.X, command.Input.Y);
             case HarnessCommandKind.ClickWidget:
                 return ClickWidget(command.Input.Text);
             case HarnessCommandKind.SaveLevel:

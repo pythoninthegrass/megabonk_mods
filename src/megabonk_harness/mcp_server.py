@@ -462,6 +462,15 @@ async def ui_tree(x: float | None = None, y: float | None = None) -> CallToolRes
 
 
 @mcp.tool()
+async def ui_buttons(x: float | None = None, y: float | None = None) -> CallToolResult:
+    """List the game's own active, visible buttons (main menu, Shop, Unlocks, death summary, reward windows) as {name, label, kind, x, y, width, height, interactable}, topmost first, in screenshot pixels (the space of the screenshot and mouse tools). Names are the hierarchy path from the scene root, with [i] among same-named siblings and #n for any remaining repeat, so they stay the same across launches; label is the button's text. interactable comes from the game's own state (Selectable and every CanvasGroup above it). Give both x and y to also get `at`, the name of the topmost listed button under that pixel (null over empty space). Works outside editor mode; it only reads, so pressing is a separate step."""
+    if (x is None) != (y is None):
+        raise ToolError("ui_buttons: give both or neither of x and y")
+    position = (x, y) if x is not None and y is not None else None
+    return await _command(_harness(), run.build_ui_buttons_command(position), TIMEOUT)
+
+
+@mcp.tool()
 async def material_dump(object: str | None = None) -> CallToolResult:  # noqa: A002
     """Dump the shader, keywords, textures and colours of every material under the scene objects whose own or ancestor name contains `object` (case-insensitive, default Warehouse), with counts of shaders, keyword sets and materials with no texture. Use it to find out why a pack mesh renders flat white; compare the keywords with a textured game material (shader_report lists those)."""
     return await _command(_harness(), run.build_material_dump_command(object), TIMEOUT)
