@@ -1,16 +1,18 @@
 #include "render.h"
+#include "sprite_assets.h"
 #include "sweep.h"
 
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #ifdef COMBAT_PROFILE_PHASES
 #include "profile_timing.h"
 #include <vr/vr_platform.h>
 #endif
 #ifdef COMBAT_DESKTOP
 #include "desktop.h"
-#include <stdlib.h>
 typedef struct { float x, y, z; unsigned color; } Vertex;
 #define vita2d_draw_rectangle desktop_rectangle
 #define vita2d_pgf_draw_text(f, x, y, c, s, text) desktop_text(x, y, c, s, "%s", text)
@@ -20,6 +22,7 @@ typedef struct { float x, y, z; unsigned color; } Vertex;
 #define ACTION "E"
 #define CLAIM "B"
 #else
+#include <vr/vr_platform.h>
 #include <vita2d.h>
 typedef vita2d_color_vertex Vertex;
 #define CONFIRM "Cross"
@@ -68,6 +71,111 @@ _Static_assert(MAX_VERTICES * sizeof(Vertex) < VITA2D_POOL_BYTES, "vertices exce
 #endif
 static const unsigned ink = 0xff24201a, paper = 0xffececde, accent = 0xff9bde81;
 
+static unsigned char *sprite_pixels;
+static unsigned sprite_tex_w, sprite_tex_h;
+static bool sprite_loaded = false;
+#ifdef COMBAT_DESKTOP
+#define sprite_log(...) printf(__VA_ARGS__)
+#else
+#define sprite_log(...) vr_log(VR_LOG_INFO, __VA_ARGS__)
+#endif
+#ifdef COMBAT_DESKTOP
+static SDL_Texture *sprite_texture;
+#else
+static vita2d_texture *sprite_texture;
+#endif
+
+static unsigned char *sprite_read_file(const char *path, size_t *size)
+{
+    FILE *file = fopen(path, "rb");
+    if (!file)
+        return NULL;
+    fseek(file, 0, SEEK_END);
+    const long length = ftell(file);
+    fseek(file, 0, SEEK_SET);
+    if (length <= 0) {
+        fclose(file);
+        return NULL;
+    }
+    unsigned char *data = malloc((size_t)length);
+    if (!data || fread(data, 1, (size_t)length, file) != (size_t)length) {
+        free(data);
+        fclose(file);
+        return NULL;
+    }
+    fclose(file);
+    *size = (size_t)length;
+    return data;
+}
+
+// Prototype scope is one user-supplied sprite: desktop reads MEGABONK_SPRITE,
+// Vita loads the fixed ux0 path the asset loader will later generalize.
+static void sprite_upload(void)
+{
+    if (sprite_loaded)
+        return;
+    sprite_loaded = true;
+#ifdef COMBAT_DESKTOP
+    const char *path = getenv("MEGABONK_SPRITE");
+#else
+    const char *path = "ux0:data/megabonk-vita-offline/sprites/fox.png";
+#endif
+    if (!path)
+        return;
+    size_t size = 0;
+    unsigned char *data = sprite_read_file(path, &size);
+    if (!data) {
+        sprite_log("sprite: read failed %s\n", path);
+        return;
+    }
+    unsigned width = 0, height = 0;
+    if (!sprite_png_decode_rgba(data, size, &width, &height, &sprite_pixels)) {
+        sprite_log("sprite: decode failed %s\n", path);
+        free(data);
+        return;
+    }
+    free(data);
+    sprite_tex_w = width;
+    sprite_tex_h = height;
+#ifdef COMBAT_DESKTOP
+    sprite_texture = SDL_CreateTexture(
+        desktop_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, (int)width, (int)height);
+    if (sprite_texture)
+        SDL_UpdateTexture(sprite_texture, NULL, sprite_pixels, (int)width * 4);
+#else
+    // A8B8G8R8 (U8U8U8U8_ABGR) matches stb's little-endian R,G,B,A memory order.
+    sprite_texture = vita2d_create_empty_texture_format(width, height, SCE_GXM_TEXTURE_FORMAT_A8B8G8R8);
+    if (sprite_texture) {
+        unsigned char *target = vita2d_texture_get_datap(sprite_texture);
+        for (unsigned row = 0; row < height; ++row)
+            memcpy(target + (size_t)row * width * 4, sprite_pixels + (size_t)row * width * 4, (size_t)width * 4);
+    }
+    sprite_log("sprite: decoded=%ux%u texture=%p\n", sprite_tex_w, sprite_tex_h, (void *)sprite_texture);
+#endif
+}
+
+static void draw_player_sprite(const Combat *game, const Scene *scene)
+{
+    if (!sprite_texture)
+        return;
+    float head_x, head_y, feet_x, feet_y;
+    sprite_project(game->player.x - 0.38f, 1.35f, game->player.z, scene->center.x, scene->center.z, scene->zoom,
+        scene->camera_height, &head_x, &head_y);
+    sprite_project(game->player.x + 0.38f, 0, game->player.z, scene->center.x, scene->center.z, scene->zoom,
+        scene->camera_height, &feet_x, &feet_y);
+    const float x = head_x < feet_x ? head_x : feet_x;
+    const float y = head_y < feet_y ? head_y : feet_y;
+    const float w = feet_x - head_x;
+    const float h = feet_y - head_y;
+#ifdef COMBAT_DESKTOP
+    const SDL_Rect dest = {(int)x, (int)y, (int)w, (int)h};
+    SDL_RenderCopy(desktop_renderer, sprite_texture, NULL, &dest);
+#else
+    vita2d_draw_texture_part_scale(sprite_texture, x, y, 0, 0, (float)sprite_tex_w, (float)sprite_tex_h,
+        w / (float)sprite_tex_w, h / (float)sprite_tex_h);
+#endif
+}
+
 #ifndef COMBAT_DESKTOP
 #ifdef COMBAT_RUNTIME
 static vita2d_font *font;
@@ -92,20 +200,21 @@ bool render_init(void)
     }
     vita2d_set_vblank_wait(1);
     vita2d_set_clear_color(0xff343529);
+    sprite_upload();
     return true;
 }
 #endif
 
 static void vertex(Scene *scene, Point p, unsigned color)
 {
-    const float x = p.x - scene->center.x, z = p.z - scene->center.z;
-#ifdef COMBAT_FOREST_RUN
-    p.y -= scene->camera_height;
-#endif
+    float sx, sy;
+    sprite_project(p.x, p.y, p.z, scene->center.x, scene->center.z, scene->zoom, scene->camera_height, &sx, &sy);
+    const float z = p.z - scene->center.z;
+    const float y = p.y - scene->camera_height;
     scene->vertices[scene->count++] = (Vertex){
-        WIDTH / 2 + x * scene->zoom,
-        HEIGHT / 2 + (0.68f * z - 0.73f * p.y) * scene->zoom,
-        0.25f + (0.73f * z + 0.68f * p.y) / 384,
+        sx,
+        sy,
+        0.25f + (0.73f * z + 0.68f * y) / 384,
         color,
     };
 }
@@ -242,6 +351,7 @@ static int compare_depth(const void *a, const void *b)
 
 static bool draw_world(const Combat *game)
 {
+    sprite_upload();
 #ifdef COMBAT_DESKTOP
     static Vertex vertices[MAX_VERTICES];
 #endif
@@ -290,7 +400,8 @@ static bool draw_world(const Combat *game)
         }
     }
 #endif
-    box(&scene, game->player, 0, 0.38f, 1.35f, 0.38f, accent);
+    if (!sprite_texture)
+        box(&scene, game->player, 0, 0.38f, 1.35f, 0.38f, accent);
     if (scene.overflow)
         return false;
 #ifdef COMBAT_DESKTOP
@@ -335,11 +446,13 @@ static bool draw_world(const Combat *game)
         triangles[i].position = (SDL_FPoint){v.x, v.y};
         triangles[i].color = (SDL_Color){v.color, v.color >> 8, v.color >> 16, 255};
     }
-    return SDL_RenderGeometry(desktop_renderer, NULL, triangles, scene.count, NULL, 0) == 0;
+    const bool submitted = SDL_RenderGeometry(desktop_renderer, NULL, triangles, scene.count, NULL, 0) == 0;
 #else
     vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLES, scene.vertices, scene.count);
-    return true;
+    const bool submitted = true;
 #endif
+    draw_player_sprite(game, &scene);
+    return submitted;
 }
 
 static void panel(const char *title)
@@ -538,6 +651,9 @@ void render_end(void)
 #else
     vita2d_free_pgf(font);
 #endif
+    if (sprite_texture)
+        vita2d_free_texture(sprite_texture);
+    free(sprite_pixels);
     vita2d_fini();
 }
 #endif

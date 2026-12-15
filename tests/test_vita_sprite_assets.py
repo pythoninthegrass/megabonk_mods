@@ -1,0 +1,27 @@
+import os
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "vita" / "combat"
+
+
+def test_sprite_assets_fixture(tmp_path):
+    binary = tmp_path / "test_sprite_assets"
+    subprocess.run(
+        [
+            os.environ.get("CC", "cc"),
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            f"-I{SOURCE}",
+            str(SOURCE / "test_sprite_assets.c"),
+            str(SOURCE / "sprite_assets.c"),
+            "-lm",
+            "-o",
+            str(binary),
+        ],
+        check=True,
+    )
+    subprocess.run([binary], check=True, cwd=tmp_path)
