@@ -419,6 +419,10 @@ INPUT_TOOL_CASES = [
     ("silver", {}, {"command": "silver"}),
     ("silver", {"amount": 0}, {"command": "silver", "amount": 0}),
     ("silver", {"amount": 1000}, {"command": "silver", "amount": 1000}),
+    ("gold", {}, {"command": "gold"}),
+    ("gold", {"amount": 0}, {"command": "gold", "amount": 0}),
+    ("gold", {"amount": 500}, {"command": "gold", "amount": 500}),
+    ("gold", {"amount": "max"}, {"command": "gold", "amount": "max"}),
     ("grind_slide", {"held": True}, {"command": "grind-slide", "held": True}),
     ("grind_slide", {"held": False}, {"command": "grind-slide", "held": False}),
     ("grind_slide", {}, {"command": "grind-slide"}),
@@ -490,6 +494,27 @@ async def test_silver_with_a_bad_amount_is_a_tool_error_and_sends_nothing(tmp_pa
     try:
         async with Client(mcp_server.mcp) as client:
             result = await client.call_tool("silver", args)
+    finally:
+        stop.set()
+    assert result.is_error
+    assert seen == []
+
+
+@pytest.mark.parametrize(
+    "args", [{"amount": -1}, {"amount": 2_000_000_001}, {"amount": "lots"}, {"amount": "5"}, {"amount": True}, {"amount": 1.0}]
+)
+async def test_gold_with_a_bad_amount_is_a_tool_error_and_sends_nothing(tmp_path, monkeypatch, args) -> None:
+    harness = setup_harness(tmp_path, monkeypatch)
+    seen = []
+
+    def responder(payload):
+        seen.append(payload)
+        return ok_result(payload, {})
+
+    stop = start_fake_mod(harness, responder)
+    try:
+        async with Client(mcp_server.mcp) as client:
+            result = await client.call_tool("gold", args)
     finally:
         stop.set()
     assert result.is_error

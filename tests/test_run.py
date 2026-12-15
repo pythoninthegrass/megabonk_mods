@@ -658,6 +658,41 @@ def test_silver_prints_the_result_json(capsys) -> None:
     assert json.loads(printed) == {"before": 14288, "after": 14288}
 
 
+def test_build_gold_command_reads_without_an_amount_and_sets_with_one() -> None:
+    assert run.build_gold_command() == {"command": "gold"}
+    assert run.build_gold_command(0) == {"command": "gold", "amount": 0}
+    assert run.build_gold_command(500) == {"command": "gold", "amount": 500}
+    assert run.build_gold_command(run.MAX_GOLD_AMOUNT) == {"command": "gold", "amount": run.MAX_GOLD_AMOUNT}
+    assert run.build_gold_command("max") == {"command": "gold", "amount": "max"}
+
+
+@pytest.mark.parametrize("amount", [-1, 1.5, True, "5", "lots", run.MAX_GOLD_AMOUNT + 1])
+def test_gold_builder_rejects_invalid_amount(amount) -> None:
+    with pytest.raises(ValueError, match="integer.*2000000000.*max"):
+        run.build_gold_command(amount)
+
+
+@pytest.mark.parametrize("amount", ["-1", "1.5", "five", "MAX", str(run.MAX_GOLD_AMOUNT + 1)])
+def test_gold_cli_rejects_invalid_amount(amount) -> None:
+    with pytest.raises(SystemExit):
+        run.parse_args(["gold", amount])
+
+
+def test_gold_payload_maps_the_subcommand() -> None:
+    assert run.gold_payload(run.parse_args(["gold"])) == {"command": "gold"}
+    assert run.gold_payload(run.parse_args(["gold", "0"])) == {"command": "gold", "amount": 0}
+    assert run.gold_payload(run.parse_args(["gold", "500"])) == {"command": "gold", "amount": 500}
+    assert run.gold_payload(run.parse_args(["gold", "max"])) == {"command": "gold", "amount": "max"}
+
+
+def test_gold_prints_the_result_json(capsys) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        game = fake_game(tmp, '{"command":"gold","ok":true,"result":{"before":0,"after":0}}')
+        assert run_main(game, "gold") == 0
+    printed = capsys.readouterr().out.strip().splitlines()[-1]
+    assert json.loads(printed) == {"before": 0, "after": 0}
+
+
 def test_build_grind_slide_command_omits_held_when_the_device_is_read() -> None:
     assert run.build_grind_slide_command(True) == {"command": "grind-slide", "held": True}
     assert run.build_grind_slide_command(False) == {"command": "grind-slide", "held": False}

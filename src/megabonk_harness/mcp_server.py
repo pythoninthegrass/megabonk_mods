@@ -562,6 +562,16 @@ async def silver(amount: int | None = None) -> CallToolResult:
 
 
 @mcp.tool()
+async def gold(amount: Annotated[int, Field(strict=True)] | Literal["max"] | None = None) -> CallToolResult:
+    """Read or set the live player's gold; a run must be live. Without amount it only reads; with amount (an integer from 0 to 2,000,000,000, or the literal string "max" for the cap) it sets the gold exactly through the game's own ChangeGold, applied in per-frame chunks. Returns {before, after}. Gold is run-scoped: a set dies with the run and never writes the profile. A negative, above-cap or unknown-word amount is a tool error and nothing is sent."""
+    try:
+        payload = run.build_gold_command(amount)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+    return await _command(_harness(), payload, TIMEOUT)
+
+
+@mcp.tool()
 async def grind_slide(held: bool | None = None) -> CallToolResult:
     """Hold the slide button down (held=true), release it (held=false), or hand the read back to the real device (omit held) for the grind gate on a level with grindRequiresSlide. The gate reads the button through Rewired, which the harness cannot inject, so this stands in for the keyboard: the button is a hold, so held means a rail touch starts a grind and the grind keeps running and chains through joints, and released means a rail touch is refused and a grind already running ends at once. An armed override outlives the test that set it, so omit held before handing the keyboard to a person. Returns {held, slideHeld}, slideHeld being what the gate sees afterwards."""
     return await _command(_harness(), run.build_grind_slide_command(held), TIMEOUT)

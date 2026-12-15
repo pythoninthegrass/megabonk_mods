@@ -315,6 +315,14 @@ public sealed class ConsoleCommandRegistry
                 ? Command(new HarnessCommand(HarnessCommandKind.Silver, null, Silver: new SilverArgs { Amount = args.Count == 1 ? amount : (int?)null }))
                 : NoMatch();
         }));
+        registry.Add(new ConsoleVerb("player.gold", "read or set the run's gold", true, (args, _, _) =>
+        {
+            var amount = 0;
+            var max = args.Count == 1 && args[0] == "max";
+            return args.Count is 0 or 1 && (args.Count == 0 || max || Int(args[0], 0, HarnessCommand.MaxGoldAmount, out amount))
+                ? Command(new HarnessCommand(HarnessCommandKind.Gold, null, Gold: new GoldArgs { Amount = args.Count == 0 || max ? (int?)null : amount, Max = max }))
+                : NoMatch();
+        }));
         registry.Add(new ConsoleVerb("player.fall_damage", "read the live fall-damage inputs", true, (_, _, _) => Command(HarnessCommandKind.FallDamage)));
 
         registry.Add(new ConsoleVerb("enemies.kill", "kill nearest, all or bosses", true, (args, _, _) =>

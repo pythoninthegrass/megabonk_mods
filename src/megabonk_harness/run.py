@@ -64,6 +64,7 @@ Usage:
     run.py teleport --cell CX CY   Move the player to a grid cell's centre, on the tile surface there
     run.py item NAME [AMOUNT]      Print the player's amount of an item; with AMOUNT set it exactly (0 removes it), printing before and after
     run.py silver [AMOUNT]         Read the profile's silver balance; with AMOUNT (0 to 2000000000) set it exactly, printing before and after
+    run.py gold [AMOUNT|max]       Read the live run's gold; with AMOUNT (0 to 2000000000, or max for the cap) set it exactly, printing before and after
     run.py grind-slide <on|off|auto>  Hold the slide button down, release it, or read the real device again, for the grind gate on a grindRequiresSlide level
     run.py dismiss-levelup [--choice N]  Pick offer N (default 0) in the open level-up dialog; prints dialogWasOpen and chosen
     run.py dismiss-offers [--choice N] [--skip]  Close the open reward window (level-up, shrine offers, chest, microwave); --choice N picks offer N, --skip skips a level-up without choosing
@@ -726,6 +727,29 @@ def silver_amount(value: str) -> int:
         return amount
     except ValueError as error:
         raise argparse.ArgumentTypeError(f"silver amount must be an integer from 0 to {MAX_SILVER_AMOUNT}") from error
+
+
+MAX_GOLD_AMOUNT = 2_000_000_000
+
+
+def build_gold_command(amount: int | str | None = None) -> dict[str, object]:
+    if amount is not None and amount != "max" and (type(amount) is not int or not 0 <= amount <= MAX_GOLD_AMOUNT):
+        raise ValueError(f'gold amount must be an integer from 0 to {MAX_GOLD_AMOUNT} or "max"')
+    payload: dict[str, object] = {"command": "gold"}
+    if amount is not None:
+        payload["amount"] = amount
+    return payload
+
+
+def gold_amount(value: str) -> int | str:
+    if value == "max":
+        return value
+    try:
+        amount = int(value)
+        build_gold_command(amount)
+        return amount
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f'gold amount must be an integer from 0 to {MAX_GOLD_AMOUNT} or "max"') from error
 
 
 def build_grind_slide_command(held: bool | None = None) -> dict[str, object]:
@@ -1830,6 +1854,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         nargs="?",
         help=f"set the profile silver to this exact number (0 to {MAX_SILVER_AMOUNT}); omit to read it",
     )
+    gold = sub.add_parser("gold")
+    gold.add_argument(
+        "amount",
+        type=gold_amount,
+        nargs="?",
+        help=f'set the run gold to this exact number (0 to {MAX_GOLD_AMOUNT}) or "max"; omit to read it',
+    )
     grind_slide = sub.add_parser("grind-slide")
     grind_slide.add_argument(
         "state", choices=["on", "off", "auto"], help="hold the slide button, release it, or read the real device again"
@@ -2002,6 +2033,10 @@ def item_payload(args: argparse.Namespace) -> dict[str, object]:
 
 def silver_payload(args: argparse.Namespace) -> dict[str, object]:
     return build_silver_command(args.amount)
+
+
+def gold_payload(args: argparse.Namespace) -> dict[str, object]:
+    return build_gold_command(args.amount)
 
 
 def grind_slide_payload(args: argparse.Namespace) -> dict[str, object]:
@@ -2388,6 +2423,8 @@ def main(argv: list[str] | None = None) -> int:
             ok = send_printing_result(harness, item_payload(args), args.timeout)
         case "silver":
             ok = send_printing_result(harness, silver_payload(args), args.timeout)
+        case "gold":
+            ok = send_printing_result(harness, gold_payload(args), args.timeout)
         case "grind-slide":
             ok = send_printing_result(harness, grind_slide_payload(args), args.timeout)
         case "fall-damage":

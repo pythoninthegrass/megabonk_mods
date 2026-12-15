@@ -30,6 +30,9 @@ public class ConsoleCommandRegistryTests
         new object[] { "player.add_item Mirror 3", HarnessCommandKind.Item },
         new object[] { "player.silver", HarnessCommandKind.Silver },
         new object[] { "player.silver 500", HarnessCommandKind.Silver },
+        new object[] { "player.gold", HarnessCommandKind.Gold },
+        new object[] { "player.gold 500", HarnessCommandKind.Gold },
+        new object[] { "player.gold max", HarnessCommandKind.Gold },
         new object[] { "player.fall_damage", HarnessCommandKind.FallDamage },
         // Enemies
         new object[] { "enemies.kill nearest", HarnessCommandKind.KillEnemies },
@@ -188,6 +191,7 @@ public class ConsoleCommandRegistryTests
     [InlineData("player.damage 10")]
     [InlineData("player.add_item Mirror")]
     [InlineData("player.silver 500")]
+    [InlineData("player.gold 500")]
     [InlineData("player.fall_damage")]
     [InlineData("enemies.kill all")]
     [InlineData("killall")]
@@ -255,6 +259,11 @@ public class ConsoleCommandRegistryTests
     [InlineData("player.silver lots")]
     [InlineData("player.silver 2000000001")]
     [InlineData("player.silver 1 2")]
+    [InlineData("player.gold -1")]
+    [InlineData("player.gold lots")]
+    [InlineData("player.gold 2000000001")]
+    [InlineData("player.gold 1 2")]
+    [InlineData("player.gold max max")]
     [InlineData("player.teleport_cell a b")]
     [InlineData("camera.set 1 2 3 4 5")]
     [InlineData("perf.spawn 9999")]
@@ -475,7 +484,8 @@ public class ConsoleCommandRegistryTests
     {
         var completion = ConsoleCommandRegistry.Default.Complete("player.g");
 
-        Assert.Equal("player.god", completion.Prev().Text);
+        Assert.Equal("player.gold", completion.Prev().Text);
+        Assert.Equal("player.god", completion.Prev().Prev().Text);
     }
 
     [Fact]
@@ -739,6 +749,23 @@ public class ConsoleCommandRegistryTests
 
         var set = ConsoleCommandRegistry.Default.Bind("player.silver 500", DevState(true), Toggles()).Command.Value;
         Assert.Equal(500, set.Silver.Amount);
+    }
+
+    [Fact]
+    public void Bind_CarriesGoldAmount()
+    {
+        var read = ConsoleCommandRegistry.Default.Bind("player.gold", DevState(true), Toggles()).Command.Value;
+        Assert.Equal(HarnessCommandKind.Gold, read.Kind);
+        Assert.Null(read.Gold.Amount);
+        Assert.False(read.Gold.Max);
+
+        var set = ConsoleCommandRegistry.Default.Bind("player.gold 500", DevState(true), Toggles()).Command.Value;
+        Assert.Equal(500, set.Gold.Amount);
+        Assert.False(set.Gold.Max);
+
+        var max = ConsoleCommandRegistry.Default.Bind("player.gold max", DevState(true), Toggles()).Command.Value;
+        Assert.Null(max.Gold.Amount);
+        Assert.True(max.Gold.Max);
     }
 
     [Fact]
