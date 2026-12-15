@@ -227,7 +227,7 @@ Before moving a command file to `done/` or `rejected/`, the mod writes `harness/
 
 `transitioning` is true while any of these hold: `LoadingScreen.isLoading`, `TransitionUI.isTransitioning` (the game's screen fade), or `MainMenu.isAnimating` (the menu's own animation). Wait for `transitioning:false` and the expected `name`/`window` together. A run start was observed as `map-select` with `transitioning:true` for about two polls, then `in-run`; leaving the summary read `run-summary` with `transitioning:true`, then `main-menu`.
 
-Checked live against screenshots: `main-menu`, `shop`, `unlocks`, `quests`, `settings`, `character-select`, `map-select`, `in-run`, `level-up`, `death-screen`, `run-summary`. Not yet seen live: `logs`, `credits`, `leaderboards`, `item-purchased`, `pause` (Escape through the harness did not open it), `encounter` and `loading` as a separate name.
+Checked live against screenshots: `main-menu`, `shop`, `unlocks`, `quests`, `settings`, `character-select`, `map-select`, `in-run`, `level-up`, `pause`, `death-screen`, `run-summary`. Not yet seen live: `logs`, `credits`, `leaderboards`, `item-purchased`, `encounter` and `loading` as a separate name. `pause` opened from a real Escape key press; the harness's own `key Escape` did not open it.
 
 ## MCP server
 

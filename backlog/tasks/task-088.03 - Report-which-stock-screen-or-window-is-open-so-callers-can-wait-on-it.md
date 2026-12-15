@@ -4,7 +4,7 @@ title: Report which stock screen or window is open so callers can wait on it
 status: In Progress
 assignee: []
 created_date: '2026-12-14T23:12:00Z'
-updated_date: '2026-12-15T00:18:23Z'
+updated_date: '2026-12-15T00:27:08Z'
 labels:
   - harness
 dependencies:
@@ -34,7 +34,7 @@ Part of TASK-088. After pressing a menu button, a caller cannot tell when the ne
 <!-- DOD:BEGIN -->
 - [x] #1 Tests written first for testable logic
 - [x] #2 Docs updated
-- [ ] #3 Conventional commit with no attribution
+- [x] #3 Conventional commit with no attribution
 - [x] #4 task check passes, or fails only in checks unrelated to the change (name them in the task notes)
 <!-- DOD:END -->
 
@@ -62,4 +62,6 @@ Signals: see 'Stock screens' in docs/development.md. Transition = LoadingScreen.
 Not verified live: logs, credits, leaderboards, item-purchased, pause (Escape via the harness did not open it), encounter. Documented as unseen. The summary Restart (B_Retry) was rejected by press-summary-restart on the summary screen in this build; the summary's visible button was B_Continue, so it is unchanged and out of scope.
 Checks: dotnet test 3052 passed (tests written first, red on missing types). task check: only tests/test_kf1_mountain_pass.py::test_the_installed_authored_spots_stand_on_ground_the_level_draws fails (known). dotnet format flags many files I did not touch (editor_editing_support.cs, placement_probe.cs, level_settings.cs, live_edit_plan.cs, extra_shrines.cs, several test files), none of the files changed here. No Python changed. Restart the megabonk MCP server: stock state needs no Python change, but the running one predates press_button.
 TASK-088.02 AC #6 left unchecked: the real-click comparison needs OS-level input, not approved.
+
+Follow-up check: pause was verified live after the first pass (maintainer pressed Escape): state read in-run / pause and the screenshot showed the PAUSED menu; Exit through press-button opened the confirm prompt (state stayed in-run / pause), Yes returned to main-menu after one transitioning:true poll. The docs list pause as unseen; update that line.
 <!-- SECTION:NOTES:END -->
