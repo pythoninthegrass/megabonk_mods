@@ -108,7 +108,7 @@ static void tier_final_stage_boss_opens_no_portal_and_scales(void)
     assert(game.boss_defeated && !game.portal_open && !combat_exit(&game) && game.stage == 1);
 }
 
-static void three_stage_tier_scales_the_last_boss_five_times(void)
+static void tier_three_last_stage_holds_the_final_portal(void)
 {
     Combat game = {0};
     combat_start_forest_tier(&game, 11, &COMBAT_SIR_OOFIE, 2);
@@ -120,7 +120,7 @@ static void three_stage_tier_scales_the_last_boss_five_times(void)
     assert(combat_stage_ticks(&game) == 480 * COMBAT_HZ);
     game.player = game.spawner;
     assert(combat_interact(&game));
-    assert(game.enemies[find_boss(&game)].hp == COMBAT_OFFLINE_BOSS_HP * 5 * (unsigned)COMBAT_SIR_OOFIE.weapon.damage);
+    assert(game.final_boss && game.boss_spawned && !game.boss_defeated);
 }
 
 int main(void)
@@ -128,5 +128,5 @@ int main(void)
     tier_one_boss_opens_no_portal();
     tier_two_boss_opens_a_portal_to_stage_two();
     tier_final_stage_boss_opens_no_portal_and_scales();
-    three_stage_tier_scales_the_last_boss_five_times();
+    tier_three_last_stage_holds_the_final_portal();
 }

@@ -42,3 +42,7 @@ def test_offline_fox_fires_the_firestaff_from_catalog_stats(tmp_path):
 
 def test_offline_tier_stages_transition_through_portals_and_scale_bosses(tmp_path):
     run_fixture(tmp_path, "test_offline_stages")
+
+
+def test_offline_tier_three_final_boss_portal_and_fight(tmp_path):
+    run_fixture(tmp_path, "test_offline_final_boss")

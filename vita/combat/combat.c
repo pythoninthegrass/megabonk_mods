@@ -190,6 +190,8 @@ static void swarm_spawn(Combat *game)
 
 static void advance_stage_clock(Combat *game)
 {
+    if (game->final_boss)
+        return;
     if (game->final_swarm)
         ++game->swarm_ticks;
     else if (game->ticks >= combat_stage_ticks(game))
@@ -219,7 +221,7 @@ void combat_start(Combat *game)
 }
 
 #ifdef COMBAT_FOREST_RUN
-static void start_forest_map(Combat *game, uint32_t seed)
+static void start_forest_map_with(Combat *game, uint32_t seed, unsigned initial_enemies)
 {
     game->forest_seed = seed & INT32_MAX;
     forest_generate(&game->forest, game->forest_seed);
@@ -229,8 +231,13 @@ static void start_forest_map(Combat *game, uint32_t seed)
     game->aim = scale(subtract(game->spawner, game->player), 1.0f / FOREST_TILE_WIDTH);
     game->route_target = -1;
     update_routes(game);
-    for (unsigned i = 0; i < 20; ++i)
+    for (unsigned i = 0; i < initial_enemies; ++i)
         spawn(game);
+}
+
+static void start_forest_map(Combat *game, uint32_t seed)
+{
+    start_forest_map_with(game, seed, 20);
 }
 
 #ifdef COMBAT_OFFLINE
@@ -272,9 +279,40 @@ static void enter_next_stage(Combat *game)
     game->live = game->ticks = game->swarm_ticks = game->cooldown = game->shot_ticks = game->hit_cooldown = 0;
     game->dagger_pending = game->dagger_wait = game->offer_count = game->spawn_index = 0;
     game->boss_spawned = game->boss_defeated = game->portal_open = game->final_swarm = false;
+    game->final_boss = false;
     game->phase = COMBAT_PLAY;
     ++game->stage;
     start_forest_map(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX);
+}
+
+static bool on_final_stage(const Combat *game)
+{
+    return game->tier == 2 && game->stage == 2;
+}
+
+// The stock final-boss portal on the map's last stage is usable the moment the stage loads; entering
+// it loads a fixed arena where the final boss is present immediately. The graybox keeps the generated
+// map for the arena and skips the ordinary openers.
+static void enter_final_arena(Combat *game)
+{
+    memset(game->enemies, 0, sizeof game->enemies);
+    memset(game->drops, 0, sizeof game->drops);
+    memset(game->daggers, 0, sizeof game->daggers);
+    memset(game->forest_enemy_id, 0, sizeof game->forest_enemy_id);
+    game->live = game->ticks = game->swarm_ticks = game->cooldown = game->shot_ticks = game->hit_cooldown = 0;
+    game->dagger_pending = game->dagger_wait = game->offer_count = game->spawn_index = 0;
+    game->boss_spawned = game->boss_defeated = game->portal_open = game->final_swarm = false;
+    game->final_boss = true;
+    game->phase = COMBAT_PLAY;
+    start_forest_map_with(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX, 0);
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (game->enemies[i].hp)
+            continue;
+        set_run_enemy(game, i, game->spawner,
+                      (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * COMBAT_OFFLINE_FINAL_BOSS_SCALE), COMBAT_ENEMY_BOSS);
+        game->boss_spawned = true;
+        return;
+    }
 }
 #else
 void combat_start_forest(Combat *game, uint32_t seed)
@@ -355,13 +393,18 @@ static void hit_enemy(Combat *game, unsigned target, unsigned damage)
         --game->live;
         game->boss_defeated = true;
 #ifdef COMBAT_OFFLINE
-        game->portal_open = game->stage < game->tier;
+        game->portal_open = game->final_boss || game->stage < game->tier;
 #else
         game->portal_open = true;
 #endif
         collect_all_xp(game);
+#ifdef COMBAT_OFFLINE
+        if (!game->final_boss && game->ticks < combat_stage_ticks(game) - COMBAT_BOSS_GRACE_TICKS)
+            game->ticks = combat_stage_ticks(game) - COMBAT_BOSS_GRACE_TICKS;
+#else
         if (game->ticks < combat_stage_ticks(game) - COMBAT_BOSS_GRACE_TICKS)
             game->ticks = combat_stage_ticks(game) - COMBAT_BOSS_GRACE_TICKS;
+#endif
     } else if (game->benchmark) {
         *enemy = (CombatEnemy){benchmark_position(target, game->live, game->scattered), 1, COMBAT_ENEMY_NORMAL};
     } else {
@@ -614,7 +657,7 @@ void combat_tick(Combat *game, CombatInput input)
         if (game->final_swarm) {
             if (game->swarm_ticks % (COMBAT_HZ / 2) == 0)
                 swarm_spawn(game);
-        } else if (!game->boss_defeated && game->ticks % COMBAT_HZ == 0 && game->live < 60) {
+        } else if (!game->boss_defeated && game->ticks % COMBAT_HZ == 0 && game->live < 60 && !game->final_boss) {
             spawn(game);
         }
     }
@@ -645,8 +688,8 @@ void combat_format_clock(unsigned ticks, char *out, unsigned size)
 static unsigned boss_hp(const Combat *game)
 {
 #ifdef COMBAT_OFFLINE
-    static const float STAGE_SCALE[] = {1, 2.5f, 5};
-    return (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * STAGE_SCALE[game->stage < 3 ? game->stage : 2]);
+    static const float STAGE_SCALE[] = {1, 2.5f};
+    return (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * STAGE_SCALE[game->stage < 2 ? game->stage : 1]);
 #else
     (void)game;
     return COMBAT_BOSS_HP;
@@ -655,6 +698,13 @@ static unsigned boss_hp(const Combat *game)
 
 bool combat_interact(Combat *game)
 {
+#ifdef COMBAT_OFFLINE
+    if (game->phase == COMBAT_PLAY && !game->final_boss && on_final_stage(game) &&
+        length_squared(subtract(game->spawner, game->player)) <= 25) {
+        enter_final_arena(game);
+        return true;
+    }
+#endif
     if (!combat_can_interact(game))
         return false;
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -677,6 +727,10 @@ bool combat_exit(Combat *game)
     if (!combat_can_exit(game))
         return false;
 #ifdef COMBAT_OFFLINE
+    if (game->final_boss) {
+        game->phase = COMBAT_EXITED;
+        return true;
+    }
     enter_next_stage(game);
     return true;
 #endif

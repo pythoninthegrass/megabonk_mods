@@ -114,6 +114,8 @@ static void save_run(CombatView *view)
         view->progress.flags |= FOREST_TIER_1_CLEAR;
     if (cleared && game.tier == 1)
         view->progress.flags |= FOREST_TIER_2_CLEAR;
+    if (cleared && game.tier == 2)
+        view->progress.flags |= FOREST_TIER_3_CLEAR;
     forest_progress_add_silver(&view->progress, game.silver);
 #else
     const bool cleared = game.phase == COMBAT_EXITED;

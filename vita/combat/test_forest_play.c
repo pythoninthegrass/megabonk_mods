@@ -26,6 +26,14 @@ static void tap(CombatView *view, SDL_Keycode code)
     CHECK(desktop_step(view, 0));
 }
 
+static unsigned free_enemy_slot(const Combat *game)
+{
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        if (!game->enemies[i].hp)
+            return i;
+    return 0;
+}
+
 static void defeat_boss(CombatView *view, Combat *game)
 {
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -200,6 +208,79 @@ int main(void)
     CHECK(forest_progress_load(forest_save, &preserved));
     CHECK(preserved.runs == previous.runs && preserved.clears == previous.clears &&
           preserved.kills == previous.kills && preserved.best_level == previous.best_level);
+
+    game->health = 1;
+    game->shield = 0;
+    game->hit_cooldown = 0;
+    game->enemies[0] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
+    CHECK(desktop_step(&purchased, 17000));
+    CHECK(game->phase == COMBAT_DEFEAT && !(purchased.progress.flags & FOREST_TIER_3_CLEAR));
+    ForestProgress tier3 = purchased.progress;
+    tier3.flags |= FOREST_TIER_1_CLEAR | FOREST_TIER_2_CLEAR;
+    CHECK(forest_progress_store_offline(offline_save, &tier3));
+    CombatView finals = {0};
+    combat_view_load_progress(&finals);
+    CHECK(forest_progress_tier_unlocked(&finals.progress, 2));
+    tap(&finals, SDLK_RETURN);
+    tap(&finals, SDLK_DOWN);
+    tap(&finals, SDLK_DOWN);
+    tap(&finals, SDLK_RETURN);
+    CHECK(finals.screen == SCREEN_RUN && game->tier == 2 && game->stage == 0);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&finals, game);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->stage == 1 && !game->boss_spawned);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&finals, game);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->stage == 2 && !game->boss_spawned && !game->final_boss);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->final_boss && game->boss_spawned && game->phase == COMBAT_PLAY);
+    game->health = 1;
+    game->hit_cooldown = 0;
+    game->enemies[free_enemy_slot(game)] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
+    CHECK(desktop_step(&finals, 17000));
+    CHECK(game->phase == COMBAT_DEFEAT && !(finals.progress.flags & FOREST_TIER_3_CLEAR));
+    ForestProgress lost = {0};
+    CHECK(forest_progress_load(offline_save, &lost));
+    CHECK(!(lost.flags & FOREST_TIER_3_CLEAR));
+    tap(&finals, SDLK_RETURN);
+    CHECK(game->phase == COMBAT_PLAY && game->stage == 0 && game->tier == 2 && !game->final_boss);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&finals, game);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->stage == 1);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&finals, game);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->stage == 2 && !game->boss_spawned);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->final_boss);
+    defeat_boss(&finals, game);
+    CHECK(game->boss_defeated && game->portal_open && !game->final_swarm);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->phase == COMBAT_EXITED);
+    CHECK((finals.progress.flags & FOREST_TIER_3_CLEAR) && (finals.progress.flags & FOREST_CL4NK_QUEST));
+    const unsigned winner_clears = finals.progress.clears, winner_runs = finals.progress.runs;
+    CombatView winner = {0};
+    combat_view_load_progress(&winner);
+    CHECK((winner.progress.flags & FOREST_TIER_3_CLEAR) && winner.progress.clears == winner_clears &&
+          winner.progress.runs == winner_runs);
 #endif
     desktop_end();
 }

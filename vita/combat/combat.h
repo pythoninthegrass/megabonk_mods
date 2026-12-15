@@ -19,7 +19,7 @@ enum { COMBAT_CAPACITY = COMBAT_BENCHMARK_MAX };
 enum { COMBAT_HZ = 60, COMBAT_XP_PER_LEVEL = 4, COMBAT_ARENA = 40, COMBAT_BOSS_HP = 60, COMBAT_STAGE_TICKS = 600 * COMBAT_HZ,
        COMBAT_BOSS_GRACE_TICKS = 10 * COMBAT_HZ };
 #ifdef COMBAT_OFFLINE
-enum { COMBAT_OFFLINE_BOSS_HP = 8 };
+enum { COMBAT_OFFLINE_BOSS_HP = 8, COMBAT_OFFLINE_FINAL_BOSS_SCALE = 10 };
 #endif
 
 typedef struct { float x, z; } CombatVec;
@@ -52,7 +52,7 @@ typedef struct {
     unsigned swarm_ticks, ticks, live, damage, interval, cooldown, shot_ticks, hit_cooldown, health;
     int xp;
     unsigned level, kills, spawn_index;
-    bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm;
+    bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm, final_boss;
 #ifdef COMBAT_OFFLINE
     float sword_radius;
     unsigned tier, stage, shield, silver, run_ticks, next_silver_tick;

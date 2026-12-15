@@ -466,9 +466,10 @@ static void draw_ui(const Combat *game, const CombatView *view)
         if (game->forest_active)
 #ifdef COMBAT_OFFLINE
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.86f,
-                                 "HP %u  SH %u   XP %d/%d   LV %u   %s   T%u-%u   Silver %u",
+                                 "HP %u  SH %u   XP %d/%d   LV %u   %s   T%u-%u%s   Silver %u",
                                  game->health, game->shield, game->xp, COMBAT_XP_PER_LEVEL, game->level,
-                                 game->character->weapon.name, game->tier + 1, game->stage + 1, game->silver);
+                                 game->character->weapon.name, game->tier + 1, game->stage + 1,
+                                 game->final_boss ? " FINAL" : "", game->silver);
 #else
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   WIRELESS DAGGER",
                                  game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level);
