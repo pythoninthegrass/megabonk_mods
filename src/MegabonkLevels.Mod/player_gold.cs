@@ -9,7 +9,14 @@ public static class PlayerGold
 {
     public static JsonObject Apply(GoldArgs args)
     {
-        var inventory = MyPlayer.Instance?.inventory ?? throw new InvalidOperationException("no player: start a run first");
+        // UnityEngine.Object's == treats a destroyed player as null; `?.` on Instance would bypass that and reach the last run's inventory.
+        var player = MyPlayer.Instance;
+        if (player == null)
+        {
+            throw new InvalidOperationException("no player: start a run first");
+        }
+
+        var inventory = player.inventory ?? throw new InvalidOperationException("no player: start a run first");
         var before = inventory.goldInt;
         if (args.Max || args.Amount.HasValue)
         {
