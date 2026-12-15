@@ -967,7 +967,8 @@ public static class DevHarness
             CoordinatesEnabled: PositionLabel.Enabled,
             CoordinatesVisible: PositionLabel.Visible,
             CursorVisible: Cursor.visible,
-            CursorLocked: Cursor.lockState != CursorLockMode.None);
+            CursorLocked: Cursor.lockState != CursorLockMode.None,
+            Stock: StockScreenReader.Classify());
     }
 
     private static void WriteResult(string commandFile, HarnessResult result)

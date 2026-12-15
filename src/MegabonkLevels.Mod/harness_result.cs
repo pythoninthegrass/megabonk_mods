@@ -57,7 +57,8 @@ public readonly record struct GameStateSnapshot(
     bool CoordinatesEnabled = false,
     bool CoordinatesVisible = false,
     bool CursorVisible = false,
-    bool CursorLocked = false)
+    bool CursorLocked = false,
+    StockScreen? Stock = null)
 {
     public JsonObject ToJson() => new()
     {
@@ -77,6 +78,7 @@ public readonly record struct GameStateSnapshot(
         ["paletteEntries"] = PaletteEntries,
         ["edits"] = Edits?.ToJson(),
         ["screen"] = new JsonArray(ScreenWidth, ScreenHeight),
+        ["stockScreen"] = (Stock ?? new StockScreen(StockScreens.Unknown, null, false)).ToJson(),
     };
 
     private static JsonObject PlayerJson(PlayerSnapshot player) => new()

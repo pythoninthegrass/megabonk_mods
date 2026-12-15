@@ -206,6 +206,28 @@ Before moving a command file to `done/` or `rejected/`, the mod writes `harness/
 | `paletteEntries` | int or null | The number of entries in the catalog palette. `null` outside editor mode, where the palette is not read |
 | `edits` | object or null | `{"count":n,"dirty":bool,"lastSavedName":s,"saveStatus":s}`. `count` is the number of edits on the stack, `dirty` is whether that differs from the last save or load, `lastSavedName` is the file name of the last save or load (`null` until one happens) and `saveStatus` is the outcome of the last save attempt: `none`, `saved` or `failed`. `null` outside editor mode |
 | `screen` | `[width, height]` | `Screen.width` and `Screen.height` in pixels; screen coordinates for input use this space |
+| `stockScreen` | object | `{"name":s,"window":s or null,"transitioning":bool}`: the stock screen showing, the window open over it, and whether a transition is in progress; see [Stock screens](#stock-screens). Never omitted: an unrecognized screen is `"unknown"` |
+
+### Stock screens
+
+`state.stockScreen` names the game's own screen and the window open over it, so a caller polls `state` until the expected value appears instead of sleeping. It reads the game's UI objects directly, works outside editor mode and with no run loaded, and is computed by the pure classifier `StockScreens` from signals `StockScreenReader` collects.
+
+| `name` | Signal |
+| --- | --- |
+| `main-menu` | `MainMenu` is active and its `tabMenu` root is active, or one of its window roots below is active |
+| `character-select` | `MainMenu.tabCharacters` is active |
+| `map-select` | `MainMenu.tabMaps` is active |
+| `in-run` | `MyPlayer.Instance` exists and no death screen window is showing |
+| `death-screen` | `DeathScreen.deadUiWindow` is active |
+| `run-summary` | `DeathScreen.statsWindow` or `VictoryScreen.content` is active; wins over `deadUiWindow` |
+| `loading` | `LoadingScreen.isLoading`; `window` is `null` |
+| `unknown` | None of the above, two top-level roots at once, or a menu scene with no recognized root |
+
+`window` is `null` when nothing is open over the screen. Over `main-menu` it is `shop` (`tabShop`), `unlocks` (`tabUnlocks`), `logs` (`tabLogs`), `settings` (`settings`), `credits` (`credits`), `quests` (`quests`), `leaderboards` (`leaderboardsFull`), or `item-purchased` (`ItemPurchasedUI.content`, which wins over the window beneath it). Over `in-run` it is `level-up` (`LevelupScreen.window`), `encounter` (`EncounterWindows.encounterInProgress` for any other reward window: chest, shrine, microwave), or `pause` (`PauseUi.main`). Two windows open at once give `unknown`.
+
+`transitioning` is true while any of these hold: `LoadingScreen.isLoading`, `TransitionUI.isTransitioning` (the game's screen fade), or `MainMenu.isAnimating` (the menu's own animation). Wait for `transitioning:false` and the expected `name`/`window` together. A run start was observed as `map-select` with `transitioning:true` for about two polls, then `in-run`; leaving the summary read `run-summary` with `transitioning:true`, then `main-menu`.
+
+Checked live against screenshots: `main-menu`, `shop`, `unlocks`, `quests`, `settings`, `character-select`, `map-select`, `in-run`, `level-up`, `death-screen`, `run-summary`. Not yet seen live: `logs`, `credits`, `leaderboards`, `item-purchased`, `pause` (Escape through the harness did not open it), `encounter` and `loading` as a separate name.
 
 ## MCP server
 

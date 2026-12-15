@@ -147,4 +147,27 @@ public class HarnessResultTests
         Assert.Null(edits["lastSavedName"]);
         Assert.Equal("none", (string?)edits["saveStatus"]);
     }
+
+    [Fact]
+    public void GameStateSnapshot_WithAStockScreen_SerializesNameWindowAndTransitioning()
+    {
+        var snapshot = new GameStateSnapshot(false, false, false, false, false, false, null, null, null, null, null, 800, 600, Stock: new StockScreen("main-menu", "shop", true));
+
+        var stock = snapshot.ToJson()["stockScreen"]!.AsObject();
+
+        Assert.Equal("main-menu", (string?)stock["name"]);
+        Assert.Equal("shop", (string?)stock["window"]);
+        Assert.True((bool?)stock["transitioning"]);
+    }
+
+    [Fact]
+    public void GameStateSnapshot_WithoutAStockScreen_ReportsUnknownNotNull()
+    {
+        var snapshot = new GameStateSnapshot(false, false, false, false, false, false, null, null, null, null, null, 800, 600);
+
+        var stock = snapshot.ToJson()["stockScreen"]!.AsObject();
+
+        Assert.Equal("unknown", (string?)stock["name"]);
+        Assert.Null(stock["window"]);
+    }
 }
