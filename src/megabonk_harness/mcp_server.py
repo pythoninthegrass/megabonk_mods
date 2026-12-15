@@ -471,6 +471,12 @@ async def ui_buttons(x: float | None = None, y: float | None = None) -> CallTool
 
 
 @mcp.tool()
+async def press_button(name: str) -> CallToolResult:
+    """Press the stock button or toggle named as ui_buttons lists it (the hierarchy path, e.g. UI/Tabs/Menu/Content/Main/Buttons/B_Play), through its own click handling, so the game reacts as it does to a player's click. A Button runs its onClick; a Toggle is flipped and the result carries isOn. Returns {name, label, kind}. The name is matched against a fresh listing; matching is case-sensitive, with a differently cased name accepted only when exactly one listed name matches. An unknown or hidden name is an error listing the available names, and a non-interactable button is an error; neither has any side effect. Works outside editor mode. The effect lands over the next frames, so poll ui_buttons for the expected buttons before reading or taking a screenshot. A press of a Shop Buy button can spend silver."""
+    return await _command(_harness(), run.build_press_button_command(name), TIMEOUT)
+
+
+@mcp.tool()
 async def material_dump(object: str | None = None) -> CallToolResult:  # noqa: A002
     """Dump the shader, keywords, textures and colours of every material under the scene objects whose own or ancestor name contains `object` (case-insensitive, default Warehouse), with counts of shaders, keyword sets and materials with no texture. Use it to find out why a pack mesh renders flat white; compare the keywords with a textured game material (shader_report lists those)."""
     return await _command(_harness(), run.build_material_dump_command(object), TIMEOUT)

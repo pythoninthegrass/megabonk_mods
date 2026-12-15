@@ -56,6 +56,7 @@ public class MegabonkLevelsMod : BasePlugin
         CustomLevelStatePatch.Install(logger);
         DeathRestartPatch.Install(logger);
         DeathScreenPress.Install(logger);
+        StockUiReader.Install(logger);
         CharacterScreenPatch.Install(logger);
         MapSelectionPatch.Install(logger);
         SteamWriteGuard.Install(logger);

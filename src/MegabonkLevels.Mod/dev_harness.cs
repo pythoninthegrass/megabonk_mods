@@ -286,6 +286,8 @@ public static class DevHarness
                 return UiTree(command.Input);
             case HarnessCommandKind.UiButtons:
                 return StockUiReader.Read(command.Input.X, command.Input.Y);
+            case HarnessCommandKind.PressButton:
+                return StockUiReader.Press(command.Input.Text);
             case HarnessCommandKind.ClickWidget:
                 return ClickWidget(command.Input.Text);
             case HarnessCommandKind.SaveLevel:

@@ -418,6 +418,10 @@ public sealed class ConsoleCommandRegistry
                 2 when Float(args[0], out var x) && Float(args[1], out var y) => Command(new HarnessCommand(HarnessCommandKind.UiButtons, null, Input: new InputArgs { Action = "ui-buttons", X = x, Y = y })),
                 _ => NoMatch(),
             }));
+        registry.Add(new ConsoleVerb("debug.press_button", "press the named stock button (names from debug.ui_buttons)", true, (args, _, _) =>
+            args.Count > 0 && string.Join(" ", args).Length > 0
+                ? Command(new HarnessCommand(HarnessCommandKind.PressButton, null, Input: new InputArgs { Action = "press-button", Text = string.Join(" ", args) }))
+                : NoMatch()));
         registry.Add(new ConsoleVerb("debug.click_widget", "click the named editor widget", true, (args, _, _) =>
             args.Count == 1 && args[0].Length > 0
                 ? Command(new HarnessCommand(HarnessCommandKind.ClickWidget, null, Input: new InputArgs { Action = "click-widget", Text = args[0] }))

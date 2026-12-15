@@ -57,6 +57,7 @@ Usage:
     run.py palette                 Print every palette entry for the loaded map as [id, name, category, map] rows
     run.py query-objects <TYPE>    Print the live assets of a UnityEngine.Object type as JSON; --fields and --depth
     run.py ui-buttons [X Y]        Print the game's own buttons (menus, Shop, Unlocks, death summary) with names, rects and interactable, and the one at X Y when given
+    run.py press-button <name>     Press a stock button by the name ui-buttons lists, through its own click handling; prints the button pressed
     run.py click-widget <name>     Click an editor widget by name (names come from ui-tree), without pixel coordinates
     run.py type <text>             Type text into the focused field (\\b is backspace, \\n is return), at most 200 characters
     run.py teleport X Y Z          Move the player's feet to a world position and print the position reached
@@ -617,6 +618,10 @@ def build_mouse_command(
     if delta is not None:
         payload["delta"] = delta
     return payload
+
+
+def build_press_button_command(name: str) -> dict[str, object]:
+    return {"command": "press-button", "name": name}
 
 
 def build_click_widget_command(name: str) -> dict[str, object]:
@@ -1786,6 +1791,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     query_objects.add_argument(
         "--depth", type=query_depth, help=f"expand nested assets this many levels deep (0-{MAX_QUERY_DEPTH})"
     )
+    press_button = sub.add_parser("press-button")
+    press_button.add_argument("name", help="a name from ui-buttons, case-sensitive path")
     click_widget = sub.add_parser("click-widget")
     click_widget.add_argument("name")
     teleport = sub.add_parser("teleport")
@@ -1950,6 +1957,10 @@ def save_level_payload(args: argparse.Namespace) -> dict[str, object]:
 
 def new_level_payload(args: argparse.Namespace) -> dict[str, object]:
     return build_new_level_command(args.level, args.map, args.stage, args.tier, args.size)
+
+
+def press_button_payload(args: argparse.Namespace) -> dict[str, object]:
+    return build_press_button_command(args.name)
 
 
 def click_widget_payload(args: argparse.Namespace) -> dict[str, object]:
@@ -2334,6 +2345,8 @@ def main(argv: list[str] | None = None) -> int:
             ok = send_printing_result(harness, build_command("palette"), args.timeout)
         case "query-objects":
             ok = send_printing_result(harness, query_objects_payload(args), args.timeout)
+        case "press-button":
+            ok = send_printing_result(harness, press_button_payload(args), args.timeout)
         case "click-widget":
             ok = send_printing_result(harness, click_widget_payload(args), args.timeout)
         case "teleport":

@@ -23,9 +23,18 @@ public static class StockUiReader
         public bool Interactable;
         public int SortingOrder;
         public List<int> Order;
+        public Selectable Control;
     }
 
-    public static JsonObject Read(float? x, float? y)
+    private static ModLogger _logger;
+
+    public static void Install(ModLogger logger)
+    {
+        _logger = logger;
+    }
+
+    // Topmost-first listing with final names; Read and Press both use it so a listed name always resolves.
+    private static (List<Entry> TopFirst, List<string> Names) Listing()
     {
         var entries = Collect();
         var draws = entries.Select((entry, i) => (entry, i)).ToList();
@@ -39,7 +48,54 @@ public static class StockUiReader
         var topFirst = StockUiOrder.TopFirst(entries.Select((entry, i) => new StockUiDraw(i.ToString(), entry.SortingOrder, drawIndex[i])))
             .Select(draw => entries[int.Parse(draw.Name)])
             .ToList();
-        var names = StockUiNaming.Disambiguate(topFirst.Select(entry => entry.Path).ToList());
+        return (topFirst, StockUiNaming.Disambiguate(topFirst.Select(entry => entry.Path).ToList()));
+    }
+
+    // Takes a fresh listing, so a #n name resolves against the screen as it is now; a Button runs its onClick, a Toggle flips isOn as its own click does.
+    public static JsonObject Press(string name)
+    {
+        var (topFirst, names) = Listing();
+        var choice = StockUiPress.Resolve(
+            topFirst.Select((entry, i) => new StockUiCandidate(names[i], entry.Interactable)).ToList(),
+            name);
+        if (choice.Error != null)
+        {
+            _logger?.Msg($"StockUiReader: press refused: {choice.Error}.");
+            throw new InvalidOperationException(choice.Error);
+        }
+
+        var entry = topFirst[choice.Index];
+        var button = entry.Control.TryCast<Button>();
+        var toggle = entry.Control.TryCast<Toggle>();
+        var result = new JsonObject { ["name"] = names[choice.Index], ["label"] = entry.Label, ["kind"] = entry.Kind };
+        SelectLikeAPointerDown(entry.Control);
+        if (button != null)
+        {
+            button.onClick.Invoke();
+        }
+        else
+        {
+            toggle.isOn = !toggle.isOn;
+            result["isOn"] = toggle.isOn;
+        }
+
+        _logger?.Msg($"StockUiReader: pressed '{names[choice.Index]}' (label '{entry.Label}').");
+        return result;
+    }
+
+    // Selectable.OnPointerDown selects the control before the click lands; entries such as Shop items react to that selection, not to onClick.
+    private static void SelectLikeAPointerDown(Selectable control)
+    {
+        var events = UnityEngine.EventSystems.EventSystem.current;
+        if (events != null && control.navigation.mode != Navigation.Mode.None)
+        {
+            events.SetSelectedGameObject(control.gameObject);
+        }
+    }
+
+    public static JsonObject Read(float? x, float? y)
+    {
+        var (topFirst, names) = Listing();
 
         var buttons = new JsonArray();
         UiWidget? hit = null;
@@ -144,6 +200,7 @@ public static class StockUiReader
             Interactable = selectable.interactable && state.Interactable,
             SortingOrder = sorting,
             Order = SiblingPath(selectable.transform),
+            Control = selectable,
         };
     }
 

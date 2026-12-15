@@ -804,6 +804,27 @@ public class HarnessCommandTests
     }
 
     [Fact]
+    public void TryParse_PressButton_ReadsTheNameVerbatim()
+    {
+        var ok = HarnessCommand.TryParse("""{"command":"press-button","name":"UI/Shop/B_Buy[1]#2"}""", out var command, out var error);
+
+        Assert.True(ok);
+        Assert.Null(error);
+        Assert.Equal(HarnessCommandKind.PressButton, command.Kind);
+        Assert.Equal("UI/Shop/B_Buy[1]#2", command.Input.Text);
+    }
+
+    [Theory]
+    [InlineData("""{"command":"press-button"}""")]
+    [InlineData("""{"command":"press-button","name":""}""")]
+    [InlineData("""{"command":"press-button","name":3}""")]
+    public void TryParse_PressButton_RejectsAMissingName(string json)
+    {
+        Assert.False(HarnessCommand.TryParse(json, out _, out var error));
+        Assert.Contains("'name'", error);
+    }
+
+    [Fact]
     public void TryParse_SaveLevel_LevelIsOptional()
     {
         Assert.True(HarnessCommand.TryParse("""{"command":"save-level"}""", out var bare, out _));

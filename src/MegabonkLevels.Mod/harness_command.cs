@@ -45,6 +45,7 @@ public enum HarnessCommandKind
     ClickWidget,
     UiTree,
     UiButtons,
+    PressButton,
     SaveLevel,
     NewLevel,
     ListLevels,
@@ -309,6 +310,8 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
                 return TryParseType(root, out command, out error);
             case "click-widget":
                 return TryParseClickWidget(root, out command, out error);
+            case "press-button":
+                return TryParseClickWidget(root, out command, out error, HarnessCommandKind.PressButton, "press-button");
             case "save-level":
                 return TryParseSaveLevel(root, out command, out error);
             case "new-level":
@@ -1010,7 +1013,7 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
         return true;
     }
 
-    private static bool TryParseClickWidget(JsonObject root, out HarnessCommand command, out string error)
+    private static bool TryParseClickWidget(JsonObject root, out HarnessCommand command, out string error, HarnessCommandKind kind = HarnessCommandKind.ClickWidget, string action = "click-widget")
     {
         command = default;
 
@@ -1020,7 +1023,7 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
             return false;
         }
 
-        command = new HarnessCommand(HarnessCommandKind.ClickWidget, null, Input: new InputArgs { Action = "click-widget", Text = name });
+        command = new HarnessCommand(kind, null, Input: new InputArgs { Action = action, Text = name });
         error = null;
         return true;
     }

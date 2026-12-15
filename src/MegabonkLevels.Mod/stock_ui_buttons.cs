@@ -69,3 +69,50 @@ public static class StockUiOrder
     public static IReadOnlyList<StockUiDraw> TopFirst(IEnumerable<StockUiDraw> draws) =>
         draws.OrderByDescending(draw => draw.SortingOrder).ThenByDescending(draw => draw.DrawIndex).ToList();
 }
+
+public readonly record struct StockUiCandidate(string Name, bool Interactable);
+
+public readonly record struct StockUiChoice(int Index, string Error);
+
+public static class StockUiPress
+{
+    // Names are paths and case-sensitive first; a differently cased name is accepted only when exactly one listed name matches it.
+    public static StockUiChoice Resolve(IReadOnlyList<StockUiCandidate> listing, string name)
+    {
+        var index = -1;
+        for (var i = 0; i < listing.Count; i++)
+        {
+            if (listing[i].Name == name)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+        {
+            var folded = Enumerable.Range(0, listing.Count)
+                .Where(i => string.Equals(listing[i].Name, name, System.StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (folded.Count > 1)
+            {
+                return new StockUiChoice(-1, $"button name '{name}' matches several listed names differing only in case: {string.Join(", ", folded.Select(i => listing[i].Name))}");
+            }
+
+            if (folded.Count == 1)
+            {
+                index = folded[0];
+            }
+        }
+
+        if (index < 0)
+        {
+            var available = listing.Count == 0 ? "no visible buttons" : string.Join(", ", listing.Select(c => c.Name));
+            return new StockUiChoice(-1, $"no visible button named '{name}'; available: {available}");
+        }
+
+        return listing[index].Interactable
+            ? new StockUiChoice(index, null)
+            : new StockUiChoice(-1, $"button '{listing[index].Name}' is not interactable");
+    }
+}

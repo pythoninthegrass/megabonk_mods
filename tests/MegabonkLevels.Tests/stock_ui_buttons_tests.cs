@@ -147,4 +147,96 @@ public class StockUiButtonsTests
 
         Assert.Equal(new[] { "high", "late", "low" }, ordered.Select(d => d.Name));
     }
+
+    private static readonly StockUiCandidate[] Listing =
+    {
+        new("UI/Shop/B_Buy", true),
+        new("UI/Shop/B_Close", true),
+        new("UI/Shop/B_Locked", false),
+        new("UI/Tabs/Tab[0]", true),
+        new("UI/Tabs/Tab[1]", true),
+        new("UI/Tabs/Tab[1]#2", true),
+    };
+
+    [Fact]
+    public void Resolve_FindsAnExactName()
+    {
+        var choice = StockUiPress.Resolve(Listing, "UI/Shop/B_Close");
+
+        Assert.Null(choice.Error);
+        Assert.Equal(1, choice.Index);
+    }
+
+    [Fact]
+    public void Resolve_IsCaseSensitiveFirstAndFallsBackToAUniqueCaseInsensitiveMatch()
+    {
+        var choice = StockUiPress.Resolve(Listing, "ui/shop/b_close");
+
+        Assert.Null(choice.Error);
+        Assert.Equal(1, choice.Index);
+    }
+
+    [Fact]
+    public void Resolve_PrefersTheExactMatchOverACaseVariant()
+    {
+        var listing = new StockUiCandidate[] { new("UI/b_buy", true), new("UI/B_Buy", true) };
+
+        Assert.Equal(1, StockUiPress.Resolve(listing, "UI/B_Buy").Index);
+        Assert.Equal(0, StockUiPress.Resolve(listing, "UI/b_buy").Index);
+    }
+
+    [Fact]
+    public void Resolve_RefusesACaseInsensitiveMatchThatIsNotUnique()
+    {
+        var listing = new StockUiCandidate[] { new("UI/b_buy", true), new("UI/B_Buy", true) };
+
+        var choice = StockUiPress.Resolve(listing, "UI/B_BUY");
+
+        Assert.Equal(-1, choice.Index);
+        Assert.Contains("several", choice.Error);
+        Assert.Contains("UI/b_buy", choice.Error);
+        Assert.Contains("UI/B_Buy", choice.Error);
+    }
+
+    [Fact]
+    public void Resolve_UnknownNameListsTheAvailableNames()
+    {
+        var choice = StockUiPress.Resolve(Listing, "UI/Shop/B_Nope");
+
+        Assert.Equal(-1, choice.Index);
+        Assert.Contains("'UI/Shop/B_Nope'", choice.Error);
+        Assert.Contains("UI/Shop/B_Buy, UI/Shop/B_Close", choice.Error);
+    }
+
+    [Fact]
+    public void Resolve_UnknownNameOnAnEmptyListingSaysNothingIsVisible()
+    {
+        var choice = StockUiPress.Resolve(System.Array.Empty<StockUiCandidate>(), "X");
+
+        Assert.Equal(-1, choice.Index);
+        Assert.Contains("no visible buttons", choice.Error);
+    }
+
+    [Fact]
+    public void Resolve_RefusesANonInteractableButton()
+    {
+        var choice = StockUiPress.Resolve(Listing, "UI/Shop/B_Locked");
+
+        Assert.Equal(-1, choice.Index);
+        Assert.Contains("not interactable", choice.Error);
+        Assert.Contains("UI/Shop/B_Locked", choice.Error);
+    }
+
+    [Fact]
+    public void Resolve_MatchesARepeatSuffixedName()
+    {
+        Assert.Equal(5, StockUiPress.Resolve(Listing, "UI/Tabs/Tab[1]#2").Index);
+        Assert.Equal(4, StockUiPress.Resolve(Listing, "UI/Tabs/Tab[1]").Index);
+    }
+
+    [Fact]
+    public void Resolve_DoesNotTrimTheName()
+    {
+        Assert.Equal(-1, StockUiPress.Resolve(Listing, " UI/Shop/B_Close").Index);
+    }
 }

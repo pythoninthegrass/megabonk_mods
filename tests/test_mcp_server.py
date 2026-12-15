@@ -406,6 +406,7 @@ INPUT_TOOL_CASES = [
     ("press_death_confirm", {}, {"command": "press-death-confirm"}),
     ("press_summary_restart", {}, {"command": "press-summary-restart"}),
     ("click_widget", {"name": "Save"}, {"command": "click-widget", "name": "Save"}),
+    ("press_button", {"name": "UI/B_Play"}, {"command": "press-button", "name": "UI/B_Play"}),
     ("ui_buttons", {}, {"command": "ui-buttons"}),
     ("ui_buttons", {"x": 120, "y": 35}, {"command": "ui-buttons", "x": 120, "y": 35}),
     ("ui_tree", {}, {"command": "ui-tree"}),

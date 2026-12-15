@@ -217,6 +217,7 @@ public class ConsoleCommandRegistryTests
     [InlineData("debug.cells on")]
     [InlineData("debug.ui_tree")]
     [InlineData("debug.ui_buttons")]
+    [InlineData("debug.press_button UI/B_Play")]
     [InlineData("debug.click_widget Save")]
     [InlineData("app.quit")]
     [InlineData("qqq")]
@@ -900,6 +901,19 @@ public class ConsoleCommandRegistryTests
         Assert.Equal(540f, buttons.Input.Y);
 
         AssertBindFails("debug.ui_buttons 960");
+    }
+
+    [Fact]
+    public void Bind_DebugPressButtonTakesTheNameAndRejoinsSpaces()
+    {
+        var one = ConsoleCommandRegistry.Default.Bind("debug.press_button UI/Shop/B_Buy", DevState(true), Toggles()).Command.Value;
+        Assert.Equal(HarnessCommandKind.PressButton, one.Kind);
+        Assert.Equal("UI/Shop/B_Buy", one.Input.Text);
+
+        var spaced = ConsoleCommandRegistry.Default.Bind("debug.press_button UI/Button (1)", DevState(true), Toggles()).Command.Value;
+        Assert.Equal("UI/Button (1)", spaced.Input.Text);
+
+        AssertBindFails("debug.press_button");
     }
 
     [Fact]

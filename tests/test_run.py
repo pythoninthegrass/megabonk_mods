@@ -1593,6 +1593,15 @@ def test_build_ui_buttons_command_includes_the_point_only_when_given() -> None:
     assert run.build_ui_buttons_command((10.0, 20.0)) == {"command": "ui-buttons", "x": 10.0, "y": 20.0}
 
 
+def test_build_press_button_command_carries_the_name_verbatim() -> None:
+    assert run.build_press_button_command("UI/Shop/B_Buy[1]#2") == {"command": "press-button", "name": "UI/Shop/B_Buy[1]#2"}
+
+
+def test_press_button_payload_maps_the_subcommand() -> None:
+    args = run.parse_args(["press-button", "UI/B_Play"])
+    assert run.press_button_payload(args) == {"command": "press-button", "name": "UI/B_Play"}
+
+
 def test_ui_buttons_payload_maps_the_subcommand() -> None:
     assert run.ui_buttons_payload(run.parse_args(["ui-buttons"])) == {"command": "ui-buttons"}
     assert run.ui_buttons_payload(run.parse_args(["ui-buttons", "5", "6"])) == {"command": "ui-buttons", "x": 5.0, "y": 6.0}
