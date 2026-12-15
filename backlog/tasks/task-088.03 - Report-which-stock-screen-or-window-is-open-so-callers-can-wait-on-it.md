@@ -4,7 +4,7 @@ title: Report which stock screen or window is open so callers can wait on it
 status: In Progress
 assignee: []
 created_date: '2026-12-14T23:12:00Z'
-updated_date: '2026-12-15T00:10:50Z'
+updated_date: '2026-12-15T00:18:23Z'
 labels:
   - harness
 dependencies:
@@ -22,20 +22,20 @@ Part of TASK-088. After pressing a menu button, a caller cannot tell when the ne
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The state result names the current top-level screen (for example main menu, character select, map select, in run, death screen, run summary) and any open window over it (for example Shop, Unlocks, Quests, Settings, a reward window)
-- [ ] #2 A screen or window the harness does not recognize is reported as unknown rather than omitted or misnamed
-- [ ] #3 A transition in progress is distinguishable from a settled screen
-- [ ] #4 Tests for the screen-classification logic are written first
-- [ ] #5 Verified in the running game across main menu, Shop, Unlocks, a run, the death screen and the run summary
-- [ ] #6 docs/development.md documents the new state fields
+- [x] #1 The state result names the current top-level screen (for example main menu, character select, map select, in run, death screen, run summary) and any open window over it (for example Shop, Unlocks, Quests, Settings, a reward window)
+- [x] #2 A screen or window the harness does not recognize is reported as unknown rather than omitted or misnamed
+- [x] #3 A transition in progress is distinguishable from a settled screen
+- [x] #4 Tests for the screen-classification logic are written first
+- [x] #5 Verified in the running game across main menu, Shop, Unlocks, a run, the death screen and the run summary
+- [x] #6 docs/development.md documents the new state fields
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Tests written first for testable logic
-- [ ] #2 Docs updated
+- [x] #1 Tests written first for testable logic
+- [x] #2 Docs updated
 - [ ] #3 Conventional commit with no attribution
-- [ ] #4 task check passes, or fails only in checks unrelated to the change (name them in the task notes)
+- [x] #4 task check passes, or fails only in checks unrelated to the change (name them in the task notes)
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -51,3 +51,15 @@ Design.
 5. Live: names of the exact root objects for Quests, Settings, character select, map select, level-up and summary are unseen, so first dump them via ui-buttons and a temporary active-roots probe in the reader log, then fix the signals; record what was found. Walk main menu, Shop, back, Unlocks, a tab, back, Play/character/map, in run, kill, death screen, summary, polling state and comparing with screenshots; poll right after a press to catch transitioning=true. No Buy/Refund, no profile change.
 6. Checks: dotnet test, task check (expected failures: test_kf1_mountain_pass spots test, placement_probe.cs dotnet format). Restart the megabonk MCP server afterwards. Conventional commit, no attribution.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Evidence (live, no OS input, state polled after each press-button, screenshot compared each time):
+- main-menu/null; B_Shop -> shop; B_Back -> null; B_Unlocks -> unlocks; Weapons tab press stayed unlocks; Back; B_Quests -> quests; B_Settings -> settings. Each screenshot showed the named window.
+- B_Play -> character-select; a character then B_Confirm -> map-select; map B_Confirm -> map-select with transitioning:true for 2 polls, then in-run (settled). Kill -> in-run, then death-screen (screenshot: 'you ded' + Confirm); press-death-confirm -> run-summary (screenshot: Damage/Summary/Quests panels); the summary B_Continue pressed through press-button -> run-summary transitioning:true x2, then main-menu. Waiting in a run produced in-run/level-up (screenshot: Upgrade Offers); dismiss-levelup -> in-run/null.
+Signals: see 'Stock screens' in docs/development.md. Transition = LoadingScreen.isLoading || TransitionUI.isTransitioning || MainMenu.isAnimating (game's own fields, no timer).
+Not verified live: logs, credits, leaderboards, item-purchased, pause (Escape via the harness did not open it), encounter. Documented as unseen. The summary Restart (B_Retry) was rejected by press-summary-restart on the summary screen in this build; the summary's visible button was B_Continue, so it is unchanged and out of scope.
+Checks: dotnet test 3052 passed (tests written first, red on missing types). task check: only tests/test_kf1_mountain_pass.py::test_the_installed_authored_spots_stand_on_ground_the_level_draws fails (known). dotnet format flags many files I did not touch (editor_editing_support.cs, placement_probe.cs, level_settings.cs, live_edit_plan.cs, extra_shrines.cs, several test files), none of the files changed here. No Python changed. Restart the megabonk MCP server: stock state needs no Python change, but the running one predates press_button.
+TASK-088.02 AC #6 left unchecked: the real-click comparison needs OS-level input, not approved.
+<!-- SECTION:NOTES:END -->
