@@ -18,12 +18,14 @@ typedef struct { float x, y, z; unsigned color; } Vertex;
 #define CONFIRM "Enter"
 #define BACK "Esc"
 #define ACTION "E"
+#define CLAIM "B"
 #else
 #include <vita2d.h>
 typedef vita2d_color_vertex Vertex;
 #define CONFIRM "Cross"
 #define BACK "Start"
 #define ACTION "Square"
+#define CLAIM "Triangle"
 #endif
 
 typedef struct { float x, y, z; } Point;
@@ -371,15 +373,37 @@ static void draw_ui(const Combat *game, const CombatView *view)
     } else if (view->screen == SCREEN_CHARACTER) {
         panel("CHOOSE CHARACTER");
 #ifdef COMBAT_OFFLINE
-        vita2d_pgf_draw_textf(font, 228, 248, accent, 1, "< %s >", COMBAT_STARTERS[view->character]->name);
-        vita2d_pgf_draw_textf(font, 228, 270, paper, 0.86f, "Starts with %s     Forest Tier %u (Up/Down)",
-                             COMBAT_STARTERS[view->character]->weapon.name, view->tier + 1);
+        const CombatCharacter *character = COMBAT_CHARACTERS[view->character];
+        const bool tier_unlocked = forest_progress_tier_unlocked(&view->progress, view->tier);
+        vita2d_pgf_draw_textf(font, 228, 235, accent, 1, "< %s >  /  %s", character->name, character->weapon.name);
+        vita2d_pgf_draw_textf(font, 228, 261, paper, 0.86f, "Forest Tier %u%s (Up/Down)     Silver %u",
+                             view->tier + 1, tier_unlocked ? "" : " locked", view->progress.silver);
+        if (view->character == COMBAT_CHARACTER_CL4NK) {
+            if (view->progress.flags & FOREST_CL4NK_OWNED)
+                vita2d_pgf_draw_text(font, 228, 286, paper, 0.86f, "CL4NK owned");
+            else if (view->progress.flags & FOREST_CL4NK_QUEST)
+                vita2d_pgf_draw_textf(font, 228, 286, accent, 0.86f, ACTION ": Buy CL4NK for %u silver",
+                                     FOREST_CL4NK_PRICE);
+            else
+                vita2d_pgf_draw_text(font, 228, 286, paper, 0.86f, "CL4NK locked: defeat the Forest Stage 1 boss");
+        }
+        if ((view->progress.flags & FOREST_CL4NK_QUEST) && !(view->progress.flags & FOREST_CL4NK_CLAIMED))
+            vita2d_pgf_draw_text(font, 228, 311, accent, 0.86f, CLAIM ": Claim CL4NK quest (2 silver)");
+        else if (view->progress.flags & FOREST_DESERT_QUEST)
+            vita2d_pgf_draw_text(font, 228, 311, paper, 0.86f, "Desert quest complete");
+        vita2d_pgf_draw_text(font, 228, 335, paper, 0.86f,
+                            combat_view_can_enter(view) ? CONFIRM ": Enter Forest     " BACK ": Title" :
+                            BACK ": Title");
+        vita2d_pgf_draw_textf(font, 228, 361, paper, 0.86f, "Runs %u   Clears %u   Best level %u",
+                             view->progress.runs, view->progress.clears, view->progress.best_level);
+        if (view->save_failed)
+            vita2d_pgf_draw_text(font, 228, 383, accent, 0.82f, "Progress could not be saved");
 #else
         vita2d_pgf_draw_text(font, 228, 248, accent, 1, COMBAT_TONY_MCZOOM.name);
-#endif
         vita2d_pgf_draw_text(font, 228, 292, paper, 0.90f, CONFIRM ": Enter Forest     " BACK ": Title");
         vita2d_pgf_draw_textf(font, 228, 330, paper, 0.86f, "Runs %u   Clears %u   Best level %u",
                              view->progress.runs, view->progress.clears, view->progress.best_level);
+#endif
 #endif
     } else if (view->screen == SCREEN_BENCHMARK) {
         panel("BENCHMARK SETUP");
@@ -441,9 +465,10 @@ static void draw_ui(const Combat *game, const CombatView *view)
 #ifdef COMBAT_FOREST_RUN
         if (game->forest_active)
 #ifdef COMBAT_OFFLINE
-            vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   %s   T%u-%u",
-                                 game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level, game->character->weapon.name,
-                                 game->tier + 1, game->stage + 1);
+            vita2d_pgf_draw_textf(font, 30, 45, paper, 0.86f,
+                                 "HP %u  SH %u   XP %d/%d   LV %u   %s   T%u-%u   Silver %u",
+                                 game->health, game->shield, game->xp, COMBAT_XP_PER_LEVEL, game->level,
+                                 game->character->weapon.name, game->tier + 1, game->stage + 1, game->silver);
 #else
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   WIRELESS DAGGER",
                                  game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level);

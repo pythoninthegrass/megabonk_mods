@@ -26,6 +26,24 @@ static void tap(CombatView *view, SDL_Keycode code)
     CHECK(desktop_step(view, 0));
 }
 
+static void defeat_boss(CombatView *view, Combat *game)
+{
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        bool boss = game->enemies[i].kind == COMBAT_ENEMY_BOSS && game->enemies[i].hp;
+        game->enemies[i].hp = boss;
+#ifdef COMBAT_OFFLINE
+        if (boss)
+            game->enemies[i].position = (CombatVec){game->player.x + 0.8f * game->aim.x,
+                                                   game->player.z + 0.8f * game->aim.z};
+#endif
+    }
+    game->live = 1;
+    game->cooldown = 0;
+    for (unsigned remaining = COMBAT_HZ; remaining && !game->boss_defeated; --remaining)
+        CHECK(desktop_step(view, 17000));
+    CHECK(game->boss_defeated);
+}
+
 int main(void)
 {
     char home[] = "forest-test-home.XXXXXX";
@@ -33,14 +51,22 @@ int main(void)
 #ifdef COMBAT_OFFLINE
     char forest_save[128];
     snprintf(forest_save, sizeof forest_save, "%s/.megabonk-vita-forest-progress", home);
+    char offline_save[128];
+    snprintf(offline_save, sizeof offline_save, "%s/.megabonk-vita-offline-progress", home);
     ForestProgress previous = {0};
     forest_progress_record(&previous, true, 99, 12);
     CHECK(forest_progress_store(forest_save, &previous));
+    CHECK(forest_progress_store(offline_save, &previous));
 #endif
     CHECK(desktop_init());
     CombatView view = {.count = 48};
     combat_view_load_progress(&view);
+#ifdef COMBAT_OFFLINE
+    CHECK(view.progress.runs == 1 && view.progress.clears == 1 && view.progress.best_level == 12);
+#else
     CHECK(view.progress.runs == 0);
+#endif
+    const unsigned previous_runs = view.progress.runs, previous_clears = view.progress.clears;
     Combat *game = desktop_game();
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
@@ -51,17 +77,21 @@ int main(void)
     tap(&view, SDLK_RIGHT);
     CHECK(view.character == 1);
     tap(&view, SDLK_RIGHT);
-    CHECK(view.character == 1);
+    CHECK(view.character == 2);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
+    tap(&view, SDLK_e);
+    CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
+    tap(&view, SDLK_LEFT);
     tap(&view, SDLK_LEFT);
     CHECK(view.character == 0);
     CHECK(view.tier == 0);
     tap(&view, SDLK_UP);
     CHECK(view.tier == 0);
     tap(&view, SDLK_DOWN);
-    tap(&view, SDLK_DOWN);
-    tap(&view, SDLK_DOWN);
-    CHECK(view.tier == 2);
-    tap(&view, SDLK_UP);
+    CHECK(view.tier == 1);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
     tap(&view, SDLK_UP);
     CHECK(view.tier == 0);
 #endif
@@ -83,26 +113,16 @@ int main(void)
     key(move, SDL_KEYUP);
     tap(&view, SDLK_e);
     CHECK(game->boss_spawned);
-    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
-        game->enemies[i].hp = game->enemies[i].kind == COMBAT_ENEMY_BOSS;
+    defeat_boss(&view, game);
 #ifdef COMBAT_OFFLINE
-    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
-        if (game->enemies[i].hp) {
-            game->enemies[i].position = (CombatVec){game->player.x + 0.8f * game->aim.x,
-                                                   game->player.z + 0.8f * game->aim.z};
-            break;
-        }
-    }
-#endif
-    game->live = 1;
-    game->cooldown = 0;
-    for (unsigned remaining = COMBAT_HZ; remaining && !game->boss_defeated; --remaining)
-        CHECK(desktop_step(&view, 17000));
-    CHECK(game->boss_defeated);
-#ifdef COMBAT_OFFLINE
-    CHECK(!game->portal_open && view.progress.runs == 0);
+    CHECK(!game->portal_open && view.progress.runs == previous_runs);
+    CHECK(view.progress.flags & FOREST_CL4NK_QUEST);
+    CHECK(!forest_progress_tier_unlocked(&view.progress, 1));
+    ForestProgress boss_save = {0};
+    CHECK(forest_progress_load(offline_save, &boss_save));
+    CHECK(boss_save.flags & FOREST_CL4NK_QUEST);
     tap(&view, SDLK_e);
-    CHECK(game->phase == COMBAT_PLAY && view.progress.runs == 0);
+    CHECK(game->phase == COMBAT_PLAY && view.progress.runs == previous_runs);
     CHECK(!game->final_swarm && game->ticks >= COMBAT_STAGE_TICKS - COMBAT_BOSS_GRACE_TICKS);
     game->ticks = COMBAT_STAGE_TICKS - 1;
     CHECK(desktop_step(&view, 17000));
@@ -111,24 +131,71 @@ int main(void)
     game->hit_cooldown = 0;
     game->enemies[0] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
     CHECK(desktop_step(&view, 17000));
-    CHECK(game->phase == COMBAT_DEFEAT && view.progress.runs == 1 && view.progress.clears == 1);
+    CHECK(game->phase == COMBAT_DEFEAT && forest_progress_tier_unlocked(&view.progress, 1));
+    CHECK(!forest_progress_tier_unlocked(&view.progress, 2));
 #else
     CHECK(game->portal_open);
     tap(&view, SDLK_e);
-    CHECK(game->phase == COMBAT_EXITED && view.progress.runs == 1 && view.progress.clears == 1);
+    CHECK(game->phase == COMBAT_EXITED);
 #endif
-    CHECK(desktop_step(&view, 100000) && view.progress.runs == 1);
+    CHECK(desktop_step(&view, 100000) && view.progress.runs == previous_runs + 1 &&
+          view.progress.clears == previous_clears + 1);
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_RUN && game->forest_active && game->phase == COMBAT_PLAY);
     game->health = 1;
+#ifdef COMBAT_OFFLINE
+    game->silver = 12;
+#endif
     game->enemies[0].position = game->player;
     CHECK(desktop_step(&view, 50000));
-    CHECK(game->phase == COMBAT_DEFEAT && view.progress.runs == 2 && view.progress.clears == 1);
-    CHECK(desktop_step(&view, 50000) && view.progress.runs == 2 && !view.save_failed);
+    CHECK(game->phase == COMBAT_DEFEAT && view.progress.runs == previous_runs + 2 &&
+          view.progress.clears == previous_clears + 1);
+    CHECK(desktop_step(&view, 50000) && view.progress.runs == previous_runs + 2 && !view.save_failed);
     CombatView reloaded = {0};
     combat_view_load_progress(&reloaded);
-    CHECK(reloaded.progress.runs == 2 && reloaded.progress.clears == 1 && reloaded.progress.kills == view.progress.kills);
+    CHECK(reloaded.progress.runs == previous_runs + 2 && reloaded.progress.clears == previous_clears + 1 &&
+          reloaded.progress.kills == view.progress.kills);
 #ifdef COMBAT_OFFLINE
+    CHECK(forest_progress_tier_unlocked(&reloaded.progress, 1));
+    CHECK(reloaded.progress.silver >= 12 && reloaded.progress.silver < FOREST_CL4NK_PRICE);
+    tap(&reloaded, SDLK_RETURN);
+    tap(&reloaded, SDLK_RIGHT);
+    tap(&reloaded, SDLK_RIGHT);
+    tap(&reloaded, SDLK_DOWN);
+    tap(&reloaded, SDLK_e);
+    tap(&reloaded, SDLK_RETURN);
+    CHECK(reloaded.screen == SCREEN_CHARACTER && !(reloaded.progress.flags & FOREST_CL4NK_OWNED));
+    const unsigned silver = reloaded.progress.silver;
+    tap(&reloaded, SDLK_b);
+    tap(&reloaded, SDLK_b);
+    CHECK(reloaded.progress.silver == silver + 2 && (reloaded.progress.flags & FOREST_CL4NK_CLAIMED));
+    tap(&reloaded, SDLK_e);
+    tap(&reloaded, SDLK_e);
+    CHECK(reloaded.progress.silver == silver + 2 - FOREST_CL4NK_PRICE);
+    CombatView purchased = {0};
+    combat_view_load_progress(&purchased);
+    CHECK(purchased.progress.flags & FOREST_CL4NK_OWNED);
+    CHECK(purchased.progress.silver == reloaded.progress.silver);
+    CHECK(forest_progress_tier_unlocked(&purchased.progress, 1));
+    tap(&purchased, SDLK_RETURN);
+    tap(&purchased, SDLK_RIGHT);
+    tap(&purchased, SDLK_RIGHT);
+    tap(&purchased, SDLK_DOWN);
+    tap(&purchased, SDLK_RETURN);
+    CHECK(purchased.screen == SCREEN_RUN && game->character == &COMBAT_CL4NK && game->tier == 1);
+    CHECK(!game->portal_open && !(purchased.progress.flags & FOREST_DESERT_QUEST));
+    game->player = game->spawner;
+    tap(&purchased, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&purchased, game);
+    CHECK(game->portal_open && !(purchased.progress.flags & FOREST_DESERT_QUEST));
+    tap(&purchased, SDLK_e);
+    CHECK(game->stage == 1 && game->phase == COMBAT_PLAY && !game->portal_open);
+    CombatView after_portal = {0};
+    combat_view_load_progress(&after_portal);
+    CHECK(after_portal.progress.runs == previous_runs + 2 && after_portal.progress.clears == previous_clears + 1);
+    CHECK(after_portal.progress.flags & FOREST_DESERT_QUEST);
+
     ForestProgress preserved = {0};
     CHECK(forest_progress_load(forest_save, &preserved));
     CHECK(preserved.runs == previous.runs && preserved.clears == previous.clears &&

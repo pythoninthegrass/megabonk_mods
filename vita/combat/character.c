@@ -75,7 +75,34 @@ const CombatCharacter COMBAT_FOX = {
     },
 };
 
-const CombatCharacter *const COMBAT_STARTERS[COMBAT_STARTER_COUNT] = {&COMBAT_SIR_OOFIE, &COMBAT_FOX};
+const CombatCharacter COMBAT_CL4NK = {
+    .name = "CL4NK",
+    .max_health_flat = CONTENT_CHARACTER_Cl4nk_MAX_HEALTH_FLAT,
+    .shield = CONTENT_CHARACTER_Cl4nk_SHIELD,
+    .move_speed_addition = CONTENT_CHARACTER_Cl4nk_MOVE_SPEED_ADDITION,
+    .pickup_range = CONTENT_CHARACTER_Cl4nk_PICKUP_RANGE,
+    .weapon = {
+        .name = "Revolver",
+        .damage = CONTENT_WEAPON_Revolver_DAMAGE,
+        .knockback = CONTENT_WEAPON_Revolver_KNOCKBACK,
+        .attack_duration = CONTENT_WEAPON_Revolver_ATTACK_DURATION,
+        .max_duration = CONTENT_WEAPON_Revolver_MAX_DURATION,
+        .projectile_speed = CONTENT_WEAPON_Revolver_PROJECTILE_SPEED,
+        .end_cooldown = CONTENT_WEAPON_Revolver_END_COOLDOWN,
+        .burst_time = CONTENT_WEAPON_Revolver_BURST_TIME,
+        .min_burst_interval = CONTENT_WEAPON_Revolver_MIN_BURST_INTERVAL,
+        .spawn_range = CONTENT_WEAPON_Revolver_SPAWN_RANGE,
+        .projectiles = CONTENT_WEAPON_Revolver_PROJECTILES,
+        .can_bounce = true,
+        .only_when_enemies_close = true,
+    },
+};
+
+const CombatCharacter *const COMBAT_CHARACTERS[COMBAT_CHARACTER_COUNT] = {
+    [COMBAT_CHARACTER_OOFIE] = &COMBAT_SIR_OOFIE,
+    [COMBAT_CHARACTER_FOX] = &COMBAT_FOX,
+    [COMBAT_CHARACTER_CL4NK] = &COMBAT_CL4NK,
+};
 #endif
 
 unsigned combat_character_health(const CombatCharacter *character)

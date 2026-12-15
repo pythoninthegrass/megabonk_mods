@@ -49,6 +49,13 @@ static const UpgradeModifier FIRESTAFF_UPGRADES[UPGRADE_WEAPON_MODIFIERS] = {
     {STAT_PROJECTILES, MODIFY_FLAT, 1},
     {STAT_SIZE, MODIFY_ADDITION, 0.16f},
 };
+
+static const UpgradeModifier REVOLVER_UPGRADES[UPGRADE_WEAPON_MODIFIERS] = {
+    {STAT_DAMAGE, MODIFY_FLAT, 2.5f},
+    {STAT_PROJECTILES, MODIFY_FLAT, 1},
+    {STAT_PROJECTILE_BOUNCES, MODIFY_FLAT, 1},
+    {STAT_PROJECTILE_SPEED, MODIFY_ADDITION, 0.20f},
+};
 #endif
 
 static const float RARITY_MULTIPLIER[RARITY_COUNT] = {1, 1, 1.2f, 1.4f, 1.6f, 2};
@@ -60,6 +67,8 @@ const char *upgrade_name(UpgradeId id)
         return COMBAT_SIR_OOFIE.weapon.name;
     if (id == UPGRADE_FIRESTAFF)
         return COMBAT_FOX.weapon.name;
+    if (id == UPGRADE_REVOLVER)
+        return COMBAT_CL4NK.weapon.name;
 #endif
     return id == UPGRADE_WIRELESS_DAGGER ? "Wireless Dagger" : TOMES[id].name;
 }
@@ -67,7 +76,7 @@ const char *upgrade_name(UpgradeId id)
 bool upgrade_is_tome(UpgradeId id)
 {
 #ifdef COMBAT_OFFLINE
-    if (id == UPGRADE_SWORD || id == UPGRADE_FIRESTAFF)
+    if (id == UPGRADE_SWORD || id == UPGRADE_FIRESTAFF || id == UPGRADE_REVOLVER)
         return false;
 #endif
     return id != UPGRADE_WIRELESS_DAGGER;
@@ -167,6 +176,8 @@ static void build_offer(const UpgradeState *state, UpgradeRng *rng, float luck, 
         weapon_upgrades = SWORD_UPGRADES;
     else if (id == UPGRADE_FIRESTAFF)
         weapon_upgrades = FIRESTAFF_UPGRADES;
+    else if (id == UPGRADE_REVOLVER)
+        weapon_upgrades = REVOLVER_UPGRADES;
 #endif
     for (unsigned i = 0; i < left; ++i)
         remaining[i] = weapon_upgrades[i];

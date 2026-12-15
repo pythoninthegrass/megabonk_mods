@@ -240,9 +240,15 @@ void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter
     initialize(game);
     game->tier = tier < 2 ? tier : 2;
     game->character = character;
+    game->shield = (unsigned)lroundf(game->health * character->shield / 100);
     game->health = game->health * combat_character_health(character) / 100;
     game->upgrades.level[UPGRADE_WIRELESS_DAGGER] = 0;
-    game->upgrades.level[character == &COMBAT_FOX ? UPGRADE_FIRESTAFF : UPGRADE_SWORD] = 1;
+    UpgradeId weapon = UPGRADE_SWORD;
+    if (character == &COMBAT_FOX)
+        weapon = UPGRADE_FIRESTAFF;
+    else if (character == &COMBAT_CL4NK)
+        weapon = UPGRADE_REVOLVER;
+    game->upgrades.level[weapon] = 1;
     refresh_stats(game);
     start_forest_map(game, seed);
 }
@@ -337,6 +343,13 @@ static void hit_enemy(Combat *game, unsigned target, unsigned damage)
         return;
     }
     ++game->kills;
+#ifdef COMBAT_OFFLINE
+    if (game->forest_active && game->run_ticks >= game->next_silver_tick) {
+        ++game->silver;
+        const float multiplier = upgrades_stat(&game->upgrades, game->character, STAT_SILVER);
+        game->next_silver_tick = game->run_ticks + (unsigned)ceilf(60 * COMBAT_HZ / multiplier);
+    }
+#endif
     if (enemy->kind == COMBAT_ENEMY_BOSS) {
         enemy->hp = 0;
         --game->live;
@@ -552,6 +565,12 @@ static void chase(Combat *game)
             advance(&enemy->position, delta, step);
         } else if (!game->hit_cooldown && !game->benchmark) {
             game->hit_cooldown = COMBAT_HZ;
+#ifdef COMBAT_OFFLINE
+            if (game->shield) {
+                --game->shield;
+                continue;
+            }
+#endif
             if (!--game->health)
                 game->phase = COMBAT_DEFEAT;
         }
@@ -563,6 +582,9 @@ void combat_tick(Combat *game, CombatInput input)
     if (game->phase != COMBAT_PLAY)
         return;
     ++game->ticks;
+#ifdef COMBAT_OFFLINE
+    ++game->run_ticks;
+#endif
     float speed = length_squared(input.move);
     const float step = PLAYER_SPEED * upgrades_stat(&game->upgrades, game->character, STAT_MOVE_SPEED);
     float movement = speed > 1 ? step / sqrtf(speed) : step;
@@ -624,7 +646,7 @@ static unsigned boss_hp(const Combat *game)
 {
 #ifdef COMBAT_OFFLINE
     static const float STAGE_SCALE[] = {1, 2.5f, 5};
-    return (unsigned)lroundf(COMBAT_BOSS_HP * STAGE_SCALE[game->stage < 3 ? game->stage : 2]);
+    return (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * STAGE_SCALE[game->stage < 3 ? game->stage : 2]);
 #else
     (void)game;
     return COMBAT_BOSS_HP;
