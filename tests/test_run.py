@@ -625,6 +625,39 @@ def test_item_prints_the_result_json(capsys) -> None:
     assert json.loads(printed) == {"item": "Mirror", "before": 3, "after": 0}
 
 
+def test_build_silver_command_reads_without_an_amount_and_sets_with_one() -> None:
+    assert run.build_silver_command() == {"command": "silver"}
+    assert run.build_silver_command(0) == {"command": "silver", "amount": 0}
+    assert run.build_silver_command(14_288) == {"command": "silver", "amount": 14_288}
+    assert run.build_silver_command(run.MAX_SILVER_AMOUNT) == {"command": "silver", "amount": run.MAX_SILVER_AMOUNT}
+
+
+@pytest.mark.parametrize("amount", [-1, 1.5, True, "5", run.MAX_SILVER_AMOUNT + 1])
+def test_silver_builder_rejects_invalid_amount(amount) -> None:
+    with pytest.raises(ValueError, match="integer.*0.*2000000000"):
+        run.build_silver_command(amount)
+
+
+@pytest.mark.parametrize("amount", ["-1", "1.5", "five", str(run.MAX_SILVER_AMOUNT + 1)])
+def test_silver_cli_rejects_invalid_amount(amount) -> None:
+    with pytest.raises(SystemExit):
+        run.parse_args(["silver", amount])
+
+
+def test_silver_payload_maps_the_subcommand() -> None:
+    assert run.silver_payload(run.parse_args(["silver"])) == {"command": "silver"}
+    assert run.silver_payload(run.parse_args(["silver", "0"])) == {"command": "silver", "amount": 0}
+    assert run.silver_payload(run.parse_args(["silver", "500"])) == {"command": "silver", "amount": 500}
+
+
+def test_silver_prints_the_result_json(capsys) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        game = fake_game(tmp, '{"command":"silver","ok":true,"result":{"before":14288,"after":14288}}')
+        assert run_main(game, "silver") == 0
+    printed = capsys.readouterr().out.strip().splitlines()[-1]
+    assert json.loads(printed) == {"before": 14288, "after": 14288}
+
+
 def test_build_grind_slide_command_omits_held_when_the_device_is_read() -> None:
     assert run.build_grind_slide_command(True) == {"command": "grind-slide", "held": True}
     assert run.build_grind_slide_command(False) == {"command": "grind-slide", "held": False}

@@ -28,6 +28,8 @@ public class ConsoleCommandRegistryTests
         new object[] { "player.damage 37 nonlethal", HarnessCommandKind.Damage },
         new object[] { "player.add_item Mirror", HarnessCommandKind.Item },
         new object[] { "player.add_item Mirror 3", HarnessCommandKind.Item },
+        new object[] { "player.silver", HarnessCommandKind.Silver },
+        new object[] { "player.silver 500", HarnessCommandKind.Silver },
         new object[] { "player.fall_damage", HarnessCommandKind.FallDamage },
         // Enemies
         new object[] { "enemies.kill nearest", HarnessCommandKind.KillEnemies },
@@ -185,6 +187,7 @@ public class ConsoleCommandRegistryTests
     [InlineData("player.kill")]
     [InlineData("player.damage 10")]
     [InlineData("player.add_item Mirror")]
+    [InlineData("player.silver 500")]
     [InlineData("player.fall_damage")]
     [InlineData("enemies.kill all")]
     [InlineData("killall")]
@@ -248,6 +251,10 @@ public class ConsoleCommandRegistryTests
     [InlineData("level.load thps map 7")]
     [InlineData("level.new arena size 2")]
     [InlineData("player.add_item Mirror notanumber")]
+    [InlineData("player.silver -1")]
+    [InlineData("player.silver lots")]
+    [InlineData("player.silver 2000000001")]
+    [InlineData("player.silver 1 2")]
     [InlineData("player.teleport_cell a b")]
     [InlineData("camera.set 1 2 3 4 5")]
     [InlineData("perf.spawn 9999")]
@@ -721,6 +728,17 @@ public class ConsoleCommandRegistryTests
 
         var set = ConsoleCommandRegistry.Default.Bind("player.add_item Mirror 3", DevState(true), Toggles()).Command.Value;
         Assert.Equal(3, set.Item.Amount);
+    }
+
+    [Fact]
+    public void Bind_CarriesSilverAmount()
+    {
+        var read = ConsoleCommandRegistry.Default.Bind("player.silver", DevState(true), Toggles()).Command.Value;
+        Assert.Equal(HarnessCommandKind.Silver, read.Kind);
+        Assert.Null(read.Silver.Amount);
+
+        var set = ConsoleCommandRegistry.Default.Bind("player.silver 500", DevState(true), Toggles()).Command.Value;
+        Assert.Equal(500, set.Silver.Amount);
     }
 
     [Fact]
