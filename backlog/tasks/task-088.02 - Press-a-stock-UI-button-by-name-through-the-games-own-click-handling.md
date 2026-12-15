@@ -1,10 +1,10 @@
 ---
 id: TASK-088.02
 title: Press a stock UI button by name through the game's own click handling
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T23:11:59Z'
-updated_date: '2026-12-15T00:27:08Z'
+updated_date: '2026-12-15T00:29:45Z'
 labels:
   - harness
 dependencies:
@@ -66,3 +66,13 @@ Tests-first: the C# resolve, parse and console tests were written and ran red (c
 
 AC6 evidence (live, Shop > Refresh, balance read with the harness silver command, not the on-screen counter). Real click by the maintainer: Refund 14,288 -> 14,343 (+55, the displayed price), Buy 14,343 -> 14,288 (-55, the displayed price 55). press-button on the same entry: B_Refund 14,288 -> 14,343 (+55), B_Buy 14,343 -> 14,288 (-55), the Shop footer back at Buy dimmed and Refund 55. A press spends and refunds exactly as a real click does. Earlier Holy Book press (18 silver, 14,302 -> 14,284) agrees. Net profile change from this check: none (Refresh returned to its original level, balance 14,288). The run.py and MCP wiring for silver does not exist yet; the command was sent as a raw command file.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+press-button <name> presses one stock Button or Toggle by the hierarchy-path name ui-buttons lists, through its normal click handling. The press first sets the EventSystem selection as a pointer-down does, because Shop and Unlocks entries react to selection, then runs onClick or flips a Toggle. Unknown, hidden or non-interactable names are rejected with the available names and no side effect. Wired through the harness, console verb, run.py and the MCP tool, and documented in docs/development.md.
+
+Verification: name-matching and parsing tests were written first. Live, the Shop and Unlocks windows opened, a tab switched, entries selected and windows closed with no OS-level input. A purchase through press-button spent the profile balance as a real click does: on Shop > Refresh, Refund +55 and Buy -55 matched the maintainer's real clicks exactly, read with the silver command, and the profile ended unchanged.
+
+Risks: silver has no run.py or MCP wiring; it was sent as a raw command file. The plan for this task was recorded after the C# tests and logic were drafted, which departed from the guide's order.
+<!-- SECTION:FINAL_SUMMARY:END -->

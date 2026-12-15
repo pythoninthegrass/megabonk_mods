@@ -1,10 +1,10 @@
 ---
 id: TASK-088.03
 title: Report which stock screen or window is open so callers can wait on it
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-14T23:12:00Z'
-updated_date: '2026-12-15T00:27:24Z'
+updated_date: '2026-12-15T00:29:44Z'
 labels:
   - harness
 dependencies:
@@ -66,3 +66,13 @@ TASK-088.02 AC #6 was checked afterwards with the maintainer's real clicks and p
 
 Follow-up check: pause was verified live after the first pass (maintainer pressed Escape): state read in-run / pause and the screenshot showed the PAUSED menu; Exit through press-button opened the confirm prompt (state stayed in-run / pause), Yes returned to main-menu after one transitioning:true poll. docs/development.md now lists pause as verified.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+state now carries stockScreen {name, window, transitioning}. A pure classifier (StockScreens, stock_screens.cs) names the screen and the window over it from signals read by StockScreenReader off the game's own UI roots: the MainMenu tab roots, DeathScreen windows, LevelupScreen, EncounterWindows and PauseUi. An unrecognized or conflicting combination reads "unknown". transitioning is true while LoadingScreen.isLoading, TransitionUI.isTransitioning or MainMenu.isAnimating is set; no timer is used. It works outside editor mode and with no run loaded. docs/development.md has a Stock screens section and the new state field.
+
+Verification: classification tests were written first and ran red; dotnet test passes (3052). Live, with press-button, ui-buttons and state only, each of main menu, Shop, Unlocks, Quests, Settings, character select, map select, in run, level-up, pause, death screen and run summary matched its screenshot, and run start and summary exit read as transitioning before settling.
+
+Risks: logs, credits, leaderboards, item-purchased, encounter and loading as a separate name were not seen live. task check fails only on the known KF1 spots test; dotnet format flags files this change did not touch.
+<!-- SECTION:FINAL_SUMMARY:END -->
