@@ -1,5 +1,6 @@
 #include "render.h"
 #include "sprite_assets.h"
+#include "asset_loader.h"
 #include "sweep.h"
 
 #include <math.h>
@@ -71,7 +72,6 @@ _Static_assert(MAX_VERTICES * sizeof(Vertex) < VITA2D_POOL_BYTES, "vertices exce
 #endif
 static const unsigned ink = 0xff24201a, paper = 0xffececde, accent = 0xff9bde81;
 
-static unsigned char *sprite_pixels;
 static unsigned sprite_tex_w, sprite_tex_h;
 static bool sprite_loaded = false;
 #ifdef COMBAT_DESKTOP
@@ -85,70 +85,47 @@ static SDL_Texture *sprite_texture;
 static vita2d_texture *sprite_texture;
 #endif
 
-static unsigned char *sprite_read_file(const char *path, size_t *size)
-{
-    FILE *file = fopen(path, "rb");
-    if (!file)
-        return NULL;
-    fseek(file, 0, SEEK_END);
-    const long length = ftell(file);
-    fseek(file, 0, SEEK_SET);
-    if (length <= 0) {
-        fclose(file);
-        return NULL;
-    }
-    unsigned char *data = malloc((size_t)length);
-    if (!data || fread(data, 1, (size_t)length, file) != (size_t)length) {
-        free(data);
-        fclose(file);
-        return NULL;
-    }
-    fclose(file);
-    *size = (size_t)length;
-    return data;
-}
-
-// Prototype scope is one user-supplied sprite: desktop reads MEGABONK_SPRITE,
-// Vita loads the fixed ux0 path the asset loader will later generalize.
+// Load the user-supplied asset table and upload the player sprite. The frozen
+// manifest drives every slot; with no directory the run stays graybox.
 static void sprite_upload(void)
 {
     if (sprite_loaded)
         return;
     sprite_loaded = true;
+    const SpriteTexture *fox = NULL;
 #ifdef COMBAT_DESKTOP
-    const char *path = getenv("MEGABONK_SPRITE");
+    SpriteTexture single = {0};
+    const char *dir = getenv("MEGABONK_ASSET_DIR");
+    if (dir && asset_loader_load(dir) > 0)
+        fox = asset_loader_find("character.fox");
+    if (!fox) {
+        const char *path = getenv("MEGABONK_SPRITE");
+        if (path && asset_decode_file(path, &single))
+            fox = &single;
+    }
 #else
-    const char *path = "ux0:data/megabonk-vita-offline/sprites/fox.png";
+    if (asset_loader_load(ASSET_DEFAULT_DIR) > 0)
+        fox = asset_loader_find("character.fox");
 #endif
-    if (!path)
-        return;
-    size_t size = 0;
-    unsigned char *data = sprite_read_file(path, &size);
-    if (!data) {
-        sprite_log("sprite: read failed %s\n", path);
+    if (!fox) {
+        sprite_log("sprite: no user asset, staying graybox\n");
         return;
     }
-    unsigned width = 0, height = 0;
-    if (!sprite_png_decode_rgba(data, size, &width, &height, &sprite_pixels)) {
-        sprite_log("sprite: decode failed %s\n", path);
-        free(data);
-        return;
-    }
-    free(data);
-    sprite_tex_w = width;
-    sprite_tex_h = height;
+    sprite_tex_w = fox->width;
+    sprite_tex_h = fox->height;
 #ifdef COMBAT_DESKTOP
     sprite_texture = SDL_CreateTexture(
-        desktop_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, (int)width, (int)height);
+        desktop_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, (int)sprite_tex_w, (int)sprite_tex_h);
     if (sprite_texture)
-        SDL_UpdateTexture(sprite_texture, NULL, sprite_pixels, (int)width * 4);
+        SDL_UpdateTexture(sprite_texture, NULL, fox->pixels, (int)sprite_tex_w * 4);
 #else
     // A8B8G8R8 (U8U8U8U8_ABGR) matches stb's little-endian R,G,B,A memory order.
-    sprite_texture = vita2d_create_empty_texture_format(width, height, SCE_GXM_TEXTURE_FORMAT_A8B8G8R8);
+    sprite_texture = vita2d_create_empty_texture_format(sprite_tex_w, sprite_tex_h, SCE_GXM_TEXTURE_FORMAT_A8B8G8R8);
     if (sprite_texture) {
         unsigned char *target = vita2d_texture_get_datap(sprite_texture);
-        for (unsigned row = 0; row < height; ++row)
-            memcpy(target + (size_t)row * width * 4, sprite_pixels + (size_t)row * width * 4, (size_t)width * 4);
+        for (unsigned row = 0; row < sprite_tex_h; ++row)
+            memcpy(target + (size_t)row * sprite_tex_w * 4, fox->pixels + (size_t)row * sprite_tex_w * 4,
+                (size_t)sprite_tex_w * 4);
     }
     sprite_log("sprite: decoded=%ux%u texture=%p\n", sprite_tex_w, sprite_tex_h, (void *)sprite_texture);
 #endif
@@ -653,7 +630,7 @@ void render_end(void)
 #endif
     if (sprite_texture)
         vita2d_free_texture(sprite_texture);
-    free(sprite_pixels);
+    asset_loader_free();
     vita2d_fini();
 }
 #endif

@@ -42,7 +42,7 @@ if(COMBAT_DESKTOP OR COMBAT_RUNTIME)
   file(DOWNLOAD "${font_url}/OFL.txt" "${CMAKE_CURRENT_BINARY_DIR}/OFL.txt"
     EXPECTED_HASH SHA256=f0376d04eb58fb19e9f1690a99a1eb37380ad0246f7d503f2abd8e8a74ed12be)
 endif()
-set(combat_sources main.c combat.c character.c upgrades.c render.c sprite_assets.c)
+set(combat_sources main.c combat.c character.c upgrades.c render.c sprite_assets.c asset_loader.c)
 if(COMBAT_FOREST_RUN)
   list(APPEND combat_sources forest.c forest_progress.c)
   if(NOT COMBAT_DESKTOP)
