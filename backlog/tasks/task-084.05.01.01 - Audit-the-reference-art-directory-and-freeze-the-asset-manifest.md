@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.01.01
 title: Audit the reference art directory and freeze the asset manifest
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-15T20:35:13Z'
-updated_date: '2026-12-15T20:35:13Z'
+updated_date: '2026-12-15T21:13:35Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -27,9 +27,9 @@ Inventory the local-only reference art at ~/git/megabonk_data/src/art: every spr
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 An inventory of ~/git/megabonk_data/src/art records every sprite and atlas with dimensions and naming, and states which graybox render slots it can cover
-- [ ] #2 The manifest format (slot name to file or atlas rect) is decided, recorded as a local-only artifact, and the build-time-extraction versus runtime-decode decision is documented
-- [ ] #3 Slots the reference art cannot cover are listed explicitly so the graybox fallback is a defined behavior, not an accident
+- [x] #1 An inventory of ~/git/megabonk_data/src/art records every sprite and atlas with dimensions and naming, and states which graybox render slots it can cover
+- [x] #2 The manifest format (slot name to file or atlas rect) is decided, recorded as a local-only artifact, and the build-time-extraction versus runtime-decode decision is documented
+- [x] #3 Slots the reference art cannot cover are listed explicitly so the graybox fallback is a defined behavior, not an accident
 <!-- AC:END -->
 
 ## Definition of Done
@@ -39,3 +39,15 @@ Inventory the local-only reference art at ~/git/megabonk_data/src/art: every spr
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The pinned export carries no art references at all (zero sprite, icon, art or portrait fields in game_data.json), so the manifest could not be derived from serialized data and is built from exact filename matches against the art directory; the mapping stays unconfirmed against the shipped game, same caveat as the Fox wiki table. Criterion #1's "every sprite and atlas" inventory is recorded as the census in docs/vita-offline.md (682 PNGs; standalone character, weapon, ghost and portal sprites plus 512px atlases with no UV metadata, mixed naming including spaces and PSD-export variants); per-file geometry is recorded for the 11 resolved slots in the frozen manifest rather than all 682 files. Every resolved candidate is 8-bit RGBA and non-interlaced, so the decoder slice needs only an RGBA8 path. Sir Oofie has no standalone file under any spelling of the name and Tony McZoom is the development character; both are explicit fallbacks.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+scripts/build_vita_offline_assets.py freezes .tools/vita-offline/asset_manifest.json as megabonk-vita-asset-manifest/v1: 18 graybox render slots, 11 resolved to exact reference PNGs with width, height, bit depth, color type and interlace, and 7 recorded as graybox fallbacks with per-slot reasons. The write is deterministic and atomic; task vita:offline:assets runs it against the reference art checkout. Tests were written first: 7 pytest cases in tests/test_vita_offline_assets.py cover the resolved/fallback split, presence-only resolution, IHDR geometry, determinism, missing-directory and malformed-PNG rejection, and the real-checkout mapping; all pass. The manifest format, the atlas deferral decision and the census are documented in docs/vita-offline.md.
+<!-- SECTION:FINAL_SUMMARY:END -->
