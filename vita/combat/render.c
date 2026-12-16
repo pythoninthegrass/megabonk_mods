@@ -39,9 +39,9 @@ typedef struct {
     float zoom;
     CombatVec center;
     bool overflow;
+    float camera_height;
 #ifdef COMBAT_FOREST_RUN
     const ForestMap *forest;
-    float camera_height;
 #endif
 } Scene;
 
@@ -135,15 +135,21 @@ static void draw_player_sprite(const Combat *game, const Scene *scene)
 {
     if (!sprite_texture)
         return;
+    // The graybox rests on the terrain; frame the billboard on the same basis.
+    float base_y = 0;
+#ifdef COMBAT_FOREST_RUN
+    if (scene->forest)
+        base_y = forest_surface(scene->forest, game->player.x, game->player.z);
+#endif
     float head_x, head_y, feet_x, feet_y;
-    sprite_project(game->player.x - 0.38f, 1.35f, game->player.z, scene->center.x, scene->center.z, scene->zoom,
-        scene->camera_height, &head_x, &head_y);
-    sprite_project(game->player.x + 0.38f, 0, game->player.z, scene->center.x, scene->center.z, scene->zoom,
+    sprite_project(game->player.x - 0.38f, base_y + 1.35f, game->player.z, scene->center.x, scene->center.z,
+        scene->zoom, scene->camera_height, &head_x, &head_y);
+    sprite_project(game->player.x + 0.38f, base_y, game->player.z, scene->center.x, scene->center.z, scene->zoom,
         scene->camera_height, &feet_x, &feet_y);
     const float x = head_x < feet_x ? head_x : feet_x;
     const float y = head_y < feet_y ? head_y : feet_y;
-    const float w = feet_x - head_x;
-    const float h = feet_y - head_y;
+    const float w = fabsf(feet_x - head_x);
+    const float h = fabsf(feet_y - head_y);
 #ifdef COMBAT_DESKTOP
     const SDL_Rect dest = {(int)x, (int)y, (int)w, (int)h};
     SDL_RenderCopy(desktop_renderer, sprite_texture, NULL, &dest);

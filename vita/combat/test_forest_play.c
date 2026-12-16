@@ -11,6 +11,33 @@
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "failed: %s\n", #expr); exit(1); } } while (0)
 
+// 2x2 opaque fixture: (0,0) red, (1,0) green, (0,1) blue, (1,1) yellow.
+static const unsigned char fixture_png[] = {
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13,
+    73, 72, 68, 82, 0, 0, 0, 2, 0, 0, 0, 2,
+    8, 6, 0, 0, 0, 114, 182, 13, 36, 0, 0, 0,
+    20, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240,
+    31, 12, 129, 52, 16, 48, 252, 7, 0, 71, 202, 8,
+    248, 139, 78, 67, 133, 0, 0, 0, 0, 73, 69, 78,
+    68, 174, 66, 96, 130,
+};
+
+static void write_fixture(const char *path)
+{
+    FILE *file = fopen(path, "wb");
+    CHECK(file);
+    CHECK(fwrite(fixture_png, 1, sizeof fixture_png, file) == sizeof fixture_png);
+    CHECK(fclose(file) == 0);
+}
+
+static unsigned pixel(int x, int y)
+{
+    SDL_Rect point = {x, y, 1, 1};
+    unsigned color;
+    CHECK(SDL_RenderReadPixels(desktop_renderer, &point, SDL_PIXELFORMAT_ABGR8888, &color, 4) == 0);
+    return color;
+}
+
 static void key(SDL_Keycode code, Uint32 type)
 {
     SDL_Event event = {.type = type};
@@ -52,10 +79,19 @@ static void defeat_boss(CombatView *view, Combat *game)
     CHECK(game->boss_defeated);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    const bool sprite_mode = argc > 1 && strcmp(argv[1], "--sprite") == 0;
     char home[] = "forest-test-home.XXXXXX";
     CHECK(mkdtemp(home) && setenv("HOME", home, 1) == 0);
+    unsetenv("MEGABONK_ASSET_DIR");
+    unsetenv("MEGABONK_SPRITE");
+    if (sprite_mode) {
+        char fixture[128];
+        snprintf(fixture, sizeof fixture, "%s/sprite-fixture.png", home);
+        write_fixture(fixture);
+        CHECK(setenv("MEGABONK_SPRITE", fixture, 1) == 0);
+    }
 #ifdef COMBAT_OFFLINE
     char forest_save[128];
     snprintf(forest_save, sizeof forest_save, "%s/.megabonk-vita-forest-progress", home);
@@ -66,7 +102,10 @@ int main(void)
     CHECK(forest_progress_store(forest_save, &previous));
     CHECK(forest_progress_store(offline_save, &previous));
 #endif
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     CHECK(desktop_init());
+    // The macOS press-and-hold accent menu needs an active text-input context.
+    CHECK(!SDL_IsTextInputActive());
     CombatView view = {.count = 48};
     combat_view_load_progress(&view);
 #ifdef COMBAT_OFFLINE
@@ -112,6 +151,47 @@ int main(void)
 #endif
     CHECK(forest_cell(game->player.x, game->player.z) == game->forest.start);
     CHECK(forest_cell(game->spawner.x, game->spawner.z) >= 0);
+#ifdef COMBAT_FOREST_RUN
+    if (sprite_mode) {
+        int raised = -1;
+        for (int cell = 0; cell < FOREST_CELLS; ++cell)
+            if (game->forest.tiles[cell].height != 0) {
+                raised = cell;
+                break;
+            }
+        const CombatVec saved = game->player;
+        if (raised >= 0) {
+            game->player.x = forest_center_x(raised);
+            game->player.z = forest_center_z(raised);
+        }
+        CHECK(desktop_step(&view, 0));
+        const float base = forest_surface(&game->forest, game->player.x, game->player.z);
+        CHECK(raised < 0 || base != 0);
+        // Box-basis billboard rect: camera centered on the player, zoom 23.
+        const int rx = (int)(480.0f - 0.38f * 23.0f);
+        const int ry = (int)(272.0f - 0.73f * 1.35f * 23.0f);
+        // ABGR8888 words of the fixture texels: red, green, blue, yellow.
+        CHECK(pixel(rx + 2, ry + 2) == 0xff0000ff);
+        CHECK(pixel(rx + 12, ry + 2) == 0xff00ff00);
+        CHECK(pixel(rx + 2, ry + 16) == 0xffff0000);
+        CHECK(pixel(rx + 12, ry + 16) == 0xff00ffff);
+        unsigned accent_hits = 0;
+        for (int y = ry - 12; y <= ry + 32; ++y)
+            for (int x = rx - 2; x <= rx + 20; ++x)
+                if (pixel(x, y) == 0xff9bde81)
+                    ++accent_hits;
+        CHECK(accent_hits == 0);
+        game->player = saved;
+        CHECK(desktop_step(&view, 0));
+    } else {
+        unsigned accent_hits = 0;
+        for (int y = 237; y <= 280; ++y)
+            for (int x = 469; x <= 491; ++x)
+                if (pixel(x, y) == 0xff9bde81)
+                    ++accent_hits;
+        CHECK(accent_hits > 0);
+    }
+#endif
     SDL_Keycode move = game->aim.x > 0 ? SDLK_d : game->aim.x < 0 ? SDLK_a :
                        game->aim.z > 0 ? SDLK_s : SDLK_w;
     key(move, SDL_KEYDOWN);

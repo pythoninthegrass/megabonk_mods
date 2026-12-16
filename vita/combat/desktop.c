@@ -36,6 +36,8 @@ bool desktop_init(void)
     fonts[20] = TTF_OpenFont(COMBAT_FONT, 20);
     if (!fonts[20])
         goto failed;
+    // The macOS press-and-hold accent menu only fires while text input is active.
+    SDL_StopTextInput();
     return true;
 failed:
     fprintf(stderr, "Forest Combat: %s\n", SDL_GetError());

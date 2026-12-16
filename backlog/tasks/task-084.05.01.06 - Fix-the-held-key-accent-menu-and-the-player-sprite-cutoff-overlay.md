@@ -29,15 +29,15 @@ Two issues surfaced while inspecting the native desktop offline preview with the
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Holding a movement key (WASD or arrows) during play no longer raises the macOS accent menu and movement stays continuous while the key is held
-- [ ] #2 The loaded player sprite renders uncropped and replaces the graybox player box rather than being superimposed on it
-- [ ] #3 With no sprite loaded the graybox player box still renders unchanged, so the fallback is preserved
+- [x] #1 Holding a movement key (WASD or arrows) during play no longer raises the macOS accent menu and movement stays continuous while the key is held
+- [x] #2 The loaded player sprite renders uncropped and replaces the graybox player box rather than being superimposed on it
+- [x] #3 With no sprite loaded the graybox player box still renders unchanged, so the fallback is preserved
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
