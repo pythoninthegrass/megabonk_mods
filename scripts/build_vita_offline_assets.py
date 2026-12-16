@@ -36,7 +36,7 @@ FALLBACK_REASONS = {
     "character.sir_oofie": "no standalone sprite in the reference art; the stock sprite is only reachable from unindexed atlases or an unconfirmed name",
     "character.tony": "Tony McZoom is the development character and has no stock sprite in the reference art",
     "drop.xp": "experience orb art exists only inside unindexed atlases",
-    "enemy.boss": "stage-boss sprites are not confirmed as standalone files; psd_boss.png is an unverified PSD export",
+    "enemy.boss": "Forest stage 0 spawns Lil Bark (Ent1); Ent1.png through Ent3.png are model textures, not standalone sprites",
     "enemy.ghost_greater": "no standalone greater-ghost sprite; _Ghost.png is an ambiguous variant and stays a fallback",
     "enemy.normal": "the normalized Forest pool sprites (goblin, slime, golem) are not present as standalone files and one sprite cannot represent every kind",
     "projectile.dagger": "the Wireless Dagger projectile has no standalone sprite; JoesDagger.png is a weapon icon, not a projectile",

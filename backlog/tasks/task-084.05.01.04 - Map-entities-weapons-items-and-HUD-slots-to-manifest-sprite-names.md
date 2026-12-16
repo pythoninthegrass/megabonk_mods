@@ -4,7 +4,7 @@ title: Map entities, weapons, items and HUD slots to manifest sprite names
 status: In Progress
 assignee: []
 created_date: '2026-12-15T20:35:13Z'
-updated_date: '2026-12-16T04:11:10Z'
+updated_date: '2026-12-16T04:13:34Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -70,4 +70,6 @@ Red-first: `task vita:offline:desktop` failed before renderer changes with CL4NK
 Played Vita3K criterion remains unchecked: the frozen manifest lists `enemy.boss` as a fallback and the staged files have no confirmed stage-boss art. TASK-084.05.01.05 carries the played verification once genuine user-supplied art is available.
 
 Final `task check` passed with the staged KF1 fixtures: Python suite 3,232 passed, 156 skipped, 1 xfailed; build, installer tests, and lint completed.
+
+Boss identity follow-up: the first Forest stage boss is Lil Bark (`EEnemy.Ent1`), identified by the live spawn evidence in `docs/level-format.md` and `docs/runtime-map-structure.md` and corroborated by the Il2Cpp enum and local EnemyData export. The reference art contains `Ent1.png`, `Ent2.png`, and `Ent3.png`; inspection shows model texture sheets, not standalone actor sprites. `psd_boss.png` is a skull icon. For played verification, use a user-supplied Lil Bark sprite or render a billboard locally from the correctly textured Ent1 model. Keep derived art outside Git and the VPK.
 <!-- SECTION:NOTES:END -->

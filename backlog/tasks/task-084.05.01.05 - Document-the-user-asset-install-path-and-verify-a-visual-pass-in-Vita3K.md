@@ -4,7 +4,7 @@ title: Document the user asset install path and verify a visual pass in Vita3K
 status: To Do
 assignee: []
 created_date: '2026-12-15T20:35:13Z'
-updated_date: '2026-12-16T04:09:15Z'
+updated_date: '2026-12-16T04:13:34Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -45,4 +45,6 @@ Make the asset install reproducible for a user and prove the full visual pass. D
 
 <!-- SECTION:NOTES:BEGIN -->
 Played visual verification handoff from TASK-084.05.01.04: the frozen staged manifest provides Fox/CL4NK and the default, purple, and red ghosts, but has no confirmed `enemy.boss` art. Supply a genuine user-owned stage-boss sprite for `enemy.boss` before attempting the played check. In the isolated Vita3K profile, capture the selected character, a common enemy with its matching art, and the stage boss in normal play; keep screenshots under `.tools/`. Use the same evidence to verify criterion 3 on TASK-084.05.01.04. Synthetic desktop pixels and the graybox boss do not satisfy the played check.
+
+Boss identity follow-up: the first Forest stage boss is Lil Bark (`EEnemy.Ent1`), identified by the live spawn evidence in `docs/level-format.md` and `docs/runtime-map-structure.md` and corroborated by the Il2Cpp enum and local EnemyData export. The reference art contains `Ent1.png`, `Ent2.png`, and `Ent3.png`; inspection shows model texture sheets, not standalone actor sprites. `psd_boss.png` is a skull icon. For played verification, use a user-supplied Lil Bark sprite or render a billboard locally from the correctly textured Ent1 model. Keep derived art outside Git and the VPK.
 <!-- SECTION:NOTES:END -->

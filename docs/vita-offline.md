@@ -57,7 +57,7 @@ The port uses optional user-supplied PNGs. Copy `asset_manifest.json` and the PN
 | --- | --- | --- |
 | Selected character | `character.fox`, `character.cl4nk`, `character.sir_oofie`, `character.tony` | Fox and CL4NK have art; Sir Oofie and Tony McZoom use graybox. |
 | Forest enemies | `enemy.ghost`, `enemy.ghost_purple`, `enemy.ghost_red`, `enemy.ghost_greater`, `enemy.normal` | Default, purple, and red ghosts have art; greater ghosts and the normalized Forest pool use graybox. |
-| Stage and final boss | `enemy.boss` | Both use graybox. The manifest has no confirmed standalone boss art. |
+| Stage and final boss | `enemy.boss` | Both use graybox. The [first Forest stage boss](level-format.md#mixed-bosses-and-lava) is Lil Bark (`EEnemy.Ent1`). The export's `Ent1.png`, `Ent2.png`, and `Ent3.png` are model textures, so they cannot be drawn directly as boss billboards. |
 | Pickups and projectiles | `drop.xp`, `projectile.dagger` | XP orbs and Wireless Dagger projectiles use graybox. |
 | Portals | `portal.normal`, `portal.final` | Both have art. Normal covers stage transitions and the standalone Forest exit; final covers the final arena entrance and victory exit. |
 | Trees | `deco.tree` | The trees drawn in the legacy arena have art. |
