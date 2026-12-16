@@ -137,6 +137,10 @@ static void set_run_enemy(Combat *game, unsigned slot, CombatVec position, unsig
 
 static bool spawn_enemy(Combat *game, unsigned hp, CombatEnemyKind kind)
 {
+#ifdef COMBAT_HARNESS
+    if (game->harness.spawns_off)
+        return false;
+#endif
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->enemies[i].hp)
             continue;
@@ -607,6 +611,10 @@ static void chase(Combat *game)
 #endif
             advance(&enemy->position, delta, step);
         } else if (!game->hit_cooldown && !game->benchmark) {
+#ifdef COMBAT_HARNESS
+            if (game->harness.invulnerable)
+                continue;
+#endif
             game->hit_cooldown = COMBAT_HZ;
 #ifdef COMBAT_OFFLINE
             if (game->shield) {
@@ -749,3 +757,26 @@ bool combat_choose(Combat *game, unsigned choice)
     game->phase = COMBAT_PLAY;
     return true;
 }
+
+#ifdef COMBAT_HARNESS
+void combat_harness_kill_enemy(Combat *game, unsigned slot)
+{
+    if (slot < COMBAT_CAPACITY && game->enemies[slot].hp)
+        hit_enemy(game, slot, UINT32_MAX);
+}
+
+bool combat_harness_teleport(Combat *game, CombatVec position)
+{
+#ifdef COMBAT_FOREST_RUN
+    if (!game->forest_active || !forest_can_move(&game->forest, position.x, position.z, position.x, position.z))
+        return false;
+    game->player = position;
+    update_routes(game);
+    return true;
+#else
+    (void)game;
+    (void)position;
+    return false;
+#endif
+}
+#endif

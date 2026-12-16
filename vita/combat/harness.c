@@ -1,18 +1,17 @@
 #include "harness.h"
 
+#include <ctype.h>
 #include <dirent.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 
-enum { VERB_MAX = 64, NAME_MAX_LENGTH = 96, PATH_MAX_LENGTH = 512, SCAN_LIMIT = 64, NEST_MAX = 8 };
+#include "harness_json.h"
 
-typedef enum { PARSE_OK, PARSE_MALFORMED, PARSE_NO_COMMAND } ParseStatus;
-
-typedef struct {
-    const char *p, *end;
-} Scan;
+enum { VERB_MAX = 64, NAME_MAX_LENGTH = 96, PATH_MAX_LENGTH = 512, SCAN_LIMIT = 64, ERROR_MAX = 128, LISTED_MAX = 8,
+       STRING_ARG_MAX = 32 };
 
 typedef struct {
     char *buf;
@@ -47,146 +46,23 @@ static void out_string(Out *out, const char *text)
     out_format(out, "\"");
 }
 
-static void skip_space(Scan *s)
-{
-    while (s->p < s->end && (*s->p == ' ' || *s->p == '\t' || *s->p == '\r' || *s->p == '\n'))
-        ++s->p;
-}
 
-// Reads a string at the opening quote into dest (when given), keeping at most size - 1 characters; any \u escape becomes '?'.
-static bool read_string(Scan *s, char *dest, size_t size, bool *truncated)
-{
-    size_t length = 0;
-    if (s->p >= s->end || *s->p != '"')
-        return false;
-    ++s->p;
-    while (s->p < s->end) {
-        unsigned char c = (unsigned char)*s->p++;
-        char decoded = (char)c;
-        if (c == '"') {
-            if (dest)
-                dest[length] = 0;
-            return true;
-        }
-        if (c < 0x20)
-            return false;
-        if (c == '\\') {
-            if (s->p >= s->end)
-                return false;
-            char escape = *s->p++;
-            if (escape == 'u') {
-                for (unsigned i = 0; i < 4; ++i) {
-                    if (s->p >= s->end || !strchr("0123456789abcdefABCDEF", *s->p) || !*s->p)
-                        return false;
-                    ++s->p;
-                }
-                decoded = '?';
-            } else if (strchr("\"\\/", escape)) {
-                decoded = escape;
-            } else if (strchr("bfnrt", escape)) {
-                decoded = '?';
-            } else {
-                return false;
-            }
-        }
-        if (dest && length + 1 < size)
-            dest[length++] = decoded;
-        else if (truncated)
-            *truncated = true;
-    }
-    return false;
-}
+typedef struct {
+    const char *text;
+    size_t length;
+} Args;
 
-static bool skip_value(Scan *s)
-{
-    char stack[NEST_MAX];
-    unsigned depth = 0;
-    skip_space(s);
-    if (s->p >= s->end)
-        return false;
-    if (*s->p == '"')
-        return read_string(s, NULL, 0, NULL);
-    if (*s->p != '{' && *s->p != '[') {
-        const char *start = s->p;
-        while (s->p < s->end && strchr("-+.0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", *s->p) && *s->p)
-            ++s->p;
-        return s->p > start;
-    }
-    while (s->p < s->end) {
-        char c = *s->p;
-        if (c == '"') {
-            if (!read_string(s, NULL, 0, NULL))
-                return false;
-            continue;
-        }
-        ++s->p;
-        if (c == '{' || c == '[') {
-            if (depth == NEST_MAX)
-                return false;
-            stack[depth++] = c == '{' ? '}' : ']';
-        } else if (c == '}' || c == ']') {
-            if (!depth || stack[--depth] != c)
-                return false;
-            if (!depth)
-                return true;
-        }
-    }
-    return false;
-}
-
-static ParseStatus parse_command(const char *json, size_t length, char *verb, size_t verb_size, bool *verb_truncated)
-{
-    Scan s = {json, json + length};
-    bool found = false;
-    skip_space(&s);
-    if (s.p >= s.end || *s.p++ != '{')
-        return PARSE_MALFORMED;
-    skip_space(&s);
-    if (s.p < s.end && *s.p == '}') {
-        ++s.p;
-    } else {
-        for (;;) {
-            char key[16];
-            bool key_truncated = false;
-            skip_space(&s);
-            if (!read_string(&s, key, sizeof key, &key_truncated))
-                return PARSE_MALFORMED;
-            skip_space(&s);
-            if (s.p >= s.end || *s.p++ != ':')
-                return PARSE_MALFORMED;
-            skip_space(&s);
-            if (!key_truncated && !strcmp(key, "command") && s.p < s.end && *s.p == '"') {
-                *verb_truncated = false;
-                if (!read_string(&s, verb, verb_size, verb_truncated))
-                    return PARSE_MALFORMED;
-                found = true;
-            } else {
-                if (!key_truncated && !strcmp(key, "command"))
-                    found = false;
-                if (!skip_value(&s))
-                    return PARSE_MALFORMED;
-            }
-            skip_space(&s);
-            if (s.p >= s.end)
-                return PARSE_MALFORMED;
-            if (*s.p == ',') {
-                ++s.p;
-                continue;
-            }
-            if (*s.p++ == '}')
-                break;
-            return PARSE_MALFORMED;
-        }
-    }
-    skip_space(&s);
-    if (s.p != s.end)
-        return PARSE_MALFORMED;
-    return found ? PARSE_OK : PARSE_NO_COMMAND;
-}
+// Returns NULL on success after writing the result body, or the error text.
+typedef const char *(*Handler)(const HarnessHost *host, const Args *args, Out *out, char *error);
 
 static const char *bool_text(bool value)
 {
     return value ? "true" : "false";
+}
+
+static void write_assisted(Out *out, const Combat *game)
+{
+    out_format(out, "\"assisted\":%s", bool_text(game->harness.assisted));
 }
 
 static void write_state(Out *out, const Combat *game, const CombatView *view)
@@ -205,9 +81,471 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
         out_format(out, "null");
     out_format(out, ",\"health\":%u,\"enemies\":%u,\"bossSpawned\":%s,\"bossDefeated\":%s,\"portalOpen\":%s,", game->health,
                game->live, bool_text(game->boss_spawned), bool_text(game->boss_defeated), bool_text(game->portal_open));
-    out_format(out, "\"finalSwarm\":%s,\"finalArena\":%s,\"shrine\":[%.2f,%.2f]}", bool_text(game->final_swarm),
+    out_format(out, "\"finalSwarm\":%s,\"finalArena\":%s,\"shrine\":[%.2f,%.2f],", bool_text(game->final_swarm),
                bool_text(game->final_boss), game->spawner.x, game->spawner.z);
+    out_format(out, "\"invulnerable\":%s,\"spawns\":%s,", bool_text(game->harness.invulnerable),
+               bool_text(!game->harness.spawns_off));
+    write_assisted(out, game);
+    out_format(out, "}");
 }
+
+static const char *handle_state(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    (void)args;
+    (void)error;
+    write_state(out, host->game, host->view);
+    return NULL;
+}
+
+static const char *require_run(const HarnessHost *host)
+{
+    if (host->view->screen != SCREEN_RUN || !host->game->forest_active)
+        return "no run: start a run first";
+    return NULL;
+}
+
+static const char *bad_field(char *error, const char *field, const char *requirement)
+{
+    snprintf(error, ERROR_MAX, "field '%s' must be %s", field, requirement);
+    return error;
+}
+
+static const char *handle_teleport(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    double values[2];
+    const bool has_position = json_has(args->text, args->length, "position");
+    const bool has_cell = json_has(args->text, args->length, "cell");
+    if (has_position == has_cell)
+        return "give exactly one of 'position' (2 numbers, [x, z]) or 'cell' (2 integers, [cx, cz])";
+    const char *key = has_position ? "position" : "cell";
+    if (json_numbers(args->text, args->length, key, values, 2, has_cell) != FIELD_OK)
+        return bad_field(error, key, has_position ? "an array of 2 numbers, [x, z]" : "an array of 2 integers, [cx, cz]");
+    const char *refusal = require_run(host);
+    if (refusal)
+        return refusal;
+    if (game->phase != COMBAT_PLAY) {
+        snprintf(error, ERROR_MAX, "the player is not in play (phase %d)", (int)game->phase);
+        return error;
+    }
+    CombatVec target = {(float)values[0], (float)values[1]};
+    if (has_cell) {
+        if (values[0] < 0 || values[0] >= FOREST_SIDE || values[1] < 0 || values[1] >= FOREST_SIDE) {
+            snprintf(error, ERROR_MAX, "cell (%.0f,%.0f) is outside the map", values[0], values[1]);
+            return error;
+        }
+        const int cell = (int)values[0] * FOREST_SIDE + (int)values[1];
+        target = (CombatVec){forest_center_x(cell), forest_center_z(cell)};
+    }
+    if (!combat_harness_teleport(game, target)) {
+        snprintf(error, ERROR_MAX, "position [%.2f,%.2f] is outside the map", target.x, target.z);
+        return error;
+    }
+    game->harness.assisted = true;
+    const int cell = forest_cell(game->player.x, game->player.z);
+    out_format(out, "{\"position\":[%.2f,%.2f],\"cell\":[%d,%d],", game->player.x, game->player.z, cell / FOREST_SIDE,
+               cell % FOREST_SIDE);
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+static void write_flag_result(Out *out, const Combat *game, const char *name, bool value)
+{
+    out_format(out, "{\"%s\":%s,", name, bool_text(value));
+    write_assisted(out, game);
+    out_format(out, "}");
+}
+
+static const char *set_invulnerable(const HarnessHost *host, Out *out, bool enabled)
+{
+    host->game->harness.invulnerable = enabled;
+    host->game->harness.assisted |= enabled;
+    write_flag_result(out, host->game, "invulnerable", enabled);
+    return NULL;
+}
+
+static const char *handle_invulnerable(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    (void)args;
+    (void)error;
+    return set_invulnerable(host, out, true);
+}
+
+static const char *handle_vulnerable(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    (void)args;
+    (void)error;
+    return set_invulnerable(host, out, false);
+}
+
+static const char *handle_spawns(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    (void)error;
+    bool enabled;
+    if (json_bool(args->text, args->length, "enabled", &enabled) != FIELD_OK)
+        return "missing boolean field 'enabled'";
+    host->game->harness.spawns_off = !enabled;
+    host->game->harness.assisted |= !enabled;
+    write_flag_result(out, host->game, "spawns", enabled);
+    return NULL;
+}
+
+typedef enum { KILL_NEAREST, KILL_ALL, KILL_BOSSES } KillTarget;
+typedef struct {
+    unsigned id, before, after;
+    CombatEnemyKind kind;
+} Victim;
+
+static const char *const KILL_TARGETS[] = {"nearest", "all", "bosses"};
+
+static const char *enemy_name(CombatEnemyKind kind)
+{
+    static const char *const NAMES[] = {"enemy", "boss", "ghost", "greater-ghost", "ghost-purple", "ghost-red"};
+    return NAMES[kind];
+}
+
+static float distance_squared(CombatVec a, CombatVec b)
+{
+    return (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z);
+}
+
+// Marks the enemies the target names and returns how many.
+static unsigned select_victims(const Combat *game, KillTarget target, bool selected[COMBAT_CAPACITY])
+{
+    unsigned count = 0, nearest = COMBAT_CAPACITY;
+    memset(selected, 0, COMBAT_CAPACITY * sizeof *selected);
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        const CombatEnemy *enemy = &game->enemies[i];
+        if (!enemy->hp)
+            continue;
+        if (target == KILL_ALL || (target == KILL_BOSSES && enemy->kind == COMBAT_ENEMY_BOSS)) {
+            selected[i] = true;
+            ++count;
+        } else if (target == KILL_NEAREST &&
+                   (nearest == COMBAT_CAPACITY ||
+                    distance_squared(enemy->position, game->player) < distance_squared(game->enemies[nearest].position, game->player))) {
+            nearest = i;
+        }
+    }
+    if (nearest != COMBAT_CAPACITY) {
+        selected[nearest] = true;
+        count = 1;
+    }
+    return count;
+}
+
+static const char *handle_kill_enemies(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    char name[STRING_ARG_MAX];
+    bool truncated;
+    KillTarget target = KILL_ALL;
+    bool known = false;
+    if (json_string(args->text, args->length, "target", name, sizeof name, &truncated) == FIELD_OK && !truncated) {
+        for (unsigned i = 0; i < sizeof KILL_TARGETS / sizeof *KILL_TARGETS; ++i) {
+            if (!strcmp(name, KILL_TARGETS[i])) {
+                target = (KillTarget)i;
+                known = true;
+            }
+        }
+    }
+    if (!known)
+        return bad_field(error, "target", "one of nearest, all, bosses");
+    const char *refusal = require_run(host);
+    if (refusal)
+        return refusal;
+    bool selected[COMBAT_CAPACITY];
+    const unsigned found = select_victims(game, target, selected);
+    Victim listed[LISTED_MAX];
+    unsigned killed = 0, bosses = 0, count = 0;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!selected[i])
+            continue;
+        const CombatEnemyKind kind = game->enemies[i].kind;
+        const unsigned before = game->enemies[i].hp;
+        combat_harness_kill_enemy(game, i);
+        killed += !game->enemies[i].hp;
+        bosses += kind == COMBAT_ENEMY_BOSS;
+        if (count < LISTED_MAX)
+            listed[count++] = (Victim){game->forest_enemy_id[i], before, game->enemies[i].hp, kind};
+    }
+    game->harness.assisted |= found > 0;
+    out_format(out, "{\"target\":\"%s\",\"found\":%u,\"killed\":%u,\"bossesFound\":%u,\"stageBossDied\":%s,\"truncated\":%s,",
+               KILL_TARGETS[target], found, killed, bosses, bool_text(game->boss_defeated), bool_text(found > count));
+    write_assisted(out, game);
+    out_format(out, ",\"enemies\":[");
+    for (unsigned i = 0, at = 0; i < COMBAT_CAPACITY && at < count; ++i) {
+        if (!selected[i])
+            continue;
+        const bool boss = listed[at].kind == COMBAT_ENEMY_BOSS;
+        out_format(out, "%s{\"id\":%u,\"name\":\"%s\",\"boss\":%s,\"stageBoss\":%s,\"hpBefore\":%u,\"hpAfter\":%u}", at ? "," : "",
+                   listed[at].id, enemy_name(listed[at].kind), bool_text(boss), bool_text(boss && !game->final_boss),
+                   listed[at].before, listed[at].after);
+        ++at;
+    }
+    out_format(out, "]}");
+    return NULL;
+}
+
+typedef enum { INTERACT_NONE, INTERACT_SHRINE, INTERACT_FINAL_ARENA, INTERACT_PORTAL, INTERACT_VICTORY_EXIT } InteractKind;
+
+static const char *const INTERACT_NAMES[] = {"", "shrine", "final-arena", "portal", "victory-exit"};
+
+// The one thing the player could interact with right now, wherever they stand.
+static InteractKind interactable(const Combat *game)
+{
+    if (game->phase != COMBAT_PLAY)
+        return INTERACT_NONE;
+#ifdef COMBAT_OFFLINE
+    if (combat_has_final_portal(game))
+        return INTERACT_FINAL_ARENA;
+#endif
+    if (!game->boss_spawned)
+        return INTERACT_SHRINE;
+    if (game->portal_open)
+        return game->final_boss ? INTERACT_VICTORY_EXIT : INTERACT_PORTAL;
+    return INTERACT_NONE;
+}
+
+// The shrine and the final-arena entrance share one range and one rule in combat_can_interact.
+static bool can_interact(const Combat *game, InteractKind kind)
+{
+    return kind == INTERACT_PORTAL || kind == INTERACT_VICTORY_EXIT ? combat_can_exit(game) : combat_can_interact(game);
+}
+
+static bool contains_ignoring_case(const char *text, const char *part)
+{
+    const size_t length = strlen(part);
+    for (; *text; ++text) {
+        size_t i = 0;
+        while (i < length && text[i] && tolower((unsigned char)text[i]) == tolower((unsigned char)part[i]))
+            ++i;
+        if (i == length)
+            return true;
+    }
+    return false;
+}
+
+static unsigned progress_signature(const Combat *game)
+{
+    unsigned signature = (unsigned)game->phase | (game->boss_spawned << 4) | (game->final_boss << 5);
+#ifdef COMBAT_OFFLINE
+    signature |= game->stage << 8;
+#endif
+    return signature;
+}
+
+static const char *handle_interact(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    char type[STRING_ARG_MAX] = "";
+    bool truncated = false, force = false, limited = false;
+    double limit = 0;
+    FieldStatus status = json_string(args->text, args->length, "type", type, sizeof type, &truncated);
+    if (status == FIELD_BAD || truncated || (status == FIELD_OK && !*type))
+        return bad_field(error, "type", "a non-empty string");
+    const FieldStatus limit_status = json_number(args->text, args->length, "maxDistance", &limit);
+    if (limit_status == FIELD_BAD || (limit_status == FIELD_OK && limit <= 0))
+        return bad_field(error, "maxDistance", "a positive number");
+    limited = limit_status == FIELD_OK;
+    if (json_bool(args->text, args->length, "force", &force) == FIELD_BAD)
+        return bad_field(error, "force", "a boolean");
+    if (force)
+        return "unsupported: force would skip the game's own interaction rules, which the preview never bypasses";
+    const char *refusal = require_run(host);
+    if (refusal)
+        return refusal;
+    const InteractKind kind = interactable(game);
+    const double distance = sqrt(distance_squared(game->spawner, game->player));
+    if (kind == INTERACT_NONE || (*type && !contains_ignoring_case(INTERACT_NAMES[kind], type)) || (limited && distance > limit)) {
+        snprintf(error, ERROR_MAX, "no interactable matched (type=%s, maxDistance=", *type ? type : "any");
+        size_t used = strlen(error);
+        if (limited)
+            snprintf(error + used, ERROR_MAX - used, "%g)", limit);
+        else
+            snprintf(error + used, ERROR_MAX - used, "any)");
+        return error;
+    }
+    const bool allowed = can_interact(game, kind);
+    bool interacted = false;
+    if (allowed) {
+        const unsigned before = progress_signature(game);
+        host->interact(host->view);
+        interacted = progress_signature(game) != before;
+        game->harness.assisted |= interacted;
+    }
+    out_format(out, "{\"interacted\":%s,", bool_text(interacted));
+    if (!interacted)
+        out_format(out, "\"reason\":\"the game refuses this interaction from here (out of range or not available)\",");
+    out_format(out, "\"name\":\"%s\",\"type\":\"%s\",\"distance\":%.2f,\"prompt\":null,\"canInteract\":%s,", INTERACT_NAMES[kind],
+               INTERACT_NAMES[kind], distance, bool_text(allowed));
+    if (interacted)
+        out_format(out, "\"result\":true,");
+    out_format(out, "\"candidates\":1,");
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+static const char *handle_dismiss_levelup(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    long choice = 0;
+    if (json_integer(args->text, args->length, "choice", &choice) == FIELD_BAD || choice < 0)
+        return bad_field(error, "choice", "a non-negative integer");
+    const char *refusal = require_run(host);
+    if (refusal)
+        return refusal;
+    if (game->phase != COMBAT_UPGRADE) {
+        out_format(out, "{\"dialogWasOpen\":false,\"chosen\":null,");
+        write_assisted(out, game);
+        out_format(out, "}");
+        return NULL;
+    }
+    if ((unsigned long)choice >= game->offer_count) {
+        snprintf(error, ERROR_MAX, "choice %ld is out of range; the dialog offers %u upgrades", choice, game->offer_count);
+        return error;
+    }
+    const char *chosen = upgrade_name(game->offers[choice].id);
+    if (!combat_choose(game, (unsigned)choice))
+        return "the game refused the choice";
+    game->harness.assisted = true;
+    out_format(out, "{\"dialogWasOpen\":true,\"chosen\":");
+    out_string(out, chosen);
+    out_format(out, ",");
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+#ifdef COMBAT_OFFLINE
+static bool names_match(const char *a, const char *b)
+{
+    for (;; ++a, ++b) {
+        while (*a && !isalnum((unsigned char)*a))
+            ++a;
+        while (*b && !isalnum((unsigned char)*b))
+            ++b;
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
+            return false;
+        if (!*a)
+            return true;
+    }
+}
+
+// Reaches a later stage through the game's own boss and portal steps, which is what a played route does.
+static const char *advance_to_stage(const HarnessHost *host, unsigned stage, char *error)
+{
+    Combat *game = host->game;
+    while (game->stage < stage) {
+        const unsigned from = game->stage;
+        if (!combat_harness_teleport(game, game->spawner))
+            return "could not stand at the shrine to reach the stage";
+        host->interact(host->view);
+        for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+            if (game->enemies[i].hp && game->enemies[i].kind == COMBAT_ENEMY_BOSS)
+                combat_harness_kill_enemy(game, i);
+        }
+        host->interact(host->view);
+        if (game->stage != from + 1) {
+            snprintf(error, ERROR_MAX, "stopped at stage %u: the game would not leave stage %u", game->stage, from);
+            return error;
+        }
+    }
+    return NULL;
+}
+#endif
+
+static const char *handle_load_level(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    CombatView *view = host->view;
+    static const char *const UNSUPPORTED[] = {"path", "map"};
+    for (unsigned i = 0; i < sizeof UNSUPPORTED / sizeof *UNSUPPORTED; ++i) {
+        if (json_has(args->text, args->length, UNSUPPORTED[i])) {
+            snprintf(error, ERROR_MAX, "unsupported field '%s': the preview has one Forest map and no level files", UNSUPPORTED[i]);
+            return error;
+        }
+    }
+    char name[STRING_ARG_MAX] = "";
+    bool truncated = false;
+    long tier = 0, stage = 0, seed = 0;
+    const FieldStatus named = json_string(args->text, args->length, "character", name, sizeof name, &truncated);
+    if (named == FIELD_BAD)
+        return bad_field(error, "character", "a string");
+    const FieldStatus tiered = json_integer(args->text, args->length, "tier", &tier);
+    const FieldStatus staged = json_integer(args->text, args->length, "stageIndex", &stage);
+    const FieldStatus seeded = json_integer(args->text, args->length, "seed", &seed);
+    if (tiered == FIELD_BAD)
+        return bad_field(error, "tier", "an integer");
+    if (staged == FIELD_BAD)
+        return bad_field(error, "stageIndex", "an integer");
+    if (seeded == FIELD_BAD)
+        return bad_field(error, "seed", "an integer or null");
+#ifdef COMBAT_OFFLINE
+    unsigned character = view->character;
+    if (tiered == FIELD_ABSENT)
+        tier = view->tier;
+    if (tier < 0 || tier > 2) {
+        snprintf(error, ERROR_MAX, "unsupported tier %ld (the preview has tiers 0 to 2)", tier);
+        return error;
+    }
+    if (stage < 0 || stage > tier) {
+        snprintf(error, ERROR_MAX, "unsupported stage %ld for tier %ld (stages 0 to %ld)", stage, tier, tier);
+        return error;
+    }
+    if (named == FIELD_OK) {
+        for (character = 0; character < COMBAT_CHARACTER_COUNT; ++character) {
+            if (!truncated && names_match(name, COMBAT_CHARACTERS[character]->name))
+                break;
+        }
+        if (character == COMBAT_CHARACTER_COUNT) {
+            snprintf(error, ERROR_MAX, "unsupported character '%s' (Sir Oofie, Fox or CL4NK)", name);
+            return error;
+        }
+    }
+    view->character = character;
+    view->tier = (unsigned)tier;
+#else
+    if (named == FIELD_OK || tier != 0 || stage != 0)
+        return "unsupported: this build has one character and no tiers or stages";
+#endif
+    uint32_t seed_value = (uint32_t)seed;
+    host->start_run(view, seeded == FIELD_OK ? &seed_value : NULL);
+    game->harness.assisted = true;
+#ifdef COMBAT_OFFLINE
+    const char *failure = advance_to_stage(host, (unsigned)stage, error);
+    if (failure)
+        return failure;
+#endif
+    out_format(out, "{\"character\":");
+    out_string(out, game->character->name);
+#ifdef COMBAT_OFFLINE
+    out_format(out, ",\"tier\":%u,\"stage\":%u", game->tier, game->stage);
+#else
+    out_format(out, ",\"tier\":null,\"stage\":null");
+#endif
+    out_format(out, ",\"seed\":%u,", game->forest_seed);
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+static const struct {
+    const char *verb;
+    Handler handler;
+} COMMANDS[] = {
+    {"state", handle_state},
+    {"teleport", handle_teleport},
+    {"invulnerable", handle_invulnerable},
+    {"vulnerable", handle_vulnerable},
+    {"spawns", handle_spawns},
+    {"kill-enemies", handle_kill_enemies},
+    {"interact", handle_interact},
+    {"dismiss-levelup", handle_dismiss_levelup},
+    {"load-level", handle_load_level},
+};
 
 static void write_failure(Out *out, const char *command, const char *error)
 {
@@ -218,7 +556,31 @@ static void write_failure(Out *out, const char *command, const char *error)
     out_format(out, "}");
 }
 
-bool harness_execute(const Combat *game, const CombatView *view, const char *json, size_t length, char *out_buffer, size_t capacity)
+static bool run_verb(const HarnessHost *host, const char *verb, bool truncated, const Args *args, Out *out)
+{
+    char message[ERROR_MAX + VERB_MAX];
+    for (unsigned i = 0; !truncated && i < sizeof COMMANDS / sizeof *COMMANDS; ++i) {
+        if (strcmp(verb, COMMANDS[i].verb))
+            continue;
+        const size_t mark = out->length;
+        out_format(out, "{\"command\":\"%s\",\"ok\":true,\"result\":", verb);
+        const char *error = COMMANDS[i].handler(host, args, out, message);
+        if (!error) {
+            out_format(out, "}");
+            return !out->overflow;
+        }
+        out->length = mark;
+        out->buf[mark] = 0;
+        out->overflow = false;
+        write_failure(out, verb, error);
+        return false;
+    }
+    snprintf(message, sizeof message, "unknown command '%s'%s", verb, truncated ? "..." : "");
+    write_failure(out, verb, message);
+    return false;
+}
+
+bool harness_execute(const HarnessHost *host, const char *json, size_t length, char *out_buffer, size_t capacity)
 {
     if (!out_buffer || !capacity)
         return false;
@@ -231,21 +593,13 @@ bool harness_execute(const Combat *game, const CombatView *view, const char *jso
     } else if (length > HARNESS_MAX_COMMAND) {
         snprintf(message, sizeof message, "command too large (limit %d bytes)", HARNESS_MAX_COMMAND);
         write_failure(&out, "", message);
+    } else if (!json_validate(json, length)) {
+        write_failure(&out, "", "malformed command: not a JSON object");
+    } else if (json_string(json, length, "command", verb, sizeof verb, &truncated) != FIELD_OK) {
+        write_failure(&out, "", "missing string field 'command'");
     } else {
-        ParseStatus status = parse_command(json, length, verb, sizeof verb, &truncated);
-        if (status == PARSE_MALFORMED) {
-            write_failure(&out, "", "malformed command: not a JSON object");
-        } else if (status == PARSE_NO_COMMAND) {
-            write_failure(&out, "", "missing string field 'command'");
-        } else if (!truncated && !strcmp(verb, "state")) {
-            out_format(&out, "{\"command\":\"state\",\"ok\":true,\"result\":");
-            write_state(&out, game, view);
-            out_format(&out, "}");
-            ok = !out.overflow;
-        } else {
-            snprintf(message, sizeof message, "unknown command '%s'%s", verb, truncated ? "..." : "");
-            write_failure(&out, verb, message);
-        }
+        const Args args = {json, length};
+        ok = run_verb(host, verb, truncated, &args, &out);
     }
     if (out.overflow) {
         out_buffer[0] = 0;
@@ -330,7 +684,7 @@ static bool write_result(const char *root, const char *name, const char *text)
     return ok && rename(pending, path) == 0;
 }
 
-static bool answer(const char *root, const char *name, const Combat *game, const CombatView *view)
+static bool answer(const char *root, const char *name, const HarnessHost *host)
 {
     char from[PATH_MAX_LENGTH], processing[PATH_MAX_LENGTH], destination[PATH_MAX_LENGTH];
     char text[HARNESS_MAX_COMMAND + 1], result[HARNESS_MAX_RESULT];
@@ -342,18 +696,18 @@ static bool answer(const char *root, const char *name, const Combat *game, const
         length = fread(text, 1, sizeof text, file);
         fclose(file);
     }
-    bool ok = harness_execute(game, view, text, length, result, sizeof result);
+    bool ok = harness_execute(host, text, length, result, sizeof result);
     write_result(root, name, result);
     if (join(destination, root, ok ? "done" : "rejected", name))
         rename(processing, destination);
     return true;
 }
 
-unsigned harness_poll(const char *root, const Combat *game, const CombatView *view)
+unsigned harness_poll(const char *root, const HarnessHost *host)
 {
     char names[HARNESS_POLL_BUDGET][NAME_MAX_LENGTH];
     unsigned count = collect_names(root, names, HARNESS_POLL_BUDGET), handled = 0;
     for (unsigned i = 0; i < count; ++i)
-        handled += answer(root, names[i], game, view);
+        handled += answer(root, names[i], host);
     return handled;
 }

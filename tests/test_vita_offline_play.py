@@ -48,7 +48,7 @@ def test_offline_tier_three_final_boss_portal_and_fight(tmp_path):
     run_fixture(tmp_path, "test_offline_final_boss")
 
 
-def test_harness_rejects_bad_commands_reports_state_and_drains_the_queue(tmp_path):
+def test_harness_commands_run_the_game_rules_and_reject_bad_input_under_sanitizers(tmp_path):
     if not (TABLES / "content_tables.h").exists():
         pytest.skip("run task vita:offline:content first")
     binary = tmp_path / "test_harness"
@@ -56,6 +56,10 @@ def test_harness_rejects_bad_commands_reports_state_and_drains_the_queue(tmp_pat
         [
             os.environ.get("CC", "cc"),
             "-std=gnu11",
+            "-g",
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=undefined",
+            "-fno-omit-frame-pointer",
             "-Wall",
             "-Wextra",
             "-Werror",
@@ -65,7 +69,16 @@ def test_harness_rejects_bad_commands_reports_state_and_drains_the_queue(tmp_pat
             f"-I{TABLES}",
             *(
                 str(SOURCE / f"{source}.c")
-                for source in ("test_harness", "harness", "combat", "character", "upgrades", "forest", "forest_progress")
+                for source in (
+                    "test_harness",
+                    "harness",
+                    "harness_json",
+                    "combat",
+                    "character",
+                    "upgrades",
+                    "forest",
+                    "forest_progress",
+                )
             ),
             "-lm",
             "-o",

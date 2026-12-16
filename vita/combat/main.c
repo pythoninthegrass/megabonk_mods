@@ -96,17 +96,22 @@ static void remember_quest(CombatView *view, uint32_t quest)
 }
 #endif
 
-static void start_forest_run(const CombatView *view)
+static void start_forest_run_seeded(const CombatView *view, uint32_t seed)
 {
 #ifdef COMBAT_OFFLINE
-    combat_start_forest_tier(&game, (uint32_t)clock_us(), COMBAT_CHARACTERS[view->character], view->tier);
+    combat_start_forest_tier(&game, seed, COMBAT_CHARACTERS[view->character], view->tier);
 #else
     (void)view;
-    combat_start_forest(&game, (uint32_t)clock_us());
+    combat_start_forest(&game, seed);
 #endif
 #ifndef COMBAT_DESKTOP
     sweep_forest_begin();
 #endif
+}
+
+static void start_forest_run(const CombatView *view)
+{
+    start_forest_run_seeded(view, (uint32_t)clock_us());
 }
 
 static void save_run(CombatView *view)
@@ -154,6 +159,19 @@ static void choose_benchmark(CombatView *view, uint32_t pressed)
         sweep_cancel();
         view->screen = SCREEN_RUN;
     }
+}
+
+static void press_interact(CombatView *view)
+{
+    if (combat_interact(&game))
+        return;
+#ifdef COMBAT_OFFLINE
+    if (combat_exit(&game) && game.tier == 1 && game.stage == 1 && game.character == &COMBAT_CL4NK)
+        remember_quest(view, FOREST_DESERT_QUEST);
+#else
+    (void)view;
+    combat_exit(&game);
+#endif
 }
 
 static bool handle_buttons(CombatView *view, uint32_t pressed)
@@ -232,14 +250,8 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             sweep_cancel();
             combat_benchmark(&game, view->count, view->scattered);
         }
-        if (!game.benchmark && (pressed & BUTTON(SQUARE)) && !combat_interact(&game)) {
-#ifdef COMBAT_OFFLINE
-            if (combat_exit(&game) && game.tier == 1 && game.stage == 1 && game.character == &COMBAT_CL4NK)
-                remember_quest(view, FOREST_DESERT_QUEST);
-#else
-            combat_exit(&game);
-#endif
-        }
+        if (!game.benchmark && (pressed & BUTTON(SQUARE)))
+            press_interact(view);
         if ((game.phase == COMBAT_DEFEAT || game.phase == COMBAT_EXITED) && (pressed & BUTTON(CROSS))) {
 #ifdef COMBAT_FOREST_RUN
             start_forest_run(view);
@@ -263,7 +275,23 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
 #ifdef COMBAT_HARNESS
 enum { HARNESS_POLL_FRAMES = 15 };
 
-static void harness_frame(const CombatView *view)
+static void harness_start_run(CombatView *view, const uint32_t *seed)
+{
+#if defined(COMBAT_FOREST_RUN) && !defined(COMBAT_DESKTOP)
+    if (game.forest_active)
+        sweep_forest_end(&game);
+#endif
+    start_forest_run_seeded(view, seed ? *seed : (uint32_t)clock_us());
+    view->screen = SCREEN_RUN;
+    accumulator = 0;
+}
+
+static void harness_interact(CombatView *view)
+{
+    press_interact(view);
+}
+
+static void harness_frame(CombatView *view)
 {
     static unsigned frame;
     static bool ready, failed;
@@ -278,7 +306,8 @@ static void harness_frame(const CombatView *view)
         failed = true;
         return;
     }
-    harness_poll(root, &game, view);
+    const HarnessHost host = {&game, view, harness_start_run, harness_interact};
+    harness_poll(root, &host);
 }
 #endif
 
@@ -286,6 +315,9 @@ static bool advance_frame(CombatView *view, uint32_t pressed, CombatInput input,
 {
     const bool was_running = view->screen == SCREEN_RUN && game.phase == COMBAT_PLAY;
     const unsigned previous_tick = game.ticks;
+#ifdef COMBAT_HARNESS
+    harness_frame(view);
+#endif
     if (!handle_buttons(view, pressed))
         return false;
 #ifdef COMBAT_PROFILE_PHASES
@@ -325,9 +357,6 @@ static bool advance_frame(CombatView *view, uint32_t pressed, CombatInput input,
     if (game.forest_active)
         sweep_forest_sample();
 #endif
-#endif
-#ifdef COMBAT_HARNESS
-    harness_frame(view);
 #endif
     bool rendered = render_frame(&game, view);
 #ifdef COMBAT_PROFILE

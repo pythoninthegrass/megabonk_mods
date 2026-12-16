@@ -113,7 +113,7 @@ if [[ "$app" == combat ]] && profile_flag_enabled "${COMBAT_HARNESS:-OFF}"; then
         exit 2
     fi
     flags+=(-DCOMBAT_HARNESS)
-    sources+=(vita/combat/harness.c)
+    sources+=(vita/combat/harness.c vita/combat/harness_json.c)
 fi
 
 if [[ "$platform" == desktop ]]; then

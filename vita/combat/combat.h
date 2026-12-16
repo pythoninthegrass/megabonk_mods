@@ -37,6 +37,9 @@ typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBA
 typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } CombatEnemy;
 typedef struct { CombatVec position; bool active; } CombatDrop;
 typedef enum { COMBAT_PLAY, COMBAT_UPGRADE, COMBAT_DEFEAT, COMBAT_EXITED } CombatPhase;
+#ifdef COMBAT_HARNESS
+typedef struct { bool invulnerable, spawns_off, assisted; } CombatHarness;
+#endif
 
 typedef struct {
     const CombatCharacter *character;
@@ -67,6 +70,9 @@ typedef struct {
     uint32_t forest_seed;
     bool forest_active;
 #endif
+#ifdef COMBAT_HARNESS
+    CombatHarness harness;
+#endif
 } Combat;
 
 float combat_axis(uint8_t raw);
@@ -90,5 +96,11 @@ bool combat_exit(Combat *game);
 void combat_format_clock(unsigned ticks, char *out, unsigned size);
 bool combat_choose(Combat *game, unsigned choice);
 void combat_seed(Combat *game, uint32_t seed);
+#ifdef COMBAT_HARNESS
+// Kills one enemy through the normal defeat rules (drops, kills, boss portal).
+void combat_harness_kill_enemy(Combat *game, unsigned slot);
+// Moves the player to a spot the forest allows; returns false when the map refuses it.
+bool combat_harness_teleport(Combat *game, CombatVec position);
+#endif
 
 #endif
