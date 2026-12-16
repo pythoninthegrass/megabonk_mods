@@ -285,9 +285,9 @@ static void enter_next_stage(Combat *game)
     start_forest_map(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX);
 }
 
-static bool on_final_stage(const Combat *game)
+bool combat_has_final_portal(const Combat *game)
 {
-    return game->tier == 2 && game->stage == 2;
+    return !game->final_boss && game->tier == 2 && game->stage == 2;
 }
 
 // The stock final-boss portal on the map's last stage is usable the moment the stage loads; entering
@@ -699,7 +699,7 @@ static unsigned boss_hp(const Combat *game)
 bool combat_interact(Combat *game)
 {
 #ifdef COMBAT_OFFLINE
-    if (game->phase == COMBAT_PLAY && !game->final_boss && on_final_stage(game) &&
+    if (game->phase == COMBAT_PLAY && combat_has_final_portal(game) &&
         length_squared(subtract(game->spawner, game->player)) <= 25) {
         enter_final_arena(game);
         return true;

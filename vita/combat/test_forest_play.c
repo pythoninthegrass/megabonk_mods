@@ -2,6 +2,7 @@
 #define _DARWIN_C_SOURCE
 
 #include "desktop.h"
+#include "sprite_assets.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,6 +55,104 @@ static void tap(CombatView *view, SDL_Keycode code)
 }
 
 #ifdef COMBAT_OFFLINE
+static unsigned sprite_color(unsigned index)
+{
+    return 0xff000000 | (255 - index) << 16 | index;
+}
+
+static void check_color_near(int x, int y, unsigned expected)
+{
+    for (int dy = -4; dy <= 4; ++dy)
+        for (int dx = -4; dx <= 4; ++dx)
+            if (pixel(x + dx, y + dy) == expected)
+                return;
+    fprintf(stderr, "expected ABGR %#010x near (%d, %d), center was %#010x\n",
+            expected, x, y, pixel(x, y));
+    exit(1);
+}
+
+static void check_world_color(const Combat *game, CombatVec p, float height, unsigned expected)
+{
+    float x, y;
+    float base = game->forest_active ? forest_surface(&game->forest, p.x, p.z) : 0;
+    float camera = game->forest_active ? forest_surface(&game->forest, game->player.x, game->player.z) : 0;
+    sprite_project(p.x, base + height, p.z, game->player.x, game->player.z, 23, camera, &x, &y);
+    check_color_near((int)x, (int)y, expected);
+}
+
+static void check_manifest(const char *directory)
+{
+    const bool fallback = strcmp(directory, "fallback") == 0;
+    CHECK(setenv("MEGABONK_ASSET_DIR", directory, 1) == 0);
+    unsetenv("MEGABONK_SPRITE");
+    CHECK(desktop_init());
+    CombatView view = {.screen = SCREEN_RUN};
+    Combat *game = desktop_game();
+    combat_start_forest_as(game, 42, &COMBAT_CL4NK);
+    memset(game->enemies, 0, sizeof game->enemies);
+    game->boss_spawned = true;
+    static const struct {
+        const CombatCharacter *character;
+        unsigned sprite, weapon;
+    } characters[] = {
+        {&COMBAT_CL4NK, 2, 17}, {&COMBAT_FOX, 1, 18},
+        {&COMBAT_SIR_OOFIE, 3, 16}, {&COMBAT_TONY_MCZOOM, 4, 0},
+    };
+    for (unsigned i = 0; i < SDL_arraysize(characters); ++i) {
+        game->character = characters[i].character;
+        CHECK(render_frame(game, &view));
+        check_world_color(game, game->player, 1.0f,
+                         fallback && i == 0 ? 0xff9bde81 : sprite_color(characters[i].sprite));
+        CHECK(pixel(562, 38) == (characters[i].weapon ? sprite_color(characters[i].weapon) : 0xff24201a));
+    }
+
+    game->forest_active = false;
+    game->player = (CombatVec){8, 0};
+    const CombatVec target = {11, 0};
+    static const unsigned enemy_fallback[] = {0, 0xffc84bd8, 0, 0xffe8d6b0, 0, 0xff3030e0};
+    for (unsigned kind = COMBAT_ENEMY_NORMAL; kind <= COMBAT_ENEMY_GHOST_RED; ++kind) {
+        game->enemies[0] = (CombatEnemy){target, 1, kind};
+        CHECK(render_frame(game, &view));
+        check_world_color(game, target, kind == COMBAT_ENEMY_BOSS ? 3.2f : 0.95f,
+                          fallback && enemy_fallback[kind] ? enemy_fallback[kind] : sprite_color(5 + kind));
+    }
+    game->enemies[0] = (CombatEnemy){target, 1, COMBAT_ENEMY_BOSS};
+    game->final_boss = true;
+    CHECK(render_frame(game, &view));
+    check_world_color(game, target, 3.2f, fallback ? 0xffc84bd8 : sprite_color(6));
+    game->enemies[0].hp = 0;
+
+    game->drops[0] = (CombatDrop){target, true};
+    CHECK(render_frame(game, &view));
+    check_world_color(game, target, 0.33f, fallback ? 0xfff0e243 : sprite_color(11));
+    check_world_color(game, (CombatVec){14, 0}, 2.5f, sprite_color(15));
+    game->drops[0].active = false;
+
+    game->spawner = target;
+    game->portal_open = true;
+    game->final_boss = false;
+    CHECK(render_frame(game, &view));
+    check_world_color(game, target, 1.6f, sprite_color(13));
+    game->final_boss = true;
+    CHECK(render_frame(game, &view));
+    check_world_color(game, target, 3.5f, fallback ? 0xfff0c040 : sprite_color(14));
+
+    combat_start_forest_as(game, 42, &COMBAT_TONY_MCZOOM);
+    game->boss_spawned = true;
+    const CombatVec dagger = {game->player.x + 3, game->player.z};
+    game->spawner = dagger;
+    game->boss_spawned = false;
+    game->tier = game->stage = 2;
+    CHECK(render_frame(game, &view));
+    check_world_color(game, dagger, fallback ? 1.2f : 1.6f, fallback ? 0xffc84bd8 : sprite_color(14));
+
+    game->boss_spawned = true;
+    game->daggers[0] = (CombatDagger){.position = dagger, .ticks_left = 1};
+    CHECK(render_frame(game, &view));
+    check_world_color(game, dagger, 0.68f, fallback ? 0xff8eeaff : sprite_color(12));
+    desktop_end();
+}
+
 static unsigned free_enemy_slot(const Combat *game)
 {
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
@@ -83,6 +182,12 @@ static void defeat_boss(CombatView *view, Combat *game)
 
 int main(int argc, char **argv)
 {
+#ifdef COMBAT_OFFLINE
+    if (argc == 3 && strcmp(argv[1], "--manifest") == 0) {
+        check_manifest(argv[2]);
+        return 0;
+    }
+#endif
     const bool sprite_mode = argc > 1 && strcmp(argv[1], "--sprite") == 0;
     char home[] = "forest-test-home.XXXXXX";
     CHECK(mkdtemp(home) && setenv("HOME", home, 1) == 0);

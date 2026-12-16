@@ -148,6 +148,9 @@ if [[ "$platform" == desktop ]]; then
     fi
     "$compiler" "${flags[@]}" vita/combat/desktop_main.c "${objects[@]}" "${libs[@]}" -o "$build/forest-combat"
     "$compiler" "${flags[@]}" "$fixture" "${objects[@]}" "${libs[@]}" -o "$build/test_desktop"
+    if [[ "$variant" == offline ]]; then
+        uv run python vita/combat/sprite_fixture.py "$scratch"
+    fi
     (
         cd "$scratch"
         export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software
@@ -156,6 +159,11 @@ if [[ "$platform" == desktop ]]; then
         if [[ "$variant" == forest || "$variant" == offline ]]; then
             echo "Running desktop_sprite"
             "$build/test_desktop" --sprite
+        fi
+        if [[ "$variant" == offline ]]; then
+            echo "Running desktop_manifest_sprites"
+            "$build/test_desktop" --manifest mapped
+            "$build/test_desktop" --manifest fallback
         fi
     )
     exit

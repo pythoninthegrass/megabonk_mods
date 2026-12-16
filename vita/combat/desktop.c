@@ -53,8 +53,10 @@ void desktop_end(void)
     for (unsigned i = 0; i < SDL_arraysize(fonts); ++i)
         if (fonts[i])
             TTF_CloseFont(fonts[i]);
-    if (desktop_renderer)
+    if (desktop_renderer) {
+        render_end();
         SDL_DestroyRenderer(desktop_renderer);
+    }
     if (window)
         SDL_DestroyWindow(window);
     vr_platform_shutdown();

@@ -46,6 +46,55 @@ typedef struct {
 #endif
 } Scene;
 
+typedef enum {
+    SPRITE_TONY, SPRITE_OOFIE, SPRITE_FOX, SPRITE_CL4NK,
+    SPRITE_NORMAL, SPRITE_BOSS, SPRITE_GHOST, SPRITE_GREATER_GHOST, SPRITE_PURPLE_GHOST, SPRITE_RED_GHOST,
+    SPRITE_XP, SPRITE_DAGGER, SPRITE_PORTAL, SPRITE_FINAL_PORTAL, SPRITE_TREE,
+    SPRITE_SWORD, SPRITE_REVOLVER, SPRITE_FIRESTAFF, SPRITE_COUNT,
+} SpriteSlot;
+
+static const char *const sprite_names[SPRITE_COUNT] = {
+    [SPRITE_TONY] = "character.tony",
+    [SPRITE_OOFIE] = "character.sir_oofie",
+    [SPRITE_FOX] = "character.fox",
+    [SPRITE_CL4NK] = "character.cl4nk",
+    [SPRITE_NORMAL] = "enemy.normal",
+    [SPRITE_BOSS] = "enemy.boss",
+    [SPRITE_GHOST] = "enemy.ghost",
+    [SPRITE_GREATER_GHOST] = "enemy.ghost_greater",
+    [SPRITE_PURPLE_GHOST] = "enemy.ghost_purple",
+    [SPRITE_RED_GHOST] = "enemy.ghost_red",
+    [SPRITE_XP] = "drop.xp",
+    [SPRITE_DAGGER] = "projectile.dagger",
+    [SPRITE_PORTAL] = "portal.normal",
+    [SPRITE_FINAL_PORTAL] = "portal.final",
+    [SPRITE_TREE] = "deco.tree",
+    [SPRITE_SWORD] = "weapon.sword",
+    [SPRITE_REVOLVER] = "weapon.revolver",
+    [SPRITE_FIRESTAFF] = "weapon.firestaff",
+};
+
+static const SpriteSlot enemy_sprites[] = {
+    [COMBAT_ENEMY_NORMAL] = SPRITE_NORMAL,
+    [COMBAT_ENEMY_BOSS] = SPRITE_BOSS,
+    [COMBAT_ENEMY_GHOST] = SPRITE_GHOST,
+    [COMBAT_ENEMY_GREATER_GHOST] = SPRITE_GREATER_GHOST,
+    [COMBAT_ENEMY_GHOST_PURPLE] = SPRITE_PURPLE_GHOST,
+    [COMBAT_ENEMY_GHOST_RED] = SPRITE_RED_GHOST,
+};
+
+static const struct {
+    const CombatCharacter *character;
+    SpriteSlot player, weapon;
+} character_sprites[] = {
+    {&COMBAT_TONY_MCZOOM, SPRITE_TONY, SPRITE_COUNT},
+#ifdef COMBAT_OFFLINE
+    {&COMBAT_SIR_OOFIE, SPRITE_OOFIE, SPRITE_SWORD},
+    {&COMBAT_FOX, SPRITE_FOX, SPRITE_FIRESTAFF},
+    {&COMBAT_CL4NK, SPRITE_CL4NK, SPRITE_REVOLVER},
+#endif
+};
+
 #ifdef COMBAT_DESKTOP
 enum { BOX_VERTICES = 12 };
 #else
@@ -73,91 +122,157 @@ _Static_assert(MAX_VERTICES * sizeof(Vertex) < VITA2D_POOL_BYTES, "vertices exce
 #endif
 static const unsigned ink = 0xff24201a, paper = 0xffececde, accent = 0xff9bde81;
 
-static unsigned sprite_tex_w, sprite_tex_h;
-static bool sprite_loaded = false;
 #if defined(COMBAT_RUNTIME) && !defined(COMBAT_DESKTOP)
 #define sprite_log(...) vr_log(VR_LOG_INFO, __VA_ARGS__)
 #else
 #define sprite_log(...) printf(__VA_ARGS__)
 #endif
-#ifdef COMBAT_DESKTOP
-static SDL_Texture *sprite_texture;
-#else
-static vita2d_texture *sprite_texture;
-#endif
 
-// Load the user-supplied asset table and upload the player sprite. The frozen
-// manifest drives every slot; with no directory the run stays graybox.
-static void sprite_upload(void)
-{
-    if (sprite_loaded)
-        return;
-    sprite_loaded = true;
-    const SpriteTexture *fox = NULL;
+typedef struct {
 #ifdef COMBAT_DESKTOP
-    SpriteTexture single = {0};
-    const char *dir = getenv("MEGABONK_ASSET_DIR");
-    if (dir && asset_loader_load(dir) > 0)
-        fox = asset_loader_find("character.fox");
-    if (!fox) {
-        const char *path = getenv("MEGABONK_SPRITE");
-        if (path && asset_decode_file(path, &single))
-            fox = &single;
-    }
+    SDL_Texture *texture;
 #else
-    if (asset_loader_load(ASSET_DEFAULT_DIR) > 0)
-        fox = asset_loader_find("character.fox");
+    vita2d_texture *texture;
 #endif
-    if (!fox) {
-        sprite_log("sprite: no user asset, staying graybox\n");
-        return;
-    }
-    sprite_tex_w = fox->width;
-    sprite_tex_h = fox->height;
+    unsigned width, height;
+} RenderSprite;
+
+typedef struct {
+    const RenderSprite *sprite;
+    float x, y, w, h;
+} Billboard;
+
+static RenderSprite sprites[SPRITE_COUNT];
+static bool sprites_loaded;
 #ifdef COMBAT_DESKTOP
-    sprite_texture = SDL_CreateTexture(
-        desktop_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, (int)sprite_tex_w, (int)sprite_tex_h);
-    if (sprite_texture)
-        SDL_UpdateTexture(sprite_texture, NULL, fox->pixels, (int)sprite_tex_w * 4);
+static RenderSprite fixture_sprite;
+#endif
+static Billboard world_sprites[2 * COMBAT_CAPACITY + DAGGER_VERTICES / BOX_VERTICES + TREE_COUNT + 2];
+static unsigned world_sprite_count;
+
+static void sprite_free(RenderSprite *sprite)
+{
+    if (!sprite->texture)
+        return;
+#ifdef COMBAT_DESKTOP
+    SDL_DestroyTexture(sprite->texture);
+#else
+    vita2d_free_texture(sprite->texture);
+#endif
+    *sprite = (RenderSprite){0};
+}
+
+static void sprite_upload(RenderSprite *sprite, const SpriteTexture *source)
+{
+    if (!source)
+        return;
+    sprite->width = source->width;
+    sprite->height = source->height;
+    const size_t row_bytes = (size_t)source->width * 4;
+    bool visible = false;
+    for (size_t i = 3; i < row_bytes * source->height && !visible; i += 4)
+        visible = source->pixels[i] != 0;
+    if (!visible)
+        return;
+#ifdef COMBAT_DESKTOP
+    sprite->texture = SDL_CreateTexture(desktop_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC,
+                                       (int)source->width, (int)source->height);
+    if (sprite->texture && (SDL_UpdateTexture(sprite->texture, NULL, source->pixels, (int)row_bytes) != 0 ||
+                            SDL_SetTextureBlendMode(sprite->texture, SDL_BLENDMODE_BLEND) != 0))
+        sprite_free(sprite);
 #else
     // A8B8G8R8 (U8U8U8U8_ABGR) matches stb's little-endian R,G,B,A memory order.
-    sprite_texture = vita2d_create_empty_texture_format(sprite_tex_w, sprite_tex_h, SCE_GXM_TEXTURE_FORMAT_A8B8G8R8);
-    if (sprite_texture) {
-        unsigned char *target = vita2d_texture_get_datap(sprite_texture);
-        for (unsigned row = 0; row < sprite_tex_h; ++row)
-            memcpy(target + (size_t)row * sprite_tex_w * 4, fox->pixels + (size_t)row * sprite_tex_w * 4,
-                (size_t)sprite_tex_w * 4);
+    sprite->texture = vita2d_create_empty_texture_format(source->width, source->height, SCE_GXM_TEXTURE_FORMAT_A8B8G8R8);
+    if (sprite->texture) {
+        unsigned char *target = vita2d_texture_get_datap(sprite->texture);
+        const size_t stride = vita2d_texture_get_stride(sprite->texture);
+        for (unsigned row = 0; row < source->height; ++row)
+            memcpy(target + row * stride, source->pixels + row * row_bytes, row_bytes);
     }
-    sprite_log("sprite: decoded=%ux%u texture=%p\n", sprite_tex_w, sprite_tex_h, (void *)sprite_texture);
+#endif
+    if (!sprite->texture)
+        sprite_log("sprite: upload failed for %s\n", source->slot);
+}
+
+static void sprites_load(void)
+{
+    if (sprites_loaded)
+        return;
+    sprites_loaded = true;
+#ifdef COMBAT_DESKTOP
+    const char *dir = getenv("MEGABONK_ASSET_DIR");
+#else
+    const char *dir = ASSET_DEFAULT_DIR;
+#endif
+    asset_loader_load(dir);
+    for (unsigned i = 0; i < SPRITE_COUNT; ++i)
+        sprite_upload(&sprites[i], asset_loader_find(sprite_names[i]));
+    asset_loader_free();
+#ifdef COMBAT_DESKTOP
+    const char *path = getenv("MEGABONK_SPRITE");
+    SpriteTexture single = {0};
+    if (!dir && path && asset_decode_file(path, &single)) {
+        sprite_upload(&fixture_sprite, &single);
+        free(single.pixels);
+    }
 #endif
 }
 
-static void draw_player_sprite(const Combat *game, const Scene *scene)
+static SpriteSlot character_slot(const CombatCharacter *character, bool weapon)
 {
-    if (!sprite_texture)
-        return;
-    // The graybox rests on the terrain; frame the billboard on the same basis.
-    float base_y = 0;
+    for (unsigned i = 0; i < sizeof character_sprites / sizeof character_sprites[0]; ++i)
+        if (character_sprites[i].character == character)
+            return weapon ? character_sprites[i].weapon : character_sprites[i].player;
+    return SPRITE_COUNT;
+}
+
+static float terrain_height(const Scene *scene, CombatVec p)
+{
 #ifdef COMBAT_FOREST_RUN
     if (scene->forest)
-        base_y = forest_surface(scene->forest, game->player.x, game->player.z);
+        return forest_surface(scene->forest, p.x, p.z);
+#else
+    (void)scene;
+    (void)p;
 #endif
+    return 0;
+}
+
+static bool queue_sprite(const Scene *scene, const RenderSprite *sprite, CombatVec p, float y, float w, float h)
+{
+    if (!sprite || !sprite->texture)
+        return false;
+    const float base_y = terrain_height(scene, p) + y;
     float head_x, head_y, feet_x, feet_y;
-    sprite_project(game->player.x - 0.38f, base_y + 1.35f, game->player.z, scene->center.x, scene->center.z,
+    sprite_project(p.x - w, base_y + h, p.z, scene->center.x, scene->center.z,
         scene->zoom, scene->camera_height, &head_x, &head_y);
-    sprite_project(game->player.x + 0.38f, base_y, game->player.z, scene->center.x, scene->center.z, scene->zoom,
+    sprite_project(p.x + w, base_y, p.z, scene->center.x, scene->center.z, scene->zoom,
         scene->camera_height, &feet_x, &feet_y);
-    const float x = head_x < feet_x ? head_x : feet_x;
-    const float y = head_y < feet_y ? head_y : feet_y;
-    const float w = fabsf(feet_x - head_x);
-    const float h = fabsf(feet_y - head_y);
+    world_sprites[world_sprite_count++] = (Billboard){
+        sprite, fminf(head_x, feet_x), fminf(head_y, feet_y), fabsf(feet_x - head_x), fabsf(feet_y - head_y),
+    };
+    return true;
+}
+
+static void draw_sprite(const RenderSprite *sprite, float x, float y, float w, float h)
+{
 #ifdef COMBAT_DESKTOP
     const SDL_Rect dest = {(int)x, (int)y, (int)w, (int)h};
-    SDL_RenderCopy(desktop_renderer, sprite_texture, NULL, &dest);
+    SDL_RenderCopy(desktop_renderer, sprite->texture, NULL, &dest);
 #else
-    vita2d_draw_texture_part_scale(sprite_texture, x, y, 0, 0, (float)sprite_tex_w, (float)sprite_tex_h,
-        w / (float)sprite_tex_w, h / (float)sprite_tex_h);
+    vita2d_draw_texture_part_scale(sprite->texture, x, y, 0, 0, (float)sprite->width, (float)sprite->height,
+        w / (float)sprite->width, h / (float)sprite->height);
 #endif
+}
+
+static void sprites_free(void)
+{
+    for (unsigned i = 0; i < SPRITE_COUNT; ++i)
+        sprite_free(&sprites[i]);
+#ifdef COMBAT_DESKTOP
+    sprite_free(&fixture_sprite);
+#endif
+    sprites_loaded = false;
 }
 
 #ifndef COMBAT_DESKTOP
@@ -184,7 +299,7 @@ bool render_init(void)
     }
     vita2d_set_vblank_wait(1);
     vita2d_set_clear_color(0xff343529);
-    sprite_upload();
+    sprites_load();
     return true;
 }
 #endif
@@ -227,10 +342,7 @@ static unsigned shade(unsigned color, unsigned factor)
 
 static void box(Scene *scene, CombatVec p, float y, float w, float h, float d, unsigned color)
 {
-#ifdef COMBAT_FOREST_RUN
-    if (scene->forest)
-        y += forest_surface(scene->forest, p.x, p.z);
-#endif
+    y += terrain_height(scene, p);
     Point a = {p.x - w, y, p.z - d}, b = {p.x + w, y, p.z - d};
     Point c = {p.x + w, y, p.z + d}, e = {p.x - w, y, p.z + d};
     Point at = {a.x, y + h, a.z}, bt = {b.x, y + h, b.z};
@@ -297,6 +409,8 @@ static void trees(Scene *scene)
     for (int i = 0; i < TREE_COUNT; ++i) {
         float angle = i * 2.399963f, radius = 14 + (i * 7 % 23);
         CombatVec p = {cosf(angle) * radius, sinf(angle) * radius};
+        if (queue_sprite(scene, &sprites[SPRITE_TREE], p, 0, 0.9f, 4.1f))
+            continue;
         box(scene, p, 0, 0.22f, 2.5f, 0.22f, 0xff42749a);
         box(scene, p, 2, 0.9f, 1.4f, 0.9f, i % 2 ? 0xff416933 : 0xff507b42);
         box(scene, p, 3.4f, 0.52f, 0.7f, 0.52f, 0xff59824a);
@@ -318,9 +432,17 @@ static unsigned enemy_color(const CombatEnemy *enemy)
 static void draw_spawner(Scene *scene, const Combat *game)
 {
     if (game->portal_open) {
+        const SpriteSlot slot = game->final_boss ? SPRITE_FINAL_PORTAL : SPRITE_PORTAL;
+        if (queue_sprite(scene, &sprites[slot], game->spawner, 0, 1.1f, 3.5f))
+            return;
         box(scene, game->spawner, 0, 1.1f, 0.3f, 1.1f, 0xff4a4a4a);
         box(scene, game->spawner, 0.3f, 0.8f, 3.2f, 0.12f, 0xfff0c040);
     } else if (!game->boss_spawned) {
+#ifdef COMBAT_OFFLINE
+        if (combat_has_final_portal(game) &&
+            queue_sprite(scene, &sprites[SPRITE_FINAL_PORTAL], game->spawner, 0, 1.1f, 3.5f))
+            return;
+#endif
         box(scene, game->spawner, 0, 0.7f, 1.2f, 0.7f, 0xffc84bd8);
     }
 }
@@ -335,7 +457,8 @@ static int compare_depth(const void *a, const void *b)
 
 static bool draw_world(const Combat *game)
 {
-    sprite_upload();
+    sprites_load();
+    world_sprite_count = 0;
 #ifdef COMBAT_DESKTOP
     static Vertex vertices[MAX_VERTICES];
 #endif
@@ -368,23 +491,34 @@ static bool draw_world(const Combat *game)
     if (!game->benchmark)
         draw_spawner(&scene, game);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
-        if (game->drops[i].active)
+        if (game->drops[i].active &&
+            !queue_sprite(&scene, &sprites[SPRITE_XP], game->drops[i].position, 0.12f, 0.17f, 0.25f))
             box(&scene, game->drops[i].position, 0.12f, 0.17f, 0.25f, 0.17f, 0xfff0e243);
         if (!game->enemies[i].hp)
             continue;
         const bool boss = game->enemies[i].kind == COMBAT_ENEMY_BOSS;
-        box(&scene, game->enemies[i].position, 0, boss ? 1.1f : 0.31f, boss ? 3.2f : 0.95f,
-            boss ? 1.1f : 0.31f, enemy_color(&game->enemies[i]));
+        const unsigned kind = game->enemies[i].kind;
+        const float half_width = boss ? 1.1f : 0.31f, height = boss ? 3.2f : 0.95f;
+        if (kind >= sizeof enemy_sprites / sizeof enemy_sprites[0] ||
+            !queue_sprite(&scene, &sprites[enemy_sprites[kind]], game->enemies[i].position, 0, half_width, height))
+            box(&scene, game->enemies[i].position, 0, half_width, height, half_width, enemy_color(&game->enemies[i]));
     }
 #ifdef COMBAT_FOREST_RUN
     if (scene.forest) {
         for (unsigned i = 0; i < COMBAT_DAGGER_CAPACITY; ++i) {
-            if (game->daggers[i].ticks_left)
+            if (game->daggers[i].ticks_left &&
+                !queue_sprite(&scene, &sprites[SPRITE_DAGGER], game->daggers[i].position, 0.55f, 0.13f, 0.20f))
                 box(&scene, game->daggers[i].position, 0.55f, 0.13f, 0.20f, 0.13f, 0xff8eeaff);
         }
     }
 #endif
-    if (!sprite_texture)
+    const SpriteSlot slot = character_slot(game->character, false);
+    const RenderSprite *player = slot < SPRITE_COUNT ? &sprites[slot] : NULL;
+#ifdef COMBAT_DESKTOP
+    if (fixture_sprite.texture)
+        player = &fixture_sprite;
+#endif
+    if (!queue_sprite(&scene, player, game->player, 0, 0.38f, 1.35f))
         box(&scene, game->player, 0, 0.38f, 1.35f, 0.38f, accent);
     if (scene.overflow)
         return false;
@@ -435,8 +569,15 @@ static bool draw_world(const Combat *game)
     vita2d_draw_array(SCE_GXM_PRIMITIVE_TRIANGLES, scene.vertices, scene.count);
     const bool submitted = true;
 #endif
-    draw_player_sprite(game, &scene);
     return submitted;
+}
+
+static void draw_billboards(void)
+{
+    for (unsigned i = 0; i < world_sprite_count; ++i) {
+        const Billboard *billboard = &world_sprites[i];
+        draw_sprite(billboard->sprite, billboard->x, billboard->y, billboard->w, billboard->h);
+    }
 }
 
 static void panel(const char *title)
@@ -562,11 +703,16 @@ static void draw_ui(const Combat *game, const CombatView *view)
 #ifdef COMBAT_FOREST_RUN
         if (game->forest_active)
 #ifdef COMBAT_OFFLINE
+        {
+            const SpriteSlot weapon = character_slot(game->character, true);
+            if (weapon < SPRITE_COUNT && sprites[weapon].texture)
+                draw_sprite(&sprites[weapon], 550, 26, 24, 24);
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.86f,
                                  "HP %u  SH %u   XP %d/%d   LV %u   %s   T%u-%u%s   Silver %u",
                                  game->health, game->shield, game->xp, COMBAT_XP_PER_LEVEL, game->level,
                                  game->character->weapon.name, game->tier + 1, game->stage + 1,
                                  game->final_boss ? " FINAL" : "", game->silver);
+        }
 #else
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   WIRELESS DAGGER",
                                  game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level);
@@ -599,11 +745,18 @@ bool render_frame(const Combat *game, const CombatView *view)
 #ifdef COMBAT_DESKTOP
     desktop_clear();
     bool rendered = draw_world(game);
+    if (rendered)
+        draw_billboards();
     draw_ui(game, view);
 #ifdef COMBAT_PROFILE_PHASES
     profile_timing.submission_end = vr_time_us();
 #endif
     return rendered;
+}
+
+void render_end(void)
+{
+    sprites_free();
 }
 #else
     SceGxmContext *ctx = vita2d_get_context();
@@ -615,6 +768,8 @@ bool render_frame(const Combat *game, const CombatView *view)
     bool rendered = draw_world(game);
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_ALWAYS);
     sceGxmSetFrontDepthWriteEnable(ctx, SCE_GXM_DEPTH_WRITE_DISABLED);
+    if (rendered)
+        draw_billboards();
     draw_ui(game, view);
     vita2d_end_drawing();
 #ifdef COMBAT_PROFILE_PHASES
@@ -635,9 +790,7 @@ void render_end(void)
 #else
     vita2d_free_pgf(font);
 #endif
-    if (sprite_texture)
-        vita2d_free_texture(sprite_texture);
-    asset_loader_free();
+    sprites_free();
     vita2d_fini();
 }
 #endif

@@ -76,6 +76,7 @@ void combat_start_forest(Combat *game, uint32_t seed);
 #ifdef COMBAT_OFFLINE
 void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *character);
 void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter *character, unsigned tier);
+bool combat_has_final_portal(const Combat *game);
 #endif
 #endif
 bool combat_benchmark(Combat *game, unsigned count, bool scattered);

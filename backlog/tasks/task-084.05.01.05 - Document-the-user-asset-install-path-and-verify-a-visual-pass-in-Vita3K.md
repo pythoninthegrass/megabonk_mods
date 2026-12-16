@@ -4,7 +4,7 @@ title: Document the user asset install path and verify a visual pass in Vita3K
 status: To Do
 assignee: []
 created_date: '2026-12-15T20:35:13Z'
-updated_date: '2026-12-15T20:35:13Z'
+updated_date: '2026-12-16T04:09:15Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -40,3 +40,9 @@ Make the asset install reproducible for a user and prove the full visual pass. D
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Played visual verification handoff from TASK-084.05.01.04: the frozen staged manifest provides Fox/CL4NK and the default, purple, and red ghosts, but has no confirmed `enemy.boss` art. Supply a genuine user-owned stage-boss sprite for `enemy.boss` before attempting the played check. In the isolated Vita3K profile, capture the selected character, a common enemy with its matching art, and the stage boss in normal play; keep screenshots under `.tools/`. Use the same evidence to verify criterion 3 on TASK-084.05.01.04. Synthetic desktop pixels and the graybox boss do not satisfy the played check.
+<!-- SECTION:NOTES:END -->
