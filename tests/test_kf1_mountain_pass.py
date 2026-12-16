@@ -988,6 +988,22 @@ def anchored_actors(*specs):
     )
 
 
+def test_make_level_rejects_spots_only_reachable_over_undrawn_collision():
+    drawn = ground(-12, -8, 12, 8) + ground(22, -8, 38, 8)
+    collision = drawn + ground(12, -8, 22, 8)
+    actors = anchored_actors(
+        ("PlayerStart", (0, 0, 0), 0),
+        ("ZombieVolume", (-8, 0, 0), 0),
+        ("ShopVolume", (8, 0, 0), 0),
+        ("ShopVolume", (30, 0, 0), 0),
+    )
+    skipped = []
+    level = kf1.make_level(with_surfaces(collision), actors, skipped, drawn=with_surfaces(drawn))
+
+    assert level["shrineSpots"] == [[8, 0, 0]]
+    assert any("ShopVolume3" in message and "unreachable" in message for message in skipped)
+
+
 def test_make_level_anchors_spawn_boss_shrines_chests_and_powerups_on_the_floor():
     actors = level_actors(
         ("PlayerStart", 0, 0, 16384),
@@ -2684,13 +2700,14 @@ def test_the_installed_collision_has_no_wall_above_the_ground_the_level_draws():
 
 
 def authored_spots(level):
-    """Every position the level places by hand: shrine spots, power-up spots and each placed interactable."""
-    spots = [tuple(spot) for spot in level["shrineSpots"] + level["powerupSpots"]]
+    """The authored shrine, power-up, and interactable positions paired with their floor heights."""
+    spots = [(tuple(spot), spot[1]) for spot in level["shrineSpots"] + level["powerupSpots"]]
     for edit in level["edits"]:
         payload = json.loads(edit.get("payload") or "{}")
         position, catalog = payload.get("position"), payload.get("catalogId", "")
         if position and not catalog.startswith("bundle:"):
-            spots.append((position["x"], position["y"], position["z"]))
+            clearance = kf1.CHEST_CLEARANCE if catalog == "interactable/chest" else 0
+            spots.append(((position["x"], position["y"], position["z"]), position["y"] - clearance))
     return spots
 
 
@@ -2704,8 +2721,8 @@ def test_the_installed_authored_spots_stand_on_ground_the_level_draws():
     )
     spots = authored_spots(level)
     assert len(spots) >= 46, len(spots)
-    for spot in spots:
-        assert reach.status(spot, floor=geometry.STEP_HEIGHT) == "reachable", spot
+    for spot, floor in spots:
+        assert reach.status(spot, floor=floor) == "reachable", spot
     assert reach.status((7.61, -21.29, -281.99), floor=geometry.STEP_HEIGHT) != "reachable"
 
 
