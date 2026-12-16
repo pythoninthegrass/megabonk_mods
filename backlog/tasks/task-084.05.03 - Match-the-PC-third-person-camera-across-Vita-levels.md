@@ -4,7 +4,7 @@ title: Match the PC third-person camera across Vita levels
 status: In Progress
 assignee: []
 created_date: '2026-12-16T15:48:15Z'
-updated_date: '2026-12-16T22:31:25Z'
+updated_date: '2026-12-16T23:15:41Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -27,7 +27,7 @@ MBVK00009 uses a steep, fixed orthographic graybox view centered on the player. 
 <!-- AC:BEGIN -->
 - [ ] #1 The PC reference documents the pinned build's camera model (perspective, vertical FOV 85, near 0.2, head offset about 2.43, pitch range -40 to 75, yaw-following, follow distance 12 growing to 27 over 22 minutes of run time) from live reads and captures for Forest, Desert and Graveyard, with route and conditions; the final arena is recorded as code-derived and unobserved.
 - [ ] #2 The Vita camera uses the same model (FOV, head offset, pitch, run-time follow distance, yaw-following, camera-relative input) at a documented unit scale, and host fixtures pin Vita poses against the PC numbers within documented tolerances; unmodeled PC behavior (free pitch, terrain sphere cast, zoom-out flag) is listed.
-- [ ] #3 Controller-driven Vita3K runs with the game's assisted flag false verify camera follow, turning and controls on Forest and its Tier 3 final arena, with paired PC and Vita captures; Desert, Graveyard and the Desert Tier 3 route are recorded as absent from the preview, with remaining discrepancies.
+- [ ] #3 Controller-driven Vita3K play with the game's assisted flag false verifies camera follow, turning and controls on Forest; the Tier 3 final arena is verified for framing only, in a run labeled assisted, with paired PC and Vita captures; played arrival at the final arena, Desert, Graveyard and the Desert Tier 3 route are recorded as open or absent from the preview, with remaining discrepancies.
 - [ ] #4 The offline guide documents the reference and verification procedure, and the offline desktop fixtures and task check pass.
 <!-- AC:END -->
 
@@ -46,8 +46,8 @@ MBVK00009 uses a steep, fixed orthographic graybox view centered on the player. 
 2. Record capture conditions per level: route, stage index, tier, character, aspect ratio, player pose at rest, and representative terrain.
 3. Write the failing host fixture first: pin the matched camera parameters (pitch, follow distance, FOV, head offset, player screen position) in a C test beside test_sprite_assets.c that fails against the old orthographic projection, plus invariance checks that the camera leaves simulation state unchanged at yaw 0.
 4. Extend vita/combat/render.c with the measured perspective projection and the camera-relative input remap, shared by the GXM and SDL2 paths, without touching simulation code. If the GXM path cannot carry the projection within the vertex and frame budget, stop and report measurements.
-5. Verify: pytest tests/test_vita_offline_play.py and tests/test_vita_camera.py, task vita:offline:content then task vita:offline:desktop, default forest and offline VPK builds with scripts/check_vita_release.py, then a COMBAT_HARNESS=ON build in a separate directory with a dedicated portable profile. Run Vita3K on Forest and its Tier 3 final arena with paired PC and Vita captures. Camera follow, turning and controls evidence comes from play_route played mode or press with read-only state, assisted flag false at the end; teleport, load, invulnerable, spawns and kill_enemies runs are labeled assisted.
-6. Record Desert, Graveyard and the Desert Tier 3 route as absent from the preview, with the remaining discrepancies (free pitch, terrain sphere cast, zoom-out flag, unit scale). Stop and ask before any PC-side change, any simulation change, or building those levels.
+5. Verify: pytest tests/test_vita_offline_play.py and tests/test_vita_camera.py, task vita:offline:content then task vita:offline:desktop, default forest and offline VPK builds with scripts/check_vita_release.py, then a COMBAT_HARNESS=ON build in a separate directory with a dedicated portable profile. Run Vita3K on Forest with normal controller input (assisted flag false) for camera follow, turning and controls, and reach the Tier 3 final arena with the assisted route for framing captures, labeled assisted, paired with PC captures where the PC has them.
+6. Record played arrival at the final arena, Desert, Graveyard and the Desert Tier 3 route as open or absent, with the remaining discrepancies (free pitch, terrain sphere cast, zoom-out flag, unit scale). Stop and ask before any PC-side change, any simulation change, or building those levels.
 7. Document the reference numbers, tolerances and verification procedure in docs/vita-offline.md; run task check; commit code, tests and docs together, then the task file separately; no push, ask before committing.
 <!-- SECTION:PLAN:END -->
 
@@ -63,4 +63,6 @@ PC reference (local, ignored): .tools/camera-match/pc-camera-reference.md with c
 Maintainer decision: the final arena camera is treated as code-derived (the camera code has no map-specific terms); it is recorded as unobserved on the PC, and the reference says so. The 0.5 zoom-out flag is unobserved and not modeled.
 
 Maintainer decision: acceptance criteria rewritten to match the PC game as measured (model values above) and to the levels the preview can run; Desert and Graveyard Vita verification and the Desert Tier 3 route are recorded as not applicable until those levels exist in the preview.
+
+Maintainer decision: criterion 3 reworded. The scripted played route dies in stage 0 on both the old and the new build (about 22 enemies and 8 to 9 HP at the start), so played arrival at the final arena is recorded as open; the final arena is verified for framing in an assisted run.
 <!-- SECTION:NOTES:END -->
