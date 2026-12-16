@@ -676,7 +676,7 @@ def bundle_placement_edit():
     return {"opType": "object.place", "target": "", "payload": json.dumps(placement, separators=(",", ":"))}
 
 
-def make_level(terrain, actors, skipped=None, heights=None, visible=None):
+def make_level(terrain, actors, skipped=None, heights=None, visible=None, *, drawn=None):
     """Build level JSON from anchors the player can walk to and stand on, reporting every anchor it drops."""
     skipped = [] if skipped is None else skipped
 
@@ -702,10 +702,12 @@ def make_level(terrain, actors, skipped=None, heights=None, visible=None):
     spawn = place(start, SPAWN_CLEARANCE)
     if buried(spawn):
         skipped.append(f"PlayerStart {start['name']}: buried under the terrain")
-    reach = geometry.walkable_reach([points for points, _surface in terrain], spawn, kill_floor=KILL_FLOOR_Y)
+    reaches = [geometry.walkable_reach([points for points, _surface in terrain], spawn, kill_floor=KILL_FLOOR_Y)]
+    if drawn is not None:
+        reaches.append(geometry.walkable_reach([points for points, _surface in drawn], spawn, kill_floor=KILL_FLOOR_Y))
 
     def reachable(spot, clearance=0):
-        return reach.status(spot, floor=spot[1] - clearance) == "reachable"
+        return all(reach.status(spot, floor=spot[1] - clearance) == "reachable" for reach in reaches)
 
     def too_steep(spot, clearance=0):
         """Whether the face a spot rests on is steeper than the player stays on, so they slide off it."""
@@ -1736,7 +1738,14 @@ def prepare(source, meshes, output, csg=False):
         layers=terrain_layers["layers"],
         visible=visible,
     )
-    level = make_level(collision_triangles(mesh["collision"]), actors, skipped, heights=heights, visible=visible)
+    level = make_level(
+        collision_triangles(mesh["collision"]),
+        actors,
+        skipped,
+        heights=heights,
+        visible=visible,
+        drawn=drawn_triangles(mesh["meshes"]),
+    )
     counts = append_decoration(meshes, mesh, heights, terrain_layers, level, visible)
     print("Decoration instances: " + ", ".join(f"slot {slot} {count}" for slot, count in sorted(counts.items())))
     slots = mesh.pop("staticMaterialSlots")
