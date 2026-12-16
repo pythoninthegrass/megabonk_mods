@@ -56,7 +56,7 @@ scratch=$(mktemp -d "$build/.build.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 
 if [[ "$app" == combat ]]; then
-    sources=(vita/combat/{main,combat,character,upgrades,render,sprite_assets,asset_loader}.c)
+    sources=(vita/combat/{main,combat,character,upgrades,render,sprite_assets,asset_loader,camera}.c)
     flags+=(-ffp-contract=off)
     title_id=MBVK00002
     title="Megabonk Vita Combat"

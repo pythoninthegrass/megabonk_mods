@@ -73,6 +73,7 @@ bool desktop_keyboard(vr_input_state *pad)
         {SDLK_LEFT, VR_BTN_LEFT}, {SDLK_RIGHT, VR_BTN_RIGHT},
         {SDLK_RETURN, VR_BTN_CROSS}, {SDLK_b, VR_BTN_TRIANGLE},
         {SDLK_e, VR_BTN_SQUARE}, {SDLK_ESCAPE, VR_BTN_START},
+        {SDLK_q, VR_BTN_L}, {SDLK_r, VR_BTN_R},
     };
     static unsigned held;
     unsigned taps = 0;

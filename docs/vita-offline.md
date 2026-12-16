@@ -57,6 +57,51 @@ A claim that a tier, a stage transition or the final-boss route works needs a pl
 
 The [Vita harness](development.md#vita-harness) is for framing and regression checks: reaching a terrain feature to capture it, starting a later stage to recheck a fixed bug, or confirming a fixture's expectation without replaying the stages before it. Output from it, including `play_route` in `assisted` mode, is labeled assisted wherever it is reported, and it does not count as a played route or replace one. Runs that use it are made on a scratch profile, because `load-level` bypasses the unlock checks and saves progress as a played run does.
 
+## Camera
+
+The offline preview (`MBVK00009`) draws the pinned PC build's third-person gameplay camera. The forest, combat and profile builds and the benchmark keep the orthographic view and its fixtures, so the perspective path is gated on `COMBAT_OFFLINE` outside the benchmark.
+
+### PC reference
+
+The model comes from live `query_objects` reads of the `Camera` and `PlayerCamera` objects, checked against the native code of `PlayerCamera.GetCameraPosition`, `PlayerCamera.PlayerCam` and `PlayerInput.ManualRotation` on the pinned GameAssembly, with rest readings in Forest, Desert and Graveyard:
+
+- The camera is perspective with a vertical field of view of 85 degrees, near plane 0.2 and far plane 800. At 960 by 544 that is a horizontal field of view of 116.6 degrees.
+- The view direction is Euler(pitch, yaw, 0) from the player's camera rotation. Pitch is clamped to -40 to 75 degrees and starts at 0 on a run start (a harness teleport sets 20). Yaw is free, so the view follows the player's facing.
+- The look-at point is the player's head, 2.43 PC units above the player origin (readings 2.42 to 2.45), and it sits at the screen center. The eye is the head minus the forward vector times the follow distance.
+- The follow distance is 11 + (90 - fov) / 5 + 15 * clamp(run seconds / 1320, 0, 1.5): 12 at the start of a run, 14.9 at 4:12 and 27 at 22 minutes. The run timer is not reset between stages.
+- A sphere cast of radius 1 pulls the camera in against terrain. The settings profiles read field of view 85 and camera distance 0.
+
+The final arena has no map-specific camera term in the code, so its camera is treated as the same model; it was not observed on the PC, because the PC reaches that arena only through a played Tier 3 and the harness cannot lift the tier cap. The 0.5 zoom-out flag is not observed and not modeled.
+
+### Vita camera
+
+`vita/combat/camera.c` implements the model and `vita/combat/test_camera.c` pins it, run by `tests/test_vita_camera.py`:
+
+- The eye poses of four measured PC readings (Graveyard rest, Desert rest at yaw 244.75, Forest at pitch 20 and Forest at yaw 90) match within 0.05 to 0.2 PC units, and the follow distance matches the formula within 0.01.
+- The player's head projects to the screen center within half a pixel for every yaw and pitch tested, and the horizontal and vertical fields of view are 116.6 and 85 degrees.
+- A point behind the near plane is rejected, and the ground ahead of the player projects up the screen.
+
+The Vita world is smaller than the PC's, so positions scale by the player's height: 2.9 PC units per Vita world unit. The coordinate frames are mirrored in z (Vita (x, y, z) is PC (x, y, -z)) and yaw is identical, so yaw 0 looks toward -z, up the old screen. Pitch is fixed at 20 degrees.
+
+L and R turn the camera at 120 degrees per second (desktop Q and R). The yaw lives in the view, not in the simulation. Both the move and the aim stick are rotated by the yaw before the simulation tick, which is the identity at yaw 0, and the yaw resets when a run starts. Movement, aiming, hitboxes, ranges and spawning are unchanged.
+
+The ground and forest walls are clipped against the near plane, boxes keep their six vertices per face, and billboards sort far to near. A sprite draws as a camera-facing quad scaled by its projected depth.
+
+### Differences from the PC
+
+- Pitch is mouse-controlled on the PC and starts at 0; the preview fixes it at 20, the angle the game's own teleport uses.
+- The terrain sphere cast is not modeled, so the camera can sit inside a wall that the PC would pull it in front of.
+- The 2.9 unit scale is a presentation estimate; on-screen actor size is a separate matter from camera pose.
+- Desert and Graveyard are not in the preview, so their Vita framing and the second Tier 3 route cannot be verified.
+- The shipped final arena was not observed on the PC.
+- Frame cost on hardware is unmeasured; the projection runs on the CPU for at most about ten thousand vertices a frame.
+
+### Verifying the camera
+
+Run `uv run pytest tests/test_vita_camera.py` for the model and `task vita:offline:desktop` for the SDL2 fixtures, which check where the player, enemies, projectiles and portals land on screen at yaw 0 and at yaw 90, and that a yawed stick-up moves the player toward the camera's up.
+
+In Vita3K, build `COMBAT_HARNESS=ON bash vita/build.sh vita offline <dir>`, install it into a dedicated portable profile, and play on controller input as in [Verifying the route](#verifying-the-route). Check that the player stays at the screen center and the horizon sits near the vertical middle, that holding L or R swings the view and that stick-up afterward moves the player away from the camera. The Tier 3 final arena is reached with `play_route` in `assisted` mode, which is labeled assisted and shows framing only; the scripted played route currently loses in the opening swarm on both the orthographic and the perspective build, so played arrival at the final arena is open.
+
 ## User-supplied presentation assets
 
 The preview loads optional user-supplied art at startup from `ux0:data/megabonk/art/`. The VPK and art are installed separately. Keep staged manifests and game-derived PNGs under the ignored `.tools/` directory; neither belongs in Git or the VPK.

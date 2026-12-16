@@ -21,6 +21,7 @@ typedef struct {
     unsigned count, choice;
 #ifdef COMBAT_OFFLINE
     unsigned character, tier;
+    float yaw;
 #endif
     bool scattered;
 #ifdef COMBAT_FOREST_RUN
@@ -34,6 +35,7 @@ void combat_view_load_progress(CombatView *view);
 #endif
 #ifdef COMBAT_OFFLINE
 bool combat_view_can_enter(const CombatView *view);
+bool render_world_to_screen(const Combat *game, const CombatView *view, float x, float y, float z, float *sx, float *sy);
 #endif
 
 bool render_init(void);

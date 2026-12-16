@@ -1,5 +1,6 @@
 #include "render.h"
 #include "sprite_assets.h"
+#include "camera.h"
 #include "asset_loader.h"
 #include "sweep.h"
 
@@ -41,6 +42,10 @@ typedef struct {
     CombatVec center;
     bool overflow;
     float camera_height;
+#ifdef COMBAT_OFFLINE
+    bool perspective, clip;
+    CameraPose pose;
+#endif
 #ifdef COMBAT_FOREST_RUN
     const ForestMap *forest;
 #endif
@@ -111,7 +116,12 @@ enum {
     DAGGER_VERTICES = 0,
     FOREST_VERTEX_BOUND = 0,
 #endif
-    MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 + FOREST_VERTICES + DAGGER_VERTICES,
+#ifdef COMBAT_OFFLINE
+    CLIP_VERTICES = FOREST_VERTICES / 2,
+#else
+    CLIP_VERTICES = 0,
+#endif
+    MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 + FOREST_VERTICES + DAGGER_VERTICES + CLIP_VERTICES,
     SCENE_VERTEX_BOUND = 4 * GROUND_RADIUS * GROUND_RADIUS * QUAD_VERTICES +
                          (3 * TREE_COUNT + 2 * COMBAT_CAPACITY + 3) * BOX_VERTICES + QUAD_VERTICES,
 };
@@ -139,7 +149,7 @@ typedef struct {
 
 typedef struct {
     const RenderSprite *sprite;
-    float x, y, w, h;
+    float x, y, w, h, depth;
 } Billboard;
 
 static RenderSprite sprites[SPRITE_COUNT];
@@ -149,6 +159,7 @@ static RenderSprite fixture_sprite;
 #endif
 static Billboard world_sprites[2 * COMBAT_CAPACITY + DAGGER_VERTICES / BOX_VERTICES + TREE_COUNT + 2];
 static unsigned world_sprite_count;
+static bool world_sprites_perspective;
 
 static void sprite_free(RenderSprite *sprite)
 {
@@ -238,18 +249,52 @@ static float terrain_height(const Scene *scene, CombatVec p)
     return 0;
 }
 
+#ifdef COMBAT_OFFLINE
+static void offline_pose(const Combat *game, const CombatView *view, CameraPose *pose)
+{
+    float ground = 0;
+#ifdef COMBAT_FOREST_RUN
+    if (game->forest_active)
+        ground = forest_surface(&game->forest, game->player.x, game->player.z);
+#endif
+    camera_pose((CameraVec){game->player.x, ground, game->player.z}, view->yaw, CAMERA_PITCH_DEFAULT,
+        (float)game->run_ticks / COMBAT_HZ, CAMERA_PC_UNITS_PER_WORLD, pose);
+}
+
+bool render_world_to_screen(const Combat *game, const CombatView *view, float x, float y, float z, float *sx, float *sy)
+{
+    CameraPose pose;
+    float depth;
+    offline_pose(game, view, &pose);
+    return camera_project(&pose, (CameraVec){x, y, z}, sx, sy, &depth);
+}
+#endif
+
 static bool queue_sprite(const Scene *scene, const RenderSprite *sprite, CombatVec p, float y, float w, float h)
 {
     if (!sprite || !sprite->texture)
         return false;
     const float base_y = terrain_height(scene, p) + y;
+#ifdef COMBAT_OFFLINE
+    if (scene->perspective) {
+        float feet_x, feet_y, feet_depth, head_x, head_y, head_depth;
+        if (!camera_project(&scene->pose, (CameraVec){p.x, base_y, p.z}, &feet_x, &feet_y, &feet_depth) ||
+            !camera_project(&scene->pose, (CameraVec){p.x, base_y + h, p.z}, &head_x, &head_y, &head_depth))
+            return true;
+        const float half_width = w * scene->pose.focal / ((feet_depth + head_depth) * 0.5f);
+        world_sprites[world_sprite_count++] = (Billboard){
+            sprite, feet_x - half_width, fminf(head_y, feet_y), 2 * half_width, fabsf(feet_y - head_y), feet_depth,
+        };
+        return true;
+    }
+#endif
     float head_x, head_y, feet_x, feet_y;
     sprite_project(p.x - w, base_y + h, p.z, scene->center.x, scene->center.z,
         scene->zoom, scene->camera_height, &head_x, &head_y);
     sprite_project(p.x + w, base_y, p.z, scene->center.x, scene->center.z, scene->zoom,
         scene->camera_height, &feet_x, &feet_y);
     world_sprites[world_sprite_count++] = (Billboard){
-        sprite, fminf(head_x, feet_x), fminf(head_y, feet_y), fabsf(feet_x - head_x), fabsf(feet_y - head_y),
+        sprite, fminf(head_x, feet_x), fminf(head_y, feet_y), fabsf(feet_x - head_x), fabsf(feet_y - head_y), 0,
     };
     return true;
 }
@@ -318,12 +363,94 @@ static void vertex(Scene *scene, Point p, unsigned color)
     };
 }
 
+#ifdef COMBAT_OFFLINE
+typedef struct { float side, rise, depth; } ViewPoint;
+
+static ViewPoint view_point(const CameraPose *pose, Point p)
+{
+    const CameraVec d = {p.x - pose->eye.x, p.y - pose->eye.y, p.z - pose->eye.z};
+    return (ViewPoint){
+        d.x * pose->right.x + d.y * pose->right.y + d.z * pose->right.z,
+        d.x * pose->up.x + d.y * pose->up.y + d.z * pose->up.z,
+        d.x * pose->forward.x + d.y * pose->forward.y + d.z * pose->forward.z,
+    };
+}
+
+static void view_vertex(Scene *scene, ViewPoint p, unsigned color)
+{
+    const float depth = p.depth < scene->pose.near ? scene->pose.near : p.depth;
+    float z = 0.95f - depth / 120.0f;
+    scene->vertices[scene->count++] = (Vertex){
+        CAMERA_WIDTH / 2.0f + p.side / depth * scene->pose.focal,
+        CAMERA_HEIGHT / 2.0f - p.rise / depth * scene->pose.focal,
+        z < 0.05f ? 0.05f : z,
+        color,
+    };
+}
+
+static ViewPoint near_crossing(ViewPoint a, ViewPoint b, float near)
+{
+    const float t = (near - a.depth) / (b.depth - a.depth);
+    return (ViewPoint){a.side + (b.side - a.side) * t, a.rise + (b.rise - a.rise) * t, near};
+}
+
+// Clipped quads emit a variable triangle fan; unclipped quads always emit six vertices so box blocks keep their size.
+static void quad_perspective(Scene *scene, const Point corners[4], unsigned color)
+{
+    ViewPoint polygon[4], clipped[5];
+    for (unsigned i = 0; i < 4; ++i)
+        polygon[i] = view_point(&scene->pose, corners[i]);
+    const float near = scene->pose.near;
+    unsigned count = 0;
+    if (scene->clip) {
+        for (unsigned i = 0; i < 4; ++i) {
+            const ViewPoint current = polygon[i], next = polygon[(i + 1) % 4];
+            const bool inside = current.depth >= near, next_inside = next.depth >= near;
+            if (inside)
+                clipped[count++] = current;
+            if (inside != next_inside)
+                clipped[count++] = near_crossing(current, next, near);
+        }
+        if (count < 3)
+            return;
+        for (unsigned i = 1; i + 1 < count; ++i) {
+            view_vertex(scene, clipped[0], color);
+            view_vertex(scene, clipped[i], color);
+            view_vertex(scene, clipped[i + 1], color);
+        }
+        return;
+    }
+    for (unsigned i = 0; i < 4; ++i) {
+        if (polygon[i].depth < near) {
+            for (unsigned j = 0; j < QUAD_VERTICES; ++j)
+                scene->vertices[scene->count++] = (Vertex){0, 0, 0, color};
+            return;
+        }
+    }
+    static const unsigned order[QUAD_VERTICES] = {0, 1, 2, 0, 2, 3};
+    for (unsigned i = 0; i < QUAD_VERTICES; ++i)
+        view_vertex(scene, polygon[order[i]], color);
+}
+#endif
+
 static void quad(Scene *scene, Point a, Point b, Point c, Point d, unsigned color)
 {
-    if (scene->count > MAX_VERTICES - QUAD_VERTICES) {
+#ifdef COMBAT_OFFLINE
+    const unsigned limit = scene->perspective ? 3 * QUAD_VERTICES : QUAD_VERTICES;
+#else
+    const unsigned limit = QUAD_VERTICES;
+#endif
+    if (scene->count > MAX_VERTICES - limit) {
         scene->overflow = true;
         return;
     }
+#ifdef COMBAT_OFFLINE
+    if (scene->perspective) {
+        const Point corners[4] = {a, b, c, d};
+        quad_perspective(scene, corners, color);
+        return;
+    }
+#endif
     vertex(scene, a, color);
     vertex(scene, b, color);
     vertex(scene, c, color);
@@ -455,7 +582,7 @@ static int compare_depth(const void *a, const void *b)
 }
 #endif
 
-static bool draw_world(const Combat *game)
+static bool draw_world(const Combat *game, const CombatView *view)
 {
     sprites_load();
     world_sprite_count = 0;
@@ -474,13 +601,28 @@ static bool draw_world(const Combat *game)
     if (!scene.vertices)
         return false;
 #ifdef COMBAT_FOREST_RUN
+    if (game->forest_active)
+        scene.camera_height = forest_surface(&game->forest, game->player.x, game->player.z);
+#endif
+#ifdef COMBAT_OFFLINE
+    scene.perspective = !game->benchmark;
+    scene.clip = true;
+    world_sprites_perspective = scene.perspective;
+    if (scene.perspective)
+        offline_pose(game, view, &scene.pose);
+#else
+    (void)view;
+#endif
+#ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
         scene.forest = &game->forest;
-        scene.camera_height = forest_surface(scene.forest, game->player.x, game->player.z);
         forest_ground(&scene);
     } else
 #endif
         ground(&scene);
+#ifdef COMBAT_OFFLINE
+    scene.clip = false;
+#endif
 #ifdef COMBAT_DESKTOP
     unsigned first_box = scene.count;
 #endif
@@ -572,8 +714,16 @@ static bool draw_world(const Combat *game)
     return submitted;
 }
 
+static int compare_billboard_depth(const void *a, const void *b)
+{
+    const Billboard *left = a, *right = b;
+    return (left->depth < right->depth) - (left->depth > right->depth);
+}
+
 static void draw_billboards(void)
 {
+    if (world_sprites_perspective)
+        qsort(world_sprites, world_sprite_count, sizeof world_sprites[0], compare_billboard_depth);
     for (unsigned i = 0; i < world_sprite_count; ++i) {
         const Billboard *billboard = &world_sprites[i];
         draw_sprite(billboard->sprite, billboard->x, billboard->y, billboard->w, billboard->h);
@@ -602,9 +752,17 @@ static void draw_ui(const Combat *game, const CombatView *view)
 #endif
 #endif
 #ifdef COMBAT_DESKTOP
+#ifdef COMBAT_OFFLINE
+        desktop_text(228, 292, paper, 0.86f, "WASD: Move     Arrows: Aim     Q/R: Turn     E: Interact");
+#else
         desktop_text(228, 292, paper, 0.86f, "WASD: Move     Arrows: Aim     E: Interact");
+#endif
+#else
+#ifdef COMBAT_OFFLINE
+        vita2d_pgf_draw_text(font, 228, 292, paper, 0.86f, "Left stick: Move     Right stick: Aim     L / R: Turn");
 #else
         vita2d_pgf_draw_text(font, 228, 292, paper, 0.86f, "Left stick: Move     Right stick: Aim");
+#endif
 #endif
         vita2d_pgf_draw_text(font, 228, 328, paper, 0.86f, "Weapon fires automatically. Collect XP to upgrade.");
 #ifdef COMBAT_FOREST_RUN
@@ -744,7 +902,7 @@ bool render_frame(const Combat *game, const CombatView *view)
 #endif
 #ifdef COMBAT_DESKTOP
     desktop_clear();
-    bool rendered = draw_world(game);
+    bool rendered = draw_world(game, view);
     if (rendered)
         draw_billboards();
     draw_ui(game, view);
@@ -765,7 +923,7 @@ void render_end(void)
     sceGxmSetFrontDepthWriteEnable(ctx, SCE_GXM_DEPTH_WRITE_ENABLED);
     vita2d_clear_screen();
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
-    bool rendered = draw_world(game);
+    bool rendered = draw_world(game, view);
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_ALWAYS);
     sceGxmSetFrontDepthWriteEnable(ctx, SCE_GXM_DEPTH_WRITE_DISABLED);
     if (rendered)

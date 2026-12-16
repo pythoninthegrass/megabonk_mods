@@ -33,6 +33,8 @@ static void write_fixture(const char *path)
 
 static unsigned pixel(int x, int y)
 {
+    if (x < 0 || y < 0 || x >= 960 || y >= 544)
+        return 0;
     SDL_Rect point = {x, y, 1, 1};
     unsigned color;
     CHECK(SDL_RenderReadPixels(desktop_renderer, &point, SDL_PIXELFORMAT_ABGR8888, &color, 4) == 0);
@@ -71,12 +73,17 @@ static void check_color_near(int x, int y, unsigned expected)
     exit(1);
 }
 
-static void check_world_color(const Combat *game, CombatVec p, float height, unsigned expected)
+static unsigned front_shade(unsigned color)
+{
+    return 0xff000000 | ((color >> 16 & 255) * 195 / 255) << 16 | ((color >> 8 & 255) * 195 / 255) << 8 |
+           (color & 255) * 195 / 255;
+}
+
+static void check_world_color(const Combat *game, const CombatView *view, CombatVec p, float height, unsigned expected)
 {
     float x, y;
     float base = game->forest_active ? forest_surface(&game->forest, p.x, p.z) : 0;
-    float camera = game->forest_active ? forest_surface(&game->forest, game->player.x, game->player.z) : 0;
-    sprite_project(p.x, base + height, p.z, game->player.x, game->player.z, 23, camera, &x, &y);
+    CHECK(render_world_to_screen(game, view, p.x, base + height, p.z, &x, &y));
     check_color_near((int)x, (int)y, expected);
 }
 
@@ -101,41 +108,55 @@ static void check_manifest(const char *directory)
     for (unsigned i = 0; i < SDL_arraysize(characters); ++i) {
         game->character = characters[i].character;
         CHECK(render_frame(game, &view));
-        check_world_color(game, game->player, 1.0f,
-                         fallback && i == 0 ? 0xff9bde81 : sprite_color(characters[i].sprite));
+        check_world_color(game, &view, game->player, 1.0f,
+                         fallback && i == 0 ? front_shade(0xff9bde81) : sprite_color(characters[i].sprite));
         CHECK(pixel(562, 38) == (characters[i].weapon ? sprite_color(characters[i].weapon) : 0xff24201a));
+        if (i == 0)
+            check_color_near(480, 300, fallback ? front_shade(0xff9bde81) : sprite_color(characters[i].sprite));
     }
 
+    view.yaw = 90;
+    const CombatVec ahead = {game->player.x + 4, game->player.z};
+    game->enemies[0] = (CombatEnemy){ahead, 1, COMBAT_ENEMY_NORMAL};
+    CHECK(render_frame(game, &view));
+    float ahead_x, ahead_y;
+    CHECK(render_world_to_screen(game, &view, ahead.x, forest_surface(&game->forest, ahead.x, ahead.z), ahead.z,
+                                 &ahead_x, &ahead_y));
+    CHECK(ahead_x > 479 && ahead_x < 481 && ahead_y < 272);
+    check_world_color(game, &view, ahead, 0.95f, sprite_color(5));
+    game->enemies[0].hp = 0;
+    view.yaw = 0;
+
     game->forest_active = false;
-    game->player = (CombatVec){8, 0};
+    game->player = (CombatVec){10, 0};
     const CombatVec target = {11, 0};
     static const unsigned enemy_fallback[] = {0, 0xffc84bd8, 0, 0xffe8d6b0, 0, 0xff3030e0};
     for (unsigned kind = COMBAT_ENEMY_NORMAL; kind <= COMBAT_ENEMY_GHOST_RED; ++kind) {
         game->enemies[0] = (CombatEnemy){target, 1, kind};
         CHECK(render_frame(game, &view));
-        check_world_color(game, target, kind == COMBAT_ENEMY_BOSS ? 3.2f : 0.95f,
-                          fallback && enemy_fallback[kind] ? enemy_fallback[kind] : sprite_color(5 + kind));
+        check_world_color(game, &view, target, kind == COMBAT_ENEMY_BOSS ? 1.6f : 0.47f,
+                          fallback && enemy_fallback[kind] ? front_shade(enemy_fallback[kind]) : sprite_color(5 + kind));
     }
     game->enemies[0] = (CombatEnemy){target, 1, COMBAT_ENEMY_BOSS};
     game->final_boss = true;
     CHECK(render_frame(game, &view));
-    check_world_color(game, target, 3.2f, fallback ? 0xffc84bd8 : sprite_color(6));
+    check_world_color(game, &view, target, 1.6f, fallback ? front_shade(0xffc84bd8) : sprite_color(6));
     game->enemies[0].hp = 0;
 
     game->drops[0] = (CombatDrop){target, true};
     CHECK(render_frame(game, &view));
-    check_world_color(game, target, 0.33f, fallback ? 0xfff0e243 : sprite_color(11));
-    check_world_color(game, (CombatVec){14, 0}, 2.5f, sprite_color(15));
+    check_world_color(game, &view, target, 0.25f, fallback ? front_shade(0xfff0e243) : sprite_color(11));
+    check_world_color(game, &view, (CombatVec){14, 0}, 2.5f, sprite_color(15));
     game->drops[0].active = false;
 
     game->spawner = target;
     game->portal_open = true;
     game->final_boss = false;
     CHECK(render_frame(game, &view));
-    check_world_color(game, target, 1.6f, sprite_color(13));
+    check_world_color(game, &view, target, 1.6f, sprite_color(13));
     game->final_boss = true;
     CHECK(render_frame(game, &view));
-    check_world_color(game, target, 3.5f, fallback ? 0xfff0c040 : sprite_color(14));
+    check_world_color(game, &view, target, fallback ? 1.9f : 1.75f, fallback ? front_shade(0xfff0c040) : sprite_color(14));
 
     combat_start_forest_as(game, 42, &COMBAT_TONY_MCZOOM);
     game->boss_spawned = true;
@@ -144,12 +165,12 @@ static void check_manifest(const char *directory)
     game->boss_spawned = false;
     game->tier = game->stage = 2;
     CHECK(render_frame(game, &view));
-    check_world_color(game, dagger, fallback ? 1.2f : 1.6f, fallback ? 0xffc84bd8 : sprite_color(14));
+    check_world_color(game, &view, dagger, fallback ? 0.6f : 1.6f, fallback ? front_shade(0xffc84bd8) : sprite_color(14));
 
     game->boss_spawned = true;
     game->daggers[0] = (CombatDagger){.position = dagger, .ticks_left = 1};
     CHECK(render_frame(game, &view));
-    check_world_color(game, dagger, 0.68f, fallback ? 0xff8eeaff : sprite_color(12));
+    check_world_color(game, &view, dagger, fallback ? 0.75f : 0.68f, fallback ? front_shade(0xff8eeaff) : sprite_color(12));
     desktop_end();
 }
 
@@ -274,6 +295,26 @@ int main(int argc, char **argv)
         CHECK(desktop_step(&view, 0));
         const float base = forest_surface(&game->forest, game->player.x, game->player.z);
         CHECK(raised < 0 || base != 0);
+#ifdef COMBAT_OFFLINE
+        float feet_x, feet_y, head_y, left_x, right_x, ignored;
+        CHECK(render_world_to_screen(game, &view, game->player.x, base, game->player.z, &feet_x, &feet_y));
+        CHECK(render_world_to_screen(game, &view, game->player.x, base + 1.35f, game->player.z, &feet_x, &head_y));
+        CHECK(render_world_to_screen(game, &view, game->player.x - 0.38f, base + 0.675f, game->player.z, &left_x, &ignored));
+        CHECK(render_world_to_screen(game, &view, game->player.x + 0.38f, base + 0.675f, game->player.z, &right_x, &ignored));
+        const int rx = (int)left_x, ry = (int)head_y, rw = (int)(right_x - left_x), rh = (int)(feet_y - head_y);
+        CHECK(rw > 40 && rh > 40);
+        // ABGR8888 words of the fixture texels: red, green, blue, yellow.
+        CHECK(pixel(rx + rw / 4, ry + rh / 4) == 0xff0000ff);
+        CHECK(pixel(rx + 3 * rw / 4, ry + rh / 4) == 0xff00ff00);
+        CHECK(pixel(rx + rw / 4, ry + 3 * rh / 4) == 0xffff0000);
+        CHECK(pixel(rx + 3 * rw / 4, ry + 3 * rh / 4) == 0xff00ffff);
+        unsigned accent_hits = 0;
+        for (int y = ry; y <= ry + rh; ++y)
+            for (int x = rx; x <= rx + rw; ++x)
+                if (pixel(x, y) == 0xff9bde81)
+                    ++accent_hits;
+        CHECK(accent_hits == 0);
+#else
         // Box-basis billboard rect: camera centered on the player, zoom 23.
         const int rx = (int)(480.0f - 0.38f * 23.0f);
         const int ry = (int)(272.0f - 0.73f * 1.35f * 23.0f);
@@ -288,12 +329,18 @@ int main(int argc, char **argv)
                 if (pixel(x, y) == 0xff9bde81)
                     ++accent_hits;
         CHECK(accent_hits == 0);
+#endif
         game->player = saved;
         CHECK(desktop_step(&view, 0));
     } else {
         unsigned accent_hits = 0;
+#ifdef COMBAT_OFFLINE
+        for (int y = 220; y <= 260; ++y)
+            for (int x = 440; x <= 520; ++x)
+#else
         for (int y = 237; y <= 280; ++y)
             for (int x = 469; x <= 491; ++x)
+#endif
                 if (pixel(x, y) == 0xff9bde81)
                     ++accent_hits;
         CHECK(accent_hits > 0);
