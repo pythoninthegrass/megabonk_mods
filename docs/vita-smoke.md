@@ -4,7 +4,7 @@ The smoke test is a standalone VitaSDK app (`MBVK00001`), not a Megabonk build. 
 
 ## Build
 
-Use VitaSDK release 2026.08 with ARM GCC 15.2.0, CMake 3.20 or newer, and the repo's `mise`, `task`, and `uv` tools. Set `VITASDK` if it is not at `$HOME/.local/opt/vitasdk`. Run `mise exec -- task vita:smoke` from the repo root. It builds and validates `.tools/vita-smoke/megabonk-vita-smoke.vpk`. Set `VITA_SMOKE_BUILD_DIR` to a fresh directory to verify a clean build; compare the extracted entries rather than the archive hash because VitaSDK's packer stores entry timestamps. The host metrics test is `mise exec -- uv run pytest -n0 tests/test_vita_smoke.py`.
+Use VitaSDK release 2026.08 with ARM GCC 15.2.0 and the repo's `mise`, `task`, and `uv` tools. Set `VITASDK` if it is not at `$HOME/.local/opt/vitasdk`. Run `mise exec -- task vita:smoke` from the repo root. It invokes the SDK compiler and packaging tools directly and validates `.tools/vita-smoke/megabonk-vita-smoke.vpk`. Set `VITA_SMOKE_BUILD_DIR` to a fresh directory to verify a clean build; compare the extracted entries rather than the archive hash because VitaSDK's packer stores entry timestamps. The host metrics test is `mise exec -- uv run pytest -n0 tests/test_vita_smoke.py`.
 
 ## Physical console
 

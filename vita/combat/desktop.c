@@ -36,6 +36,8 @@ bool desktop_init(void)
     fonts[20] = TTF_OpenFont(COMBAT_FONT, 20);
     if (!fonts[20])
         goto failed;
+    // The macOS press-and-hold accent menu only fires while text input is active.
+    SDL_StopTextInput();
     return true;
 failed:
     fprintf(stderr, "Forest Combat: %s\n", SDL_GetError());
@@ -51,8 +53,10 @@ void desktop_end(void)
     for (unsigned i = 0; i < SDL_arraysize(fonts); ++i)
         if (fonts[i])
             TTF_CloseFont(fonts[i]);
-    if (desktop_renderer)
+    if (desktop_renderer) {
+        render_end();
         SDL_DestroyRenderer(desktop_renderer);
+    }
     if (window)
         SDL_DestroyWindow(window);
     vr_platform_shutdown();

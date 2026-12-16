@@ -18,6 +18,9 @@ enum { COMBAT_CAPACITY = COMBAT_BENCHMARK_MAX };
 #endif
 enum { COMBAT_HZ = 60, COMBAT_XP_PER_LEVEL = 4, COMBAT_ARENA = 40, COMBAT_BOSS_HP = 60, COMBAT_STAGE_TICKS = 600 * COMBAT_HZ,
        COMBAT_BOSS_GRACE_TICKS = 10 * COMBAT_HZ };
+#ifdef COMBAT_OFFLINE
+enum { COMBAT_OFFLINE_BOSS_HP = 8, COMBAT_OFFLINE_FINAL_BOSS_SCALE = 10 };
+#endif
 
 typedef struct { float x, z; } CombatVec;
 typedef struct { CombatVec move, aim; } CombatInput;
@@ -49,9 +52,10 @@ typedef struct {
     unsigned swarm_ticks, ticks, live, damage, interval, cooldown, shot_ticks, hit_cooldown, health;
     int xp;
     unsigned level, kills, spawn_index;
-    bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm;
+    bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm, final_boss;
 #ifdef COMBAT_OFFLINE
     float sword_radius;
+    unsigned tier, stage, shield, silver, run_ticks, next_silver_tick;
 #endif
 #ifdef COMBAT_FOREST_RUN
     ForestMap forest;
@@ -69,10 +73,16 @@ float combat_axis(uint8_t raw);
 void combat_start(Combat *game);
 #ifdef COMBAT_FOREST_RUN
 void combat_start_forest(Combat *game, uint32_t seed);
+#ifdef COMBAT_OFFLINE
+void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *character);
+void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter *character, unsigned tier);
+bool combat_has_final_portal(const Combat *game);
+#endif
 #endif
 bool combat_benchmark(Combat *game, unsigned count, bool scattered);
 void combat_tick(Combat *game, CombatInput input);
 unsigned combat_timer_ticks(const Combat *game);
+unsigned combat_stage_ticks(const Combat *game);
 bool combat_can_interact(const Combat *game);
 bool combat_interact(Combat *game);
 bool combat_can_exit(const Combat *game);

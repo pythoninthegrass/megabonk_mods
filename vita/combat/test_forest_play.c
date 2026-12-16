@@ -2,6 +2,7 @@
 #define _DARWIN_C_SOURCE
 
 #include "desktop.h"
+#include "sprite_assets.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,6 +11,33 @@
 
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "failed: %s\n", #expr); exit(1); } } while (0)
+
+// 2x2 opaque fixture: (0,0) red, (1,0) green, (0,1) blue, (1,1) yellow.
+static const unsigned char fixture_png[] = {
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13,
+    73, 72, 68, 82, 0, 0, 0, 2, 0, 0, 0, 2,
+    8, 6, 0, 0, 0, 114, 182, 13, 36, 0, 0, 0,
+    20, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240,
+    31, 12, 129, 52, 16, 48, 252, 7, 0, 71, 202, 8,
+    248, 139, 78, 67, 133, 0, 0, 0, 0, 73, 69, 78,
+    68, 174, 66, 96, 130,
+};
+
+static void write_fixture(const char *path)
+{
+    FILE *file = fopen(path, "wb");
+    CHECK(file);
+    CHECK(fwrite(fixture_png, 1, sizeof fixture_png, file) == sizeof fixture_png);
+    CHECK(fclose(file) == 0);
+}
+
+static unsigned pixel(int x, int y)
+{
+    SDL_Rect point = {x, y, 1, 1};
+    unsigned color;
+    CHECK(SDL_RenderReadPixels(desktop_renderer, &point, SDL_PIXELFORMAT_ABGR8888, &color, 4) == 0);
+    return color;
+}
 
 static void key(SDL_Keycode code, Uint32 type)
 {
@@ -26,24 +54,201 @@ static void tap(CombatView *view, SDL_Keycode code)
     CHECK(desktop_step(view, 0));
 }
 
-int main(void)
+#ifdef COMBAT_OFFLINE
+static unsigned sprite_color(unsigned index)
 {
+    return 0xff000000 | (255 - index) << 16 | index;
+}
+
+static void check_color_near(int x, int y, unsigned expected)
+{
+    for (int dy = -4; dy <= 4; ++dy)
+        for (int dx = -4; dx <= 4; ++dx)
+            if (pixel(x + dx, y + dy) == expected)
+                return;
+    fprintf(stderr, "expected ABGR %#010x near (%d, %d), center was %#010x\n",
+            expected, x, y, pixel(x, y));
+    exit(1);
+}
+
+static void check_world_color(const Combat *game, CombatVec p, float height, unsigned expected)
+{
+    float x, y;
+    float base = game->forest_active ? forest_surface(&game->forest, p.x, p.z) : 0;
+    float camera = game->forest_active ? forest_surface(&game->forest, game->player.x, game->player.z) : 0;
+    sprite_project(p.x, base + height, p.z, game->player.x, game->player.z, 23, camera, &x, &y);
+    check_color_near((int)x, (int)y, expected);
+}
+
+static void check_manifest(const char *directory)
+{
+    const bool fallback = strcmp(directory, "fallback") == 0;
+    CHECK(setenv("MEGABONK_ASSET_DIR", directory, 1) == 0);
+    unsetenv("MEGABONK_SPRITE");
+    CHECK(desktop_init());
+    CombatView view = {.screen = SCREEN_RUN};
+    Combat *game = desktop_game();
+    combat_start_forest_as(game, 42, &COMBAT_CL4NK);
+    memset(game->enemies, 0, sizeof game->enemies);
+    game->boss_spawned = true;
+    static const struct {
+        const CombatCharacter *character;
+        unsigned sprite, weapon;
+    } characters[] = {
+        {&COMBAT_CL4NK, 2, 17}, {&COMBAT_FOX, 1, 18},
+        {&COMBAT_SIR_OOFIE, 3, 16}, {&COMBAT_TONY_MCZOOM, 4, 0},
+    };
+    for (unsigned i = 0; i < SDL_arraysize(characters); ++i) {
+        game->character = characters[i].character;
+        CHECK(render_frame(game, &view));
+        check_world_color(game, game->player, 1.0f,
+                         fallback && i == 0 ? 0xff9bde81 : sprite_color(characters[i].sprite));
+        CHECK(pixel(562, 38) == (characters[i].weapon ? sprite_color(characters[i].weapon) : 0xff24201a));
+    }
+
+    game->forest_active = false;
+    game->player = (CombatVec){8, 0};
+    const CombatVec target = {11, 0};
+    static const unsigned enemy_fallback[] = {0, 0xffc84bd8, 0, 0xffe8d6b0, 0, 0xff3030e0};
+    for (unsigned kind = COMBAT_ENEMY_NORMAL; kind <= COMBAT_ENEMY_GHOST_RED; ++kind) {
+        game->enemies[0] = (CombatEnemy){target, 1, kind};
+        CHECK(render_frame(game, &view));
+        check_world_color(game, target, kind == COMBAT_ENEMY_BOSS ? 3.2f : 0.95f,
+                          fallback && enemy_fallback[kind] ? enemy_fallback[kind] : sprite_color(5 + kind));
+    }
+    game->enemies[0] = (CombatEnemy){target, 1, COMBAT_ENEMY_BOSS};
+    game->final_boss = true;
+    CHECK(render_frame(game, &view));
+    check_world_color(game, target, 3.2f, fallback ? 0xffc84bd8 : sprite_color(6));
+    game->enemies[0].hp = 0;
+
+    game->drops[0] = (CombatDrop){target, true};
+    CHECK(render_frame(game, &view));
+    check_world_color(game, target, 0.33f, fallback ? 0xfff0e243 : sprite_color(11));
+    check_world_color(game, (CombatVec){14, 0}, 2.5f, sprite_color(15));
+    game->drops[0].active = false;
+
+    game->spawner = target;
+    game->portal_open = true;
+    game->final_boss = false;
+    CHECK(render_frame(game, &view));
+    check_world_color(game, target, 1.6f, sprite_color(13));
+    game->final_boss = true;
+    CHECK(render_frame(game, &view));
+    check_world_color(game, target, 3.5f, fallback ? 0xfff0c040 : sprite_color(14));
+
+    combat_start_forest_as(game, 42, &COMBAT_TONY_MCZOOM);
+    game->boss_spawned = true;
+    const CombatVec dagger = {game->player.x + 3, game->player.z};
+    game->spawner = dagger;
+    game->boss_spawned = false;
+    game->tier = game->stage = 2;
+    CHECK(render_frame(game, &view));
+    check_world_color(game, dagger, fallback ? 1.2f : 1.6f, fallback ? 0xffc84bd8 : sprite_color(14));
+
+    game->boss_spawned = true;
+    game->daggers[0] = (CombatDagger){.position = dagger, .ticks_left = 1};
+    CHECK(render_frame(game, &view));
+    check_world_color(game, dagger, 0.68f, fallback ? 0xff8eeaff : sprite_color(12));
+    desktop_end();
+}
+
+static unsigned free_enemy_slot(const Combat *game)
+{
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        if (!game->enemies[i].hp)
+            return i;
+    return 0;
+}
+#endif
+
+static void defeat_boss(CombatView *view, Combat *game)
+{
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        bool boss = game->enemies[i].kind == COMBAT_ENEMY_BOSS && game->enemies[i].hp;
+        game->enemies[i].hp = boss;
+#ifdef COMBAT_OFFLINE
+        if (boss)
+            game->enemies[i].position = (CombatVec){game->player.x + 0.8f * game->aim.x,
+                                                   game->player.z + 0.8f * game->aim.z};
+#endif
+    }
+    game->live = 1;
+    game->cooldown = 0;
+    for (unsigned remaining = COMBAT_HZ; remaining && !game->boss_defeated; --remaining)
+        CHECK(desktop_step(view, 17000));
+    CHECK(game->boss_defeated);
+}
+
+int main(int argc, char **argv)
+{
+#ifdef COMBAT_OFFLINE
+    if (argc == 3 && strcmp(argv[1], "--manifest") == 0) {
+        check_manifest(argv[2]);
+        return 0;
+    }
+#endif
+    const bool sprite_mode = argc > 1 && strcmp(argv[1], "--sprite") == 0;
     char home[] = "forest-test-home.XXXXXX";
     CHECK(mkdtemp(home) && setenv("HOME", home, 1) == 0);
+    unsetenv("MEGABONK_ASSET_DIR");
+    unsetenv("MEGABONK_SPRITE");
+    if (sprite_mode) {
+        char fixture[128];
+        snprintf(fixture, sizeof fixture, "%s/sprite-fixture.png", home);
+        write_fixture(fixture);
+        CHECK(setenv("MEGABONK_SPRITE", fixture, 1) == 0);
+    }
 #ifdef COMBAT_OFFLINE
     char forest_save[128];
     snprintf(forest_save, sizeof forest_save, "%s/.megabonk-vita-forest-progress", home);
+    char offline_save[128];
+    snprintf(offline_save, sizeof offline_save, "%s/.megabonk-vita-offline-progress", home);
     ForestProgress previous = {0};
     forest_progress_record(&previous, true, 99, 12);
     CHECK(forest_progress_store(forest_save, &previous));
+    CHECK(forest_progress_store(offline_save, &previous));
 #endif
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     CHECK(desktop_init());
+    // The macOS press-and-hold accent menu needs an active text-input context.
+    CHECK(!SDL_IsTextInputActive());
     CombatView view = {.count = 48};
     combat_view_load_progress(&view);
+#ifdef COMBAT_OFFLINE
+    CHECK(view.progress.runs == 1 && view.progress.clears == 1 && view.progress.best_level == 12);
+#else
     CHECK(view.progress.runs == 0);
+#endif
+    const unsigned previous_runs = view.progress.runs, previous_clears = view.progress.clears;
     Combat *game = desktop_game();
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
+#ifdef COMBAT_OFFLINE
+    CHECK(view.character == 0);
+    tap(&view, SDLK_LEFT);
+    CHECK(view.character == 0);
+    tap(&view, SDLK_RIGHT);
+    CHECK(view.character == 1);
+    tap(&view, SDLK_RIGHT);
+    CHECK(view.character == 2);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
+    tap(&view, SDLK_e);
+    CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
+    tap(&view, SDLK_LEFT);
+    tap(&view, SDLK_LEFT);
+    CHECK(view.character == 0);
+    CHECK(view.tier == 0);
+    tap(&view, SDLK_UP);
+    CHECK(view.tier == 0);
+    tap(&view, SDLK_DOWN);
+    CHECK(view.tier == 1);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
+    tap(&view, SDLK_UP);
+    CHECK(view.tier == 0);
+#endif
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_RUN && game->forest_active);
 #ifdef COMBAT_OFFLINE
@@ -53,6 +258,47 @@ int main(void)
 #endif
     CHECK(forest_cell(game->player.x, game->player.z) == game->forest.start);
     CHECK(forest_cell(game->spawner.x, game->spawner.z) >= 0);
+#ifdef COMBAT_FOREST_RUN
+    if (sprite_mode) {
+        int raised = -1;
+        for (int cell = 0; cell < FOREST_CELLS; ++cell)
+            if (game->forest.tiles[cell].height != 0) {
+                raised = cell;
+                break;
+            }
+        const CombatVec saved = game->player;
+        if (raised >= 0) {
+            game->player.x = forest_center_x(raised);
+            game->player.z = forest_center_z(raised);
+        }
+        CHECK(desktop_step(&view, 0));
+        const float base = forest_surface(&game->forest, game->player.x, game->player.z);
+        CHECK(raised < 0 || base != 0);
+        // Box-basis billboard rect: camera centered on the player, zoom 23.
+        const int rx = (int)(480.0f - 0.38f * 23.0f);
+        const int ry = (int)(272.0f - 0.73f * 1.35f * 23.0f);
+        // ABGR8888 words of the fixture texels: red, green, blue, yellow.
+        CHECK(pixel(rx + 2, ry + 2) == 0xff0000ff);
+        CHECK(pixel(rx + 12, ry + 2) == 0xff00ff00);
+        CHECK(pixel(rx + 2, ry + 16) == 0xffff0000);
+        CHECK(pixel(rx + 12, ry + 16) == 0xff00ffff);
+        unsigned accent_hits = 0;
+        for (int y = ry - 12; y <= ry + 32; ++y)
+            for (int x = rx - 2; x <= rx + 20; ++x)
+                if (pixel(x, y) == 0xff9bde81)
+                    ++accent_hits;
+        CHECK(accent_hits == 0);
+        game->player = saved;
+        CHECK(desktop_step(&view, 0));
+    } else {
+        unsigned accent_hits = 0;
+        for (int y = 237; y <= 280; ++y)
+            for (int x = 469; x <= 491; ++x)
+                if (pixel(x, y) == 0xff9bde81)
+                    ++accent_hits;
+        CHECK(accent_hits > 0);
+    }
+#endif
     SDL_Keycode move = game->aim.x > 0 ? SDLK_d : game->aim.x < 0 ? SDLK_a :
                        game->aim.z > 0 ? SDLK_s : SDLK_w;
     key(move, SDL_KEYDOWN);
@@ -62,26 +308,16 @@ int main(void)
     key(move, SDL_KEYUP);
     tap(&view, SDLK_e);
     CHECK(game->boss_spawned);
-    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
-        game->enemies[i].hp = game->enemies[i].kind == COMBAT_ENEMY_BOSS;
+    defeat_boss(&view, game);
 #ifdef COMBAT_OFFLINE
-    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
-        if (game->enemies[i].hp) {
-            game->enemies[i].position = (CombatVec){game->player.x + 0.8f * game->aim.x,
-                                                   game->player.z + 0.8f * game->aim.z};
-            break;
-        }
-    }
-#endif
-    game->live = 1;
-    game->cooldown = 0;
-    for (unsigned remaining = COMBAT_HZ; remaining && !game->boss_defeated; --remaining)
-        CHECK(desktop_step(&view, 17000));
-    CHECK(game->boss_defeated);
-#ifdef COMBAT_OFFLINE
-    CHECK(!game->portal_open && view.progress.runs == 0);
+    CHECK(!game->portal_open && view.progress.runs == previous_runs);
+    CHECK(view.progress.flags & FOREST_CL4NK_QUEST);
+    CHECK(!forest_progress_tier_unlocked(&view.progress, 1));
+    ForestProgress boss_save = {0};
+    CHECK(forest_progress_load(offline_save, &boss_save));
+    CHECK(boss_save.flags & FOREST_CL4NK_QUEST);
     tap(&view, SDLK_e);
-    CHECK(game->phase == COMBAT_PLAY && view.progress.runs == 0);
+    CHECK(game->phase == COMBAT_PLAY && view.progress.runs == previous_runs);
     CHECK(!game->final_swarm && game->ticks >= COMBAT_STAGE_TICKS - COMBAT_BOSS_GRACE_TICKS);
     game->ticks = COMBAT_STAGE_TICKS - 1;
     CHECK(desktop_step(&view, 17000));
@@ -90,28 +326,148 @@ int main(void)
     game->hit_cooldown = 0;
     game->enemies[0] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
     CHECK(desktop_step(&view, 17000));
-    CHECK(game->phase == COMBAT_DEFEAT && view.progress.runs == 1 && view.progress.clears == 1);
+    CHECK(game->phase == COMBAT_DEFEAT && forest_progress_tier_unlocked(&view.progress, 1));
+    CHECK(!forest_progress_tier_unlocked(&view.progress, 2));
 #else
     CHECK(game->portal_open);
     tap(&view, SDLK_e);
-    CHECK(game->phase == COMBAT_EXITED && view.progress.runs == 1 && view.progress.clears == 1);
+    CHECK(game->phase == COMBAT_EXITED);
 #endif
-    CHECK(desktop_step(&view, 100000) && view.progress.runs == 1);
+    CHECK(desktop_step(&view, 100000) && view.progress.runs == previous_runs + 1 &&
+          view.progress.clears == previous_clears + 1);
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_RUN && game->forest_active && game->phase == COMBAT_PLAY);
     game->health = 1;
+#ifdef COMBAT_OFFLINE
+    game->silver = 12;
+#endif
     game->enemies[0].position = game->player;
     CHECK(desktop_step(&view, 50000));
-    CHECK(game->phase == COMBAT_DEFEAT && view.progress.runs == 2 && view.progress.clears == 1);
-    CHECK(desktop_step(&view, 50000) && view.progress.runs == 2 && !view.save_failed);
+    CHECK(game->phase == COMBAT_DEFEAT && view.progress.runs == previous_runs + 2 &&
+          view.progress.clears == previous_clears + 1);
+    CHECK(desktop_step(&view, 50000) && view.progress.runs == previous_runs + 2 && !view.save_failed);
     CombatView reloaded = {0};
     combat_view_load_progress(&reloaded);
-    CHECK(reloaded.progress.runs == 2 && reloaded.progress.clears == 1 && reloaded.progress.kills == view.progress.kills);
+    CHECK(reloaded.progress.runs == previous_runs + 2 && reloaded.progress.clears == previous_clears + 1 &&
+          reloaded.progress.kills == view.progress.kills);
 #ifdef COMBAT_OFFLINE
+    CHECK(forest_progress_tier_unlocked(&reloaded.progress, 1));
+    CHECK(reloaded.progress.silver >= 12 && reloaded.progress.silver < FOREST_CL4NK_PRICE);
+    tap(&reloaded, SDLK_RETURN);
+    tap(&reloaded, SDLK_RIGHT);
+    tap(&reloaded, SDLK_RIGHT);
+    tap(&reloaded, SDLK_DOWN);
+    tap(&reloaded, SDLK_e);
+    tap(&reloaded, SDLK_RETURN);
+    CHECK(reloaded.screen == SCREEN_CHARACTER && !(reloaded.progress.flags & FOREST_CL4NK_OWNED));
+    const unsigned silver = reloaded.progress.silver;
+    tap(&reloaded, SDLK_b);
+    tap(&reloaded, SDLK_b);
+    CHECK(reloaded.progress.silver == silver + 2 && (reloaded.progress.flags & FOREST_CL4NK_CLAIMED));
+    tap(&reloaded, SDLK_e);
+    tap(&reloaded, SDLK_e);
+    CHECK(reloaded.progress.silver == silver + 2 - FOREST_CL4NK_PRICE);
+    CombatView purchased = {0};
+    combat_view_load_progress(&purchased);
+    CHECK(purchased.progress.flags & FOREST_CL4NK_OWNED);
+    CHECK(purchased.progress.silver == reloaded.progress.silver);
+    CHECK(forest_progress_tier_unlocked(&purchased.progress, 1));
+    tap(&purchased, SDLK_RETURN);
+    tap(&purchased, SDLK_RIGHT);
+    tap(&purchased, SDLK_RIGHT);
+    tap(&purchased, SDLK_DOWN);
+    tap(&purchased, SDLK_RETURN);
+    CHECK(purchased.screen == SCREEN_RUN && game->character == &COMBAT_CL4NK && game->tier == 1);
+    CHECK(!game->portal_open && !(purchased.progress.flags & FOREST_DESERT_QUEST));
+    game->player = game->spawner;
+    tap(&purchased, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&purchased, game);
+    CHECK(game->portal_open && !(purchased.progress.flags & FOREST_DESERT_QUEST));
+    tap(&purchased, SDLK_e);
+    CHECK(game->stage == 1 && game->phase == COMBAT_PLAY && !game->portal_open);
+    CombatView after_portal = {0};
+    combat_view_load_progress(&after_portal);
+    CHECK(after_portal.progress.runs == previous_runs + 2 && after_portal.progress.clears == previous_clears + 1);
+    CHECK(after_portal.progress.flags & FOREST_DESERT_QUEST);
+
     ForestProgress preserved = {0};
     CHECK(forest_progress_load(forest_save, &preserved));
     CHECK(preserved.runs == previous.runs && preserved.clears == previous.clears &&
           preserved.kills == previous.kills && preserved.best_level == previous.best_level);
+
+    game->health = 1;
+    game->shield = 0;
+    game->hit_cooldown = 0;
+    game->enemies[0] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
+    CHECK(desktop_step(&purchased, 17000));
+    CHECK(game->phase == COMBAT_DEFEAT && !(purchased.progress.flags & FOREST_TIER_3_CLEAR));
+    ForestProgress tier3 = purchased.progress;
+    tier3.flags |= FOREST_TIER_1_CLEAR | FOREST_TIER_2_CLEAR;
+    CHECK(forest_progress_store_offline(offline_save, &tier3));
+    CombatView finals = {0};
+    combat_view_load_progress(&finals);
+    CHECK(forest_progress_tier_unlocked(&finals.progress, 2));
+    tap(&finals, SDLK_RETURN);
+    tap(&finals, SDLK_DOWN);
+    tap(&finals, SDLK_DOWN);
+    tap(&finals, SDLK_RETURN);
+    CHECK(finals.screen == SCREEN_RUN && game->tier == 2 && game->stage == 0);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&finals, game);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->stage == 1 && !game->boss_spawned);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&finals, game);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->stage == 2 && !game->boss_spawned && !game->final_boss);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->final_boss && game->boss_spawned && game->phase == COMBAT_PLAY);
+    game->health = 1;
+    game->hit_cooldown = 0;
+    game->enemies[free_enemy_slot(game)] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
+    CHECK(desktop_step(&finals, 17000));
+    CHECK(game->phase == COMBAT_DEFEAT && !(finals.progress.flags & FOREST_TIER_3_CLEAR));
+    ForestProgress lost = {0};
+    CHECK(forest_progress_load(offline_save, &lost));
+    CHECK(!(lost.flags & FOREST_TIER_3_CLEAR));
+    tap(&finals, SDLK_RETURN);
+    CHECK(game->phase == COMBAT_PLAY && game->stage == 0 && game->tier == 2 && !game->final_boss);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&finals, game);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->stage == 1);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&finals, game);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->stage == 2 && !game->boss_spawned);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->final_boss);
+    defeat_boss(&finals, game);
+    CHECK(game->boss_defeated && game->portal_open && !game->final_swarm);
+    game->player = game->spawner;
+    tap(&finals, SDLK_e);
+    CHECK(game->phase == COMBAT_EXITED);
+    CHECK((finals.progress.flags & FOREST_TIER_3_CLEAR) && (finals.progress.flags & FOREST_CL4NK_QUEST));
+    const unsigned winner_clears = finals.progress.clears, winner_runs = finals.progress.runs;
+    CombatView winner = {0};
+    combat_view_load_progress(&winner);
+    CHECK((winner.progress.flags & FOREST_TIER_3_CLEAR) && winner.progress.clears == winner_clears &&
+          winner.progress.runs == winner_runs);
 #endif
     desktop_end();
 }

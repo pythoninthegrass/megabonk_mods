@@ -14,13 +14,17 @@ typedef struct {
 typedef struct {
     const char *name;
     int max_health_flat;
-    float shield, move_speed_addition, pickup_range;
+    float shield, move_speed_addition, pickup_range, luck, evasion;
     CombatWeapon weapon;
 } CombatCharacter;
 
 extern const CombatCharacter COMBAT_TONY_MCZOOM;
 #ifdef COMBAT_OFFLINE
 extern const CombatCharacter COMBAT_SIR_OOFIE;
+extern const CombatCharacter COMBAT_FOX;
+extern const CombatCharacter COMBAT_CL4NK;
+enum { COMBAT_CHARACTER_OOFIE, COMBAT_CHARACTER_FOX, COMBAT_CHARACTER_CL4NK, COMBAT_CHARACTER_COUNT };
+extern const CombatCharacter *const COMBAT_CHARACTERS[COMBAT_CHARACTER_COUNT];
 #endif
 
 unsigned combat_character_health(const CombatCharacter *character);

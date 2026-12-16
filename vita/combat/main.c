@@ -70,9 +70,37 @@ void combat_view_load_progress(CombatView *view)
         forest_progress_load(path, &view->progress);
 }
 
-static void start_forest_run(void)
+#ifdef COMBAT_OFFLINE
+bool combat_view_can_enter(const CombatView *view)
 {
+    return forest_progress_tier_unlocked(&view->progress, view->tier) &&
+           (view->character != COMBAT_CHARACTER_CL4NK || (view->progress.flags & FOREST_CL4NK_OWNED));
+}
+
+static bool store_offline_progress(CombatView *view, const ForestProgress *progress)
+{
+    char path[768];
+    view->save_failed = !progress_path(path, sizeof path) || !forest_progress_store_offline(path, progress);
+    return !view->save_failed;
+}
+
+static void remember_quest(CombatView *view, uint32_t quest)
+{
+    if (!(view->progress.flags & quest)) {
+        view->progress.flags |= quest;
+        store_offline_progress(view, &view->progress);
+    }
+}
+#endif
+
+static void start_forest_run(const CombatView *view)
+{
+#ifdef COMBAT_OFFLINE
+    combat_start_forest_tier(&game, (uint32_t)clock_us(), COMBAT_CHARACTERS[view->character], view->tier);
+#else
+    (void)view;
     combat_start_forest(&game, (uint32_t)clock_us());
+#endif
 #ifndef COMBAT_DESKTOP
     sweep_forest_begin();
 #endif
@@ -80,14 +108,25 @@ static void start_forest_run(void)
 
 static void save_run(CombatView *view)
 {
-    char path[768];
 #ifdef COMBAT_OFFLINE
-    const bool cleared = game.boss_defeated;
+    const bool cleared = game.boss_defeated && game.stage == game.tier;
+    if (cleared && game.tier == 0)
+        view->progress.flags |= FOREST_TIER_1_CLEAR;
+    if (cleared && game.tier == 1)
+        view->progress.flags |= FOREST_TIER_2_CLEAR;
+    if (cleared && game.tier == 2)
+        view->progress.flags |= FOREST_TIER_3_CLEAR;
+    forest_progress_add_silver(&view->progress, game.silver);
 #else
     const bool cleared = game.phase == COMBAT_EXITED;
 #endif
     forest_progress_record(&view->progress, cleared, game.kills, game.level);
+#ifdef COMBAT_OFFLINE
+    store_offline_progress(view, &view->progress);
+#else
+    char path[768];
     view->save_failed = !progress_path(path, sizeof path) || !forest_progress_store(path, &view->progress);
+#endif
 }
 #endif
 
@@ -148,10 +187,34 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
         break;
 #ifdef COMBAT_FOREST_RUN
     case SCREEN_CHARACTER:
+#ifdef COMBAT_OFFLINE
+        if ((pressed & BUTTON(LEFT)) && view->character > 0)
+            --view->character;
+        if ((pressed & BUTTON(RIGHT)) && view->character + 1 < COMBAT_CHARACTER_COUNT)
+            ++view->character;
+        if ((pressed & BUTTON(UP)) && view->tier > 0)
+            --view->tier;
+        if ((pressed & BUTTON(DOWN)) && view->tier < 2)
+            ++view->tier;
+        if (pressed & BUTTON(TRIANGLE)) {
+            ForestProgress updated = view->progress;
+            if (forest_progress_claim_cl4nk(&updated) && store_offline_progress(view, &updated))
+                view->progress = updated;
+        }
+        if ((pressed & BUTTON(SQUARE)) && view->character == COMBAT_CHARACTER_CL4NK) {
+            ForestProgress updated = view->progress;
+            if (forest_progress_buy_cl4nk(&updated) && store_offline_progress(view, &updated))
+                view->progress = updated;
+        }
+#endif
         if (pressed & BUTTON(CIRCLE))
             view->screen = SCREEN_TITLE;
         else if (pressed & BUTTON(CROSS)) {
-            start_forest_run();
+#ifdef COMBAT_OFFLINE
+            if (!combat_view_can_enter(view))
+                break;
+#endif
+            start_forest_run(view);
             view->screen = SCREEN_RUN;
         }
         break;
@@ -166,12 +229,17 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             sweep_cancel();
             combat_benchmark(&game, view->count, view->scattered);
         }
-        if (!game.benchmark && (pressed & BUTTON(SQUARE)))
-            if (!combat_interact(&game))
-                combat_exit(&game);
+        if (!game.benchmark && (pressed & BUTTON(SQUARE)) && !combat_interact(&game)) {
+#ifdef COMBAT_OFFLINE
+            if (combat_exit(&game) && game.tier == 1 && game.stage == 1 && game.character == &COMBAT_CL4NK)
+                remember_quest(view, FOREST_DESERT_QUEST);
+#else
+            combat_exit(&game);
+#endif
+        }
         if ((game.phase == COMBAT_DEFEAT || game.phase == COMBAT_EXITED) && (pressed & BUTTON(CROSS))) {
 #ifdef COMBAT_FOREST_RUN
-            start_forest_run();
+            start_forest_run(view);
 #else
             combat_start(&game);
 #endif
@@ -218,6 +286,10 @@ static bool advance_frame(CombatView *view, uint32_t pressed, CombatInput input,
     if (game.ticks < previous_tick)
         accumulator = 0;
 #ifdef COMBAT_FOREST_RUN
+#ifdef COMBAT_OFFLINE
+    if (was_running && game.forest_active && game.stage == 0 && game.boss_defeated)
+        remember_quest(view, FOREST_CL4NK_QUEST);
+#endif
     if (was_running && game.forest_active && (game.phase == COMBAT_DEFEAT || game.phase == COMBAT_EXITED)) {
 #ifndef COMBAT_DESKTOP
         sweep_forest_end(&game);

@@ -80,6 +80,8 @@ int main(void)
 {
     check_pacing();
     CHECK(desktop_init());
+    // The macOS press-and-hold accent menu needs an active text-input context.
+    CHECK(!SDL_IsTextInputActive());
     CombatView view = {.count = 48};
     Combat *game = desktop_game();
     combat_start(game);

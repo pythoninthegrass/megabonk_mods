@@ -1,10 +1,24 @@
 #include "combat.h"
 
+#include "content_tables.h"
+
 #include <assert.h>
 #include <string.h>
 
+static void check_character_comes_from_catalog(void)
+{
+    const CombatWeapon *sword = &COMBAT_SIR_OOFIE.weapon;
+    assert(COMBAT_SIR_OOFIE.max_health_flat == CONTENT_CHARACTER_SirOofie_MAX_HEALTH_FLAT);
+    assert(COMBAT_SIR_OOFIE.move_speed_addition == CONTENT_CHARACTER_SirOofie_MOVE_SPEED_ADDITION);
+    assert(sword->damage == CONTENT_WEAPON_Sword_DAMAGE && sword->knockback == CONTENT_WEAPON_Sword_KNOCKBACK);
+    assert(sword->attack_duration == CONTENT_WEAPON_Sword_ATTACK_DURATION);
+    assert(sword->end_cooldown == CONTENT_WEAPON_Sword_END_COOLDOWN);
+    assert(sword->projectiles == CONTENT_WEAPON_Sword_PROJECTILES);
+}
+
 int main(void)
 {
+    check_character_comes_from_catalog();
     Combat game = {0};
     combat_start_forest(&game, 495261);
     assert(strcmp(game.character->name, "Sir Oofie") == 0);

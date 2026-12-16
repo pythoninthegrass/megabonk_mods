@@ -16,8 +16,12 @@ def snapshot(tmp_path, monkeypatch):
     dump = {}
     for collection, id_field in content.COLLECTIONS.values():
         dump[f"{collection}.#"] = 1
-        dump[f"{collection}[0].{id_field}"] = f"sample-{collection}"
+        separator = "_" if collection in ("unsortedCharacterData", "unsortedWeapons") else "-"
+        dump[f"{collection}[0].{id_field}"] = f"sample{separator}{collection}"
         dump[f"{collection}[0].nested.value"] = 5
+    for name in content.WEAPON_FIELDS:
+        dump[f"unsortedWeapons[0].{name}"] = 1.0
+    dump["unsortedWeapons[0].projectiles"] = 1
 
     def write():
         inputs = {
@@ -91,3 +95,56 @@ def test_cli_reports_missing_input_without_output(tmp_path):
     assert result.returncode != 0
     assert "src/data/game_data.json" in result.stderr
     assert not (tmp_path / ".tools").exists()
+
+
+def stat_row(stat, kind, value, index=0):
+    return {
+        f"statModifiers[{index}].stat": stat,
+        f"statModifiers[{index}].modifyType": kind,
+        f"statModifiers[{index}].modification": value,
+    }
+
+
+def sample_catalog():
+    oofie = {"eCharacter": "SirOofie", "statModifiers.#": 3}
+    oofie |= stat_row("MaxHealth", "Flat", 50.0) | stat_row("MoveSpeedMultiplier", "Addition", -0.02, 1)
+    oofie |= stat_row("Shield", "Flat", 4.0, 2)
+    fox = {"eCharacter": "Fox", "statModifiers.#": 2} | stat_row("PickupRange", "Flat", 4.0)
+    fox |= stat_row("Luck", "Flat", 0.15, 1)
+    sword = {
+        "eWeapon": "Sword",
+        "damage": 11.0,
+        "knockback": 2.0,
+        "attackDuration": 0.5,
+        "maxDuration": 0.5,
+        "endCooldown": 0.75,
+        "burstTime": 0.5,
+        "minBurstInterval": 0.1,
+        "projectiles": 1,
+        "projectileSpeed": 0.5,
+        "spawnProjectileRange": 40.0,
+    }
+    return {"catalog": {"characters": {"SirOofie": oofie, "Fox": fox}, "weapons": {"Sword": sword}}}
+
+
+def test_tables_header_carries_character_and_weapon_stats():
+    header = content.tables_header(sample_catalog())
+    assert "#define CONTENT_CHARACTER_SirOofie_MAX_HEALTH_FLAT 50\n" in header
+    assert "#define CONTENT_CHARACTER_SirOofie_SHIELD 4.0f\n" in header
+    assert "#define CONTENT_CHARACTER_SirOofie_MOVE_SPEED_ADDITION -0.02f\n" in header
+    assert "#define CONTENT_CHARACTER_Fox_PICKUP_RANGE 4.0f\n" in header
+    assert "#define CONTENT_CHARACTER_Fox_LUCK 0.15f\n" in header
+    assert "#define CONTENT_CHARACTER_Fox_EVASION 0.0f\n" in header
+    assert "#define CONTENT_WEAPON_Sword_PROJECTILE_SPEED 0.5f\n" in header
+    assert "#define CONTENT_WEAPON_Sword_SPAWN_RANGE 40.0f\n" in header
+    assert "#define CONTENT_WEAPON_Sword_DAMAGE 11.0f\n" in header
+    assert "#define CONTENT_WEAPON_Sword_END_COOLDOWN 0.75f\n" in header
+    assert "#define CONTENT_WEAPON_Sword_PROJECTILES 1\n" in header
+    assert content.tables_header(sample_catalog()) == header
+
+
+def test_tables_header_rejects_unknown_character_stat_type():
+    catalog = sample_catalog()
+    catalog["catalog"]["characters"]["Fox"] |= stat_row("MaxHealth", "Multiply", 2.0, 1) | {"statModifiers.#": 2}
+    with pytest.raises(ValueError, match="Fox"):
+        content.tables_header(catalog)

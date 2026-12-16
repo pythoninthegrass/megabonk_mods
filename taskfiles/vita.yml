@@ -6,47 +6,47 @@ tasks:
     cmds:
       - uv run python scripts/build_vita_offline_content.py "${VITA_MEGABONK_DATA_DIR:-$HOME/git/megabonk_data}"
 
+  offline:assets:
+    desc: Freeze the user-supplied asset manifest from the reference art
+    cmds:
+      - uv run python scripts/build_vita_offline_assets.py "${VITA_MEGABONK_DATA_DIR:-$HOME/git/megabonk_data}/src/art"
+
   offline:
     desc: Build and validate the offline starter preview VPK
     cmds:
       - task: offline:content
-      - task: build
-        vars: { APP: combat, BUILD_DIR: '.tools/vita-offline', OPTIONS: '-DCOMBAT_OFFLINE=ON' }
+      - bash vita/build.sh vita offline .tools/vita-offline
 
   offline:desktop:
     desc: Build and test the native SDL2 offline starter preview
     cmds:
-      - cmake -S vita/combat -B .tools/offline-desktop -DCOMBAT_DESKTOP=ON -DCOMBAT_OFFLINE=ON
-      - cmake --build .tools/offline-desktop --parallel
-      - ctest --test-dir .tools/offline-desktop --output-on-failure
+      - bash vita/build.sh desktop offline .tools/offline-desktop
 
   forest:
     desc: Build and validate the graybox Forest run VPK
     cmds:
-      - task: build
-        vars: { APP: combat, BUILD_DIR: '${VITA_FOREST_BUILD_DIR:-.tools/vita-forest}', OPTIONS: '-DCOMBAT_FOREST_RUN=ON' }
+      - bash vita/build.sh vita forest "${VITA_FOREST_BUILD_DIR:-.tools/vita-forest}"
 
   forest:desktop:
     desc: Build and test the native SDL2 Forest run
     cmds:
-      - cmake -S vita/combat -B .tools/forest-desktop -DCOMBAT_DESKTOP=ON -DCOMBAT_FOREST_RUN=ON
-      - cmake --build .tools/forest-desktop --parallel
-      - ctest --test-dir .tools/forest-desktop --output-on-failure
+      - bash vita/build.sh desktop forest .tools/forest-desktop
 
   combat:profile:
     desc: Build release timing probes for SDL2 and Vita3K
     cmds:
-      - cmake -S vita/combat -B "${VITA_PROFILE_MAC_DIR:-.tools/profile-mac}" -DCMAKE_BUILD_TYPE=Release -DCOMBAT_DESKTOP=ON -DCOMBAT_PROFILE=ON -DCOMBAT_PROFILE_PHASES="${COMBAT_PROFILE_PHASES:-ON}" -DCOMBAT_PROFILE_STRESS="${COMBAT_PROFILE_STRESS:-OFF}"
-      - cmake --build "${VITA_PROFILE_MAC_DIR:-.tools/profile-mac}" --target combat-profile --parallel
-      - task: build
-        vars: { APP: combat, BUILD_DIR: '${VITA_PROFILE_VITA_DIR:-.tools/profile-vita}', OPTIONS: '-DCOMBAT_PROFILE=ON -DCOMBAT_PROFILE_PHASES=${COMBAT_PROFILE_PHASES:-ON} -DCOMBAT_PROFILE_STRESS=${COMBAT_PROFILE_STRESS:-OFF}' }
+      - task: combat:profile:desktop
+      - bash vita/build.sh vita profile "${VITA_PROFILE_VITA_DIR:-.tools/profile-vita}"
+
+  combat:profile:desktop:
+    desc: Build the native SDL2 timing probe
+    cmds:
+      - bash vita/build.sh desktop profile "${VITA_PROFILE_MAC_DIR:-.tools/profile-mac}"
 
   combat:desktop:
     desc: Build and test native SDL2 combat
     cmds:
-      - cmake -S vita/combat -B .tools/combat-desktop -DCOMBAT_DESKTOP=ON
-      - cmake --build .tools/combat-desktop --parallel
-      - ctest --test-dir .tools/combat-desktop --output-on-failure
+      - bash vita/build.sh desktop combat .tools/combat-desktop
 
   combat:play:
     desc: Play native SDL2 combat
@@ -57,32 +57,32 @@ tasks:
   runtime:gxm:
     desc: "Build and validate the accelerated Runtime Orbit VPK"
     cmds:
-      - task: build
-        vars: { APP: runtime, BUILD_DIR: '${VITA_RUNTIME_BUILD_DIR:-.tools/vita-runtime-gxm}', OPTIONS: '-DORBIT_GXM=ON' }
+      - bash vita/build.sh vita orbit-gxm "${VITA_RUNTIME_BUILD_DIR:-.tools/vita-runtime-gxm}"
 
   runtime:
     desc: "Build and validate the vita-runtime display probe"
     cmds:
-      - task: build
-        vars: { APP: runtime, BUILD_DIR: '${VITA_RUNTIME_BUILD_DIR:-.tools/vita-runtime-build}', OPTIONS: '-DORBIT_GXM=OFF' }
+      - bash vita/build.sh vita orbit "${VITA_RUNTIME_BUILD_DIR:-.tools/vita-runtime-build}"
+
+  runtime:desktop:
+    desc: Build and test the Orbit scene and controller mapping on the host
+    cmds:
+      - bash vita/build.sh desktop orbit .tools/orbit-host
 
   smoke:
     desc: "Build and validate the native Vita smoke-test VPK"
     cmds:
-      - task: build
-        vars: { APP: smoke, BUILD_DIR: '${VITA_SMOKE_BUILD_DIR:-.tools/vita-smoke}' }
+      - bash vita/build.sh vita smoke "${VITA_SMOKE_BUILD_DIR:-.tools/vita-smoke}"
 
   combat:runtime:
     desc: "Build combat with vita-runtime input and a bundled font for Vita3K"
     cmds:
-      - task: build
-        vars: { APP: combat, BUILD_DIR: '${VITA_COMBAT_RUNTIME_BUILD_DIR:-.tools/vita-combat-runtime}', OPTIONS: '-DCOMBAT_RUNTIME=ON' }
+      - bash vita/build.sh vita combat-runtime "${VITA_COMBAT_RUNTIME_BUILD_DIR:-.tools/vita-combat-runtime}"
 
   combat:
     desc: "Build and validate the native Vita combat spike VPK"
     cmds:
-      - task: build
-        vars: { APP: combat, BUILD_DIR: '${VITA_COMBAT_BUILD_DIR:-.tools/vita-combat}', OPTIONS: '-DCOMBAT_RUNTIME=OFF' }
+      - bash vita/build.sh vita combat "${VITA_COMBAT_BUILD_DIR:-.tools/vita-combat}"
 
   combat:deploy:
     desc: "Build, stage, and reinstall the combat VPK on the explicitly selected Vita"
@@ -99,20 +99,3 @@ tasks:
         printf 'put "%s" "%s"\n' "$artifact" "$remote" |
           /usr/bin/sftp -S /usr/bin/ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -b - -- "$VITA_COMBAT_SSH"
         /usr/bin/ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -- "$VITA_COMBAT_SSH" "vpk install --reinstall $remote"
-
-  build:
-    internal: true
-    cmds:
-      - |
-        export VITASDK="${VITASDK:-$HOME/.local/opt/vitasdk}"
-        export PATH="$VITASDK/bin:$PATH"
-        test "$(arm-vita-eabi-gcc -dumpfullversion)" = 15.2.0 || {
-          echo "VitaSDK 2026.08 with GCC 15.2.0 is required" >&2
-          exit 1
-        }
-        build="{{.BUILD_DIR}}"
-        skill=.agents/skills/vita-port/scripts
-        uv run --no-project python "$skill/make_placeholder_assets.py" "$build/sce_sys"
-        cmake -S vita/{{.APP}} -B "$build" -DCMAKE_BUILD_TYPE=Release {{.OPTIONS | default ""}}
-        cmake --build "$build"
-        uv run --no-project python "$skill/check_vpk.py" "$build/megabonk-vita-{{.APP}}.vpk"
