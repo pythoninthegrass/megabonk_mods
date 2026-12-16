@@ -4,7 +4,7 @@ title: Build and test Vita previews and probes without CMake or CTest
 status: Done
 assignee: []
 created_date: '2026-12-16T03:41:34Z'
-updated_date: '2026-12-16T03:48:27Z'
+updated_date: '2026-12-16T03:55:53Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -59,4 +59,6 @@ The desktop task failed with CMake blocked before migration. The replacement run
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 The Vita Taskfile now builds desktop previews and ARM packages directly and runs the original desktop fixtures. Removed the in-repository CMake build files and preserved public task names, runtime pin, artifact paths, title metadata, and package contents. Verified the desktop fixtures, failure propagation, desktop timing profiles, and all nine Vita title variants with CMake and CTest blocked. Each VPK has the same entry set and byte-identical non-executable payloads as the CMake build; no game art is included. All 33 Vita pytest cases and task lint passed. Task check still reports the six known KF1 failures caused by the absent local export; the corresponding Definition of Done item remains unchecked. Implementation commit: 77b54f5.
+
+Follow-up: staged the checksum-matched KF1 export and matching generated fixtures from the main checkout. Task check now reports 3,230 passing Python tests and one remaining KF1 failure: an authored spot is unreachable in the generated geometry. The same test fails at the same spot in the main checkout.
 <!-- SECTION:FINAL_SUMMARY:END -->
