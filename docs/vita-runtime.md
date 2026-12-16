@@ -299,7 +299,7 @@ On the Apple M4, Vulkan samples 0, 55, 115, 173 and 234 matched all three pixels
 
 Run `mise exec -- task vita:runtime:desktop` for the controller mapping and reference renderer checks.
 
-For automation, apply `vita3k-control.patch` **after** the readback patch above and rebuild. Use a dedicated copy of the app with `portable/` beside it. Set `VITA_MCP_REPO` to a checkout of `vita_mcp` containing `src/vita_mcp/control.py`. The stock MCP server and stock emulator alone do not implement this protocol.
+For automation, apply `vita3k-control.patch` **after** the readback patch above and rebuild. Use a dedicated copy of the app with `portable/` beside it. Set `VITA_MCP_REPO` to a checkout of `vita_mcp` containing `src/vita_mcp/control.py`; the game harness tools below need revision `7943acc` or later. The stock MCP server and stock emulator alone do not implement this protocol.
 
 ```sh
 git -C .tools/vita3k-orbit apply "$PWD/vita/runtime/vita3k-control.patch"
@@ -349,3 +349,11 @@ Every successful result carries `assisted`. It is true once any command has chan
 Queued commands are applied at the start of a frame, ahead of controller input, so a command that ends a run (the victory exit, for example) is saved the same frame as a button press would be. Commands the PC harness has that are not listed here, such as `dismiss-offers` and `kill`, answer `unknown command`.
 
 The queue, the JSON field reader and the commands are tested by `vita/combat/test_harness.c`, which `uv run pytest tests/test_vita_offline_play.py` builds with `-DCOMBAT_HARNESS` and AddressSanitizer plus UndefinedBehaviorSanitizer (the other offline fixtures build without them) and runs against a scratch queue folder. The tests include running every prefix of each command through the parser on an exact-size heap buffer.
+
+### Driving the queue from the vita MCP server
+
+The `vita_mcp` server (revision `7943acc` or later, `docs/harness.md` in that repository) exposes the commands as tools named as on PC: `state`, `teleport`, `invulnerable`, `spawns`, `kill_enemies`, `interact`, `dismiss_levelup` and `load`. Each takes `variant` (`offline` for `MBVK00009`, `forest` for `MBVK00008`; omitted, it follows the running title) and `timeout`. The differences from the PC tools follow the contract above: positions are `[x, z]`, `interact` has an optional `type` and no `force`, and `load` takes `character`, `tier`, `stage` and `seed` instead of a level file. `force`, `level`, `map` and `unseeded` are accepted only to be refused before anything is sent.
+
+The tools run only against a dedicated profile: `VITA3K_DATA` is a real directory named `portable`, `VITA3K_BIN` is the patched Vita3K beside it, and the profile holds a `.vita-mcp-harness` marker file that you create. Anything else is refused before a file is written. Use a scratch profile: the game's own `load-level` and `interact` save progress inside it. A profile copied from another one keeps the source's absolute `pref-path` in `config.yml`, so point it at the copy's `fs` folder before launching.
+
+A result is `{"command","ok":true,"result":{...},"assisted":bool}` with the game's result unchanged. `assisted` is `true` for every tool except `state`, whatever the game reports, and for `state` it is the game's own flag. Only `state` is usable inside a played route; every other tool marks the run as harness-assisted.
