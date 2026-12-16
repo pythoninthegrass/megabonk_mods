@@ -53,18 +53,58 @@ The offline preview keeps its checksummed two-slot save at the same isolated pat
 
 ## User-supplied presentation assets
 
-The port uses optional user-supplied PNGs. Copy `asset_manifest.json` and the PNG files it lists to `ux0:data/megabonk/art/`. Each entry in the manifest's `slots` array names a `slot` and a `file` relative to that directory. `task vita:offline:assets` audits the reference art and writes the frozen manifest to `.tools/vita-offline/asset_manifest.json`. The audit matched exact filenames; the pinned export has no UV metadata for extracting atlas sprites. The generated manifest and user art stay local and are excluded from Git and the VPK.
+The preview loads optional user-supplied art at startup from `ux0:data/megabonk/art/`. The VPK and art are installed separately. Keep staged manifests and game-derived PNGs under the ignored `.tools/` directory; neither belongs in Git or the VPK.
+
+### Stage the manifest and PNGs
+
+Run the audit from the repository root against your local data checkout. It matches exact filenames and writes `.tools/vita-offline/asset_manifest.json`. The pinned export does not contain the UV metadata needed to extract sprites from an atlas. The following commands stage only the PNGs listed in the manifest:
+
+```sh
+export VITA_MEGABONK_DATA_DIR="${VITA_MEGABONK_DATA_DIR:-$HOME/git/megabonk_data}"
+task vita:offline:assets
+manifest=.tools/vita-offline/asset_manifest.json
+stage=$(mktemp -d .tools/vita-offline/asset-stage.XXXXXX)
+files="$stage/files.txt"
+jq -er '.slots[].file' "$manifest" > "$files" &&
+  rsync -a --files-from="$files" "$VITA_MEGABONK_DATA_DIR/src/art/" "$stage/" &&
+  cp "$manifest" "$stage/asset_manifest.json" &&
+  rm "$files"
+```
+
+The manifest is a JSON object with a `slots` array. Each entry needs a `slot` string from the table below and a `file` string giving the case-sensitive path to a standalone PNG relative to `art/`. Use one entry per slot. Slot names and file paths must fit in 63 bytes each, and the loader reads up to 32 entries. Use PNGs with visible pixels; RGBA with a transparent background works for cutout sprites. The loader uses `slots`; `fallbacks` is audit metadata.
+
+To add a user-owned Lil Bark sprite, copy it as `LilBark.png` into the staging directory and append this object to `slots` in the staged manifest:
+
+```json
+{"slot": "enemy.boss", "file": "LilBark.png"}
+```
+
+If you have the game model instead of a sprite, render an upright, orthographic billboard on a transparent background using the `Ent` mesh with its original UVs and the `m_ent1` material's `Ent1` albedo. The raw `Ent1.png` texture sheet and `psd_boss.png` skull icon are unsuitable as actor sprites. The current preview shares `enemy.boss` across the stage and final bosses, so a Lil Bark override also appears in the final arena.
 
 | Rendered kind | Manifest slots | Frozen manifest |
 | --- | --- | --- |
-| Selected character | `character.fox`, `character.cl4nk`, `character.sir_oofie`, `character.tony` | Fox and CL4NK have art; Sir Oofie and Tony McZoom use graybox. |
-| Forest enemies | `enemy.ghost`, `enemy.ghost_purple`, `enemy.ghost_red`, `enemy.ghost_greater`, `enemy.normal` | Default, purple, and red ghosts have art; greater ghosts and the normalized Forest pool use graybox. |
-| Stage and final boss | `enemy.boss` | Both use graybox. The [first Forest stage boss](level-format.md#mixed-bosses-and-lava) is Lil Bark (`EEnemy.Ent1`). The export's `Ent1.png`, `Ent2.png`, and `Ent3.png` are model textures, so they cannot be drawn directly as boss billboards. |
+| Selected character | `character.fox`, `character.cl4nk`, `character.sir_oofie`, `character.tony` | `Fox.png` and `Clank1.png`; Sir Oofie and Tony McZoom use graybox. |
+| Forest enemies | `enemy.ghost`, `enemy.ghost_purple`, `enemy.ghost_red`, `enemy.ghost_greater`, `enemy.normal` | `GhostDefault.png`, `GhostPurple.png`, and `GhostRed.png`; greater ghosts and the normalized Forest pool use graybox. |
+| Stage and final boss | `enemy.boss` | Both use graybox without an override. The [first Forest stage boss](level-format.md#mixed-bosses-and-lava) is Lil Bark (`EEnemy.Ent1`). |
 | Pickups and projectiles | `drop.xp`, `projectile.dagger` | XP orbs and Wireless Dagger projectiles use graybox. |
-| Portals | `portal.normal`, `portal.final` | Both have art. Normal covers stage transitions and the standalone Forest exit; final covers the final arena entrance and victory exit. |
-| Trees | `deco.tree` | The trees drawn in the legacy arena have art. |
-| Equipped weapon HUD | `weapon.sword`, `weapon.revolver`, `weapon.firestaff` | All three have icons. The weapon name remains visible with or without an icon. |
+| Portals | `portal.normal`, `portal.final` | `BossPortalNormal.png` covers stage transitions and the standalone Forest exit; `BossPortalFinal.png` covers the final arena entrance and victory exit. |
+| Trees | `deco.tree` | `b_tree_Color.png` covers trees drawn in the legacy arena. |
+| Equipped weapon HUD | `weapon.sword`, `weapon.revolver`, `weapon.firestaff` | `Sword.png`, `Revolver.png`, and `Firestaff.png`. The weapon name remains visible with or without an icon. |
 
-The loader skips missing and undecodable PNGs. Fully transparent textures and failed uploads also leave the existing graybox or text visible. The boss shrine, weapon attack effects, upgrade and tome text, counters, clock, and interaction prompts keep their existing presentation; the frozen manifest has no slots for them. Weapon icons are for the HUD.
+### Install the preview and art
+
+1. Build with `task vita:offline` using the [pinned vita-runtime checkout](vita-runtime.md#build-and-test), then install `.tools/vita-offline/megabonk-vita-combat.vpk` as `MBVK00009`.
+2. **Vita3K:** Close the title. Find `ux0` in the active profile's filesystem. In the [isolated portable setup](vita-runtime.md#combat-with-focus-free-emulator-controls), it is `portable/fs/ux0/` beside the emulator app. Copy the contents of the stage, preserving any relative subdirectories:
+
+   ```sh
+   ux0=/path/to/isolated/portable/fs/ux0
+   mkdir -p "$ux0/data/megabonk/art"
+   rsync -a "$stage/" "$ux0/data/megabonk/art/"
+   ```
+
+3. **Vita hardware:** Close the title. In molecularShell or VitaShell, create `megabonk` under `ux0:data/` and `art` inside it. Copy the staged contents over the shell's FTP connection or through VitaShell USB storage if it exposes `ux0:`.
+4. Verify that the manifest is directly at `ux0:data/megabonk/art/asset_manifest.json`, and start the title. To see the character, boss, and default ghost sprites in Forest Tier 1, select a character with staged art, summon and defeat Lil Bark at the boss shrine, then survive the grace period until the final swarm. The regular enemies before the swarm use `enemy.normal`.
+
+If the art directory or manifest is absent, or the loader cannot read a `slots` array, the preview runs in graybox. A missing slot, missing or undecodable PNG, fully transparent texture, or failed upload falls back to graybox geometry or HUD text for that slot. Other usable sprites still draw. The boss shrine, weapon attack effects, upgrade and tome text, counters, clock, and interaction prompts keep their existing presentation. Weapon icons are for the HUD.
 
 The desktop fixtures and Vita both decode with the vendored stb_image and upload RGBA pixels. World sprites use the same terrain height as the boxes they replace, including on terraced cells. The renderer submits world geometry, then world billboards with the player sprite last, then the HUD. On desktop, set `MEGABONK_ASSET_DIR` to use a manifest directory. With no manifest directory configured, `MEGABONK_SPRITE` remains available for the single-file player fixture. The desktop build disables SDL text input so the macOS press-and-hold accent menu does not interrupt held WASD movement.

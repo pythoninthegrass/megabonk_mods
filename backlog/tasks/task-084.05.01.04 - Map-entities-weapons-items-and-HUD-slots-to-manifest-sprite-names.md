@@ -4,7 +4,7 @@ title: Map entities, weapons, items and HUD slots to manifest sprite names
 status: Done
 assignee: []
 created_date: '2026-12-15T20:35:13Z'
-updated_date: '2026-12-16T04:14:54Z'
+updated_date: '2026-12-16T15:42:06Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -41,7 +41,7 @@ Wire the frozen manifest to the graybox entity kinds so every renderable object 
 <!-- AC:BEGIN -->
 - [x] #1 Every renderable entity kind resolves to a sprite slot when the manifest provides one, and to graybox when it does not
 - [x] #2 A desktop fixture asserts the mapping table for each kind, written red first
-- [ ] #3 In Vita3K, a played run shows the correct sprite for the chosen character, a common enemy and the stage boss
+- [x] #3 In Vita3K, a played run shows the correct sprite for the chosen character, a common enemy and the stage boss
 <!-- AC:END -->
 
 ## Definition of Done
@@ -72,10 +72,12 @@ Played Vita3K criterion remains unchecked: the frozen manifest lists `enemy.boss
 Final `task check` passed with the staged KF1 fixtures: Python suite 3,232 passed, 156 skipped, 1 xfailed; build, installer tests, and lint completed.
 
 Boss identity follow-up: the first Forest stage boss is Lil Bark (`EEnemy.Ent1`), identified by the live spawn evidence in `docs/level-format.md` and `docs/runtime-map-structure.md` and corroborated by the Il2Cpp enum and local EnemyData export. The reference art contains `Ent1.png`, `Ent2.png`, and `Ent3.png`; inspection shows model texture sheets, not standalone actor sprites. `psd_boss.png` is a skull icon. For played verification, use a user-supplied Lil Bark sprite or render a billboard locally from the correctly textured Ent1 model. Keep derived art outside Git and the VPK.
+
+Played criterion verified on local main ee675e4 in an isolated patched Vita3K profile. The Forest Tier 1 clear showed the model-derived Sir Oofie and Lil Bark billboards and the supplied default ghost sprite in the final swarm. The screenshots and run details are recorded in TASK-084.05.01.05.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-Merged the offline sprite mapping for the selected character, enemies, bosses, pickups, projectiles, portals, trees, and weapon HUD icons. Missing or unusable art retains graybox geometry or text. Red-first desktop pixel coverage, all three desktop variants, the VPK build, 33 Vita Python tests, and task check passed. Criterion 3 remains unchecked: the published reference export contains Lil Bark model textures but no standalone billboard. Played Vita3K verification is handed off to TASK-084.05.01.05.
+Mapped the selected character, enemies, bosses, pickups, projectiles, portals, trees and weapon HUD icons to manifest slots with per-slot graybox or text fallback. The red-first desktop fixtures cover all 18 slots; a normal Vita3K Forest Tier 1 clear also verified Sir Oofie, Lil Bark and default ghost art in play.
 <!-- SECTION:FINAL_SUMMARY:END -->

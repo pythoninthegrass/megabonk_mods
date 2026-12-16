@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.01
 title: Render the user-supplied Megabonk asset set in the Vita port
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-15T20:35:13Z'
-updated_date: '2026-12-15T20:35:13Z'
+updated_date: '2026-12-16T15:42:06Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -28,15 +28,27 @@ The maintainer chose the user-supplied-asset presentation model: the port keeps 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 With an asset directory installed at ux0:data, characters, enemies, bosses, weapons, pickups and the portal render their supplied sprites; with the directory absent the port runs unchanged on graybox geometry.
-- [ ] #2 The asset manifest format, the install path and the fallback rules are documented in docs/vita-offline.md, and the VPK still ships no game-derived art (check_vpk unchanged).
-- [ ] #3 A Vita3K run with assets installed shows the sprite pass for at least one character, one enemy and one boss, with screenshots recorded locally.
+- [x] #1 With an asset directory installed at ux0:data, characters, enemies, bosses, weapons, pickups and the portal render their supplied sprites; with the directory absent the port runs unchanged on graybox geometry.
+- [x] #2 The asset manifest format, the install path and the fallback rules are documented in docs/vita-offline.md, and the VPK still ships no game-derived art (check_vpk unchanged).
+- [x] #3 A Vita3K run with assets installed shows the sprite pass for at least one character, one enemy and one boss, with screenshots recorded locally.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The offline desktop manifest fixture exercises all 18 mapped slots with supplied PNGs, including pickups and portals, and verifies per-slot fallback. The real-art Vita3K Forest Tier 1 run independently showed Sir Oofie, Lil Bark and default ghosts; a separate boot of the same package without art verified graybox. The install guide documents the manifest and target paths. The VPK validator and archive inspection confirmed no game-derived art or manifest. See TASK-084.05.01.05 for screenshots and check logs. Full-port and hardware criteria remain open.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Verified the optional local-art presentation on the desktop and in a played Vita3K Forest Tier 1 clear. Documented install and fallback, and confirmed MBVK00009 ships without user art. This closes the presentation slice.
+<!-- SECTION:FINAL_SUMMARY:END -->
