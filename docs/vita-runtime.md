@@ -317,3 +317,19 @@ mise exec -- uv run --project "$VITA_MCP_REPO" --frozen python vita/combat/verif
 The macOS socket path including `/PID.sock` must be shorter than 104 bytes. Only the patched process opens it, and only when its directory belongs to the current user and denies group and other access. The server sends controller state directly to player one and captures the game surface from the render thread. `request_quit` asks SDL to close. Leave `ORBIT_READBACK` unset for this check.
 
 The verifier deploys the VPK, checks one pixel against the setup screenshot, selects 96 enemies, returns to the title, enters normal play, moves the player and checks shutdown. It saves `setup.png`, `benchmark-96.png` and `play.png` in the build directory. The 240-enemy setup also rendered in a separate MCP run. These are functional checks, not frame-rate measurements.
+
+## Debug command channel
+
+The Forest and offline builds can carry a debug-only command queue that mirrors the PC development harness. It is compiled in only when the build is started with `COMBAT_HARNESS=ON` (default `OFF`, and refused for variants other than `forest` and `offline`), so default and shipping packages contain no queue code:
+
+```sh
+COMBAT_HARNESS=ON bash vita/build.sh vita offline .tools/vita-offline-harness
+```
+
+The control socket above carries only frames, buttons and quit, so the queue lives in the guest's data folder, which Vita3K maps to the host: `ux0:data/<app>/harness/` (`ux0/data/<app>/harness/` under the emulator profile). It has the same layout as the PC harness: the host writes `commands/<name>.json` (write a `.tmp` file and rename it), the game polls about four times a second, moves the file to `processing/`, writes `results/<name>.json`, then moves the command to `done/` or `rejected/`. Only files ending in `.json` are read, at most four per poll, and the game looks at the first 64 directory entries.
+
+A result is `{"command":"<verb>","ok":true,"result":{...}}` or `{"command":"<verb>","ok":false,"error":"..."}`. A malformed, unknown, missing-verb or oversized (over 512 bytes) command gets an error result and is moved to `rejected/`; none of them stops the loop. The native SDL2 builds read the queue folder from `COMBAT_HARNESS_DIR` and ignore the queue when it is unset.
+
+`state` returns the screen and phase, tick, `player.position` as `[x, z]` (the Vita preview is planar, unlike the PC harness's `[x, y, z]`), `tier`, `stage`, `shield` (`null` in builds without offline content), `character`, `health`, `enemies`, `bossSpawned`, `bossDefeated`, `portalOpen`, `finalSwarm`, `finalArena` and `shrine` as `[x, z]`. The `screen=… phase=… tick=…` log line is unchanged.
+
+The queue parser and poller are tested by `vita/combat/test_harness.c`, which `uv run pytest tests/test_vita_offline_play.py` builds with `-DCOMBAT_HARNESS` and runs against a scratch queue folder.

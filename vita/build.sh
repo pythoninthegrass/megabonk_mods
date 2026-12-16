@@ -107,6 +107,15 @@ if [[ "$app" == combat ]]; then
     esac
 fi
 
+if [[ "$app" == combat ]] && profile_flag_enabled "${COMBAT_HARNESS:-OFF}"; then
+    if [[ "$variant" != forest && "$variant" != offline ]]; then
+        echo "COMBAT_HARNESS applies to the forest and offline variants" >&2
+        exit 2
+    fi
+    flags+=(-DCOMBAT_HARNESS)
+    sources+=(vita/combat/harness.c)
+fi
+
 if [[ "$platform" == desktop ]]; then
     compiler=${CC:-cc}
     require_runtime

@@ -22,6 +22,9 @@
 #else
 #define BUTTON(name) SCE_CTRL_##name
 #endif
+#ifdef COMBAT_HARNESS
+#include "harness.h"
+#endif
 #ifdef COMBAT_PROFILE_PHASES
 #include "profile_timing.h"
 ProfileTiming profile_timing;
@@ -257,6 +260,28 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
     return true;
 }
 
+#ifdef COMBAT_HARNESS
+enum { HARNESS_POLL_FRAMES = 15 };
+
+static void harness_frame(const CombatView *view)
+{
+    static unsigned frame;
+    static bool ready, failed;
+#ifdef COMBAT_DESKTOP
+    const char *root = getenv("COMBAT_HARNESS_DIR");
+#else
+    const char *root = "ux0:data/" COMBAT_RUNTIME_NAME "/harness";
+#endif
+    if (failed || !root || !*root || frame++ % HARNESS_POLL_FRAMES)
+        return;
+    if (!ready && !(ready = harness_open(root))) {
+        failed = true;
+        return;
+    }
+    harness_poll(root, &game, view);
+}
+#endif
+
 static bool advance_frame(CombatView *view, uint32_t pressed, CombatInput input, uint64_t elapsed)
 {
     const bool was_running = view->screen == SCREEN_RUN && game.phase == COMBAT_PLAY;
@@ -300,6 +325,9 @@ static bool advance_frame(CombatView *view, uint32_t pressed, CombatInput input,
     if (game.forest_active)
         sweep_forest_sample();
 #endif
+#endif
+#ifdef COMBAT_HARNESS
+    harness_frame(view);
 #endif
     bool rendered = render_frame(&game, view);
 #ifdef COMBAT_PROFILE

@@ -46,3 +46,32 @@ def test_offline_tier_stages_transition_through_portals_and_scale_bosses(tmp_pat
 
 def test_offline_tier_three_final_boss_portal_and_fight(tmp_path):
     run_fixture(tmp_path, "test_offline_final_boss")
+
+
+def test_harness_rejects_bad_commands_reports_state_and_drains_the_queue(tmp_path):
+    if not (TABLES / "content_tables.h").exists():
+        pytest.skip("run task vita:offline:content first")
+    binary = tmp_path / "test_harness"
+    subprocess.run(
+        [
+            os.environ.get("CC", "cc"),
+            "-std=gnu11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-DCOMBAT_OFFLINE",
+            "-DCOMBAT_FOREST_RUN",
+            "-DCOMBAT_HARNESS",
+            f"-I{TABLES}",
+            *(
+                str(SOURCE / f"{source}.c")
+                for source in ("test_harness", "harness", "combat", "character", "upgrades", "forest", "forest_progress")
+            ),
+            "-lm",
+            "-o",
+            str(binary),
+        ],
+        check=True,
+    )
+    queue = tmp_path / "harness"
+    subprocess.run([binary, str(queue)], check=True, cwd=tmp_path)
