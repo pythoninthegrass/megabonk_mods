@@ -4,7 +4,7 @@ title: Port the full offline Megabonk base game to PS Vita
 status: In Progress
 assignee: []
 created_date: '2026-11-18T06:02:00Z'
-updated_date: '2026-12-15T06:02:40Z'
+updated_date: '2026-12-16T04:42:08Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -54,6 +54,8 @@ Start only after the PCH-2000 swarm gate explicitly records GO. If it records NO
 6. Complete offline menus, HUD, controls and audio with branch-local desktop/Vita3K runs from a fresh profile and clean relaunch. Run focused regressions and task check; keep physical PCH-2000 qualification and reproducible VPK delivery in their separate tasks.
 
 Current slice on feat/vita-offline-parity: the Forest Tier 3 final-boss portal and fight. End-of-tier rules are confirmed on the pinned Windows player: Tier 1 ends with no portal, Tier 2 opens a portal after the stage 1 boss and ends its last stage in an endless final swarm, and the final boss is reached only on Tier 3 through a final-boss portal on its last stage. Confirm from a played Tier 3 run on the Windows guest scratch copy when that portal becomes usable; unlock overrides and Android probes cannot establish stock timing. Write red host fixtures for portal availability, the final-boss state, carry-over from stage 3, and what a Tier 3 clear versus a defeat saves, then implement the smallest passing route transliterated from OpenBonk's reconstructed C#. Rebuild and validate the preview VPK, keep the desktop fixtures green under ASan/UBSan, and check the route in patched Vita3K with an isolated profile and normal controller input. Leave full-port criteria open.
+
+Bounded Vita3K verification from local main: rebuild MBVK00009, copy a previously unlocked save into a dedicated portable profile if available, play Forest Tier 3 through normal controller input, and capture the furthest route checkpoint and clean-relaunch result. Run the offline desktop fixtures and repository checks; update the evidence without closing full-port or hardware criteria.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -90,4 +92,13 @@ Tier 3 final-boss slice implemented on feat/vita-offline-parity: the Tier 3 last
 
 Presentation decision: the port will render user-supplied Megabonk PNG assets from ux0:data with a graybox fallback instead of bundling game-derived art (the maintainer's Option 2). The slice is tracked as TASK-084.05.01 with subtasks .01 reference-art audit and manifest freeze, .02 PNG decoder and textured-quad renderer, .03 ux0:data loader with graybox fallback, .04 entity/HUD slot mapping, and .05 install docs plus a Vita3K visual pass; the task files are committed at ed9fc33 and docs/vita-offline.md records the model.
 
+Forest Tier 3 Vita3K verification from local main e2d3740 (docs/vita3k-forest-tier3). `task vita:offline` built MBVK00009 with VitaSDK GCC 15.2.0; VPK validation passed (8 entries, no errors or warnings), and the installed eboot matched the archive. Patched Vita3K v0.2.1 2-88014a2 (orbit-control), Vulkan, dedicated portable profile, graybox rendering. Copied only the offline progress slots from `.tools/vita-offline-parity-handoff/artifacts/progression-evidence/emulator/route.t3/portable/fs/ux0/data/megabonk-vita-offline/` in the main checkout. The newest source slot was progress.1, MFR2 sequence 1165, 166 runs, 2 clears, flags 0x07 (Tier 3 unlocked and uncleared), SHA-256 6dc60a7bb2d96de7db924fff41a1341770cc34bee5c52524eb97010457c9bde4. Both original slots passed their pre-run SHA-256 checks afterward. CL4NK was bought with the copied profile's silver through the character menu. Progression used only normal button and stick input through the control socket; capture and guest logs were read-only.
+
+The successful CL4NK run killed both stage bosses, took the Stage 1 and Stage 2 portals, reached Stage 3, entered its final arena immediately, killed the single final boss, and used the victory exit with 1 HP. The terminal screen showed RUN COMPLETE, level 4, 59 defeated; the game's CSV recorded outcome portal, final arena seed 591194756, tick 988. The Stage 3 entrance misleadingly reads `Square: Summon boss`; it transitions to a different generated layout and the `T3-3 FINAL` HUD. This corrects the earlier note that the entrance kept the Stage 3 layout. The arena entry carried over level 4, 2 HP, 1 shield, the Revolver, and 1 run silver. Earlier attempts died to contact damage in Stages 1 and 2. Stock portal activation and full-port parity remain open; no hardware run.
+
+Clean socket quit and fresh MBVK00009 launch both succeeded. Selection on relaunch showed 172 runs, 3 clears, best level 12. The newest valid MFR2 slot was progress.0, sequence 1172, flags 0x57 including Tier 3 clear bit 6. Both slot hashes and decoded records matched across relaunch. The selection UI displays aggregate clears; the slot flag identifies this clear as Tier 3.
+
+Evidence relative to the verification worktree: `.tools/forest-tier3/run-06-stage-1-exit.png`, `run-06-stage-2-arrival.png`, `run-06-stage-2-exit.png`, `run-06-stage-3-arrival.png`, `run-06-stage-3-entrance.png`, `final-boss.png`, `victory-exit.png`, `run-complete.png`, and `reloaded-clear.png` (all under the same directory). The two save decodes are `save-before-relaunch.txt` and `save-after-relaunch.txt`; controller and guest records are `play-resume-2.log` and `played-guest.log`. Saves, screenshots, generated content and manifests, and game-derived art were excluded from Git and the VPK.
+
+`task vita:offline:desktop` passed (desktop play, sprite and manifest sprite fixtures). Initial `task check` failed six tests due to missing ignored KF1 exports/generated level; partial copies surfaced two further missing terrain inputs. After copying the existing KF1 export directory and generated level into the worktree's ignored `.tools/kf1/`, the full `task check` passed (Python: 3,271 passed, 167 skipped, 1 xfailed; build, installer, mod tests and lint also passed). Logs: `.tools/offline-desktop.log`, `.tools/task-check.log`, `.tools/task-check-with-kf1.log` and `.tools/task-check-with-export.log`.
 <!-- SECTION:NOTES:END -->
