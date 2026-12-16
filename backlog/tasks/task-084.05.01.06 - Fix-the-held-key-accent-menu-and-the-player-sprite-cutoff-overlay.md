@@ -1,7 +1,7 @@
 ---
 id: TASK-084.05.01.06
 title: Fix the held-key accent menu and the player sprite cutoff/overlay
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-15T23:37:03Z'
 updated_date: '2026-12-15T23:37:03Z'
@@ -39,5 +39,5 @@ Two issues surfaced while inspecting the native desktop offline preview with the
 - [ ] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
