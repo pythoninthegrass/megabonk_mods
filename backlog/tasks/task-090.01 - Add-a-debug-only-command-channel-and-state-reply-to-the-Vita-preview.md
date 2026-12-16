@@ -1,10 +1,10 @@
 ---
 id: TASK-090.01
 title: Add a debug-only command channel and state reply to the Vita preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T18:35:24Z'
-updated_date: '2026-12-16T18:50:43Z'
+updated_date: '2026-12-16T18:55:38Z'
 labels:
   - ps-vita
   - dev-harness
@@ -33,7 +33,7 @@ The Vita preview can only be observed through a log line and driven through cont
 - [x] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -61,3 +61,9 @@ Implemented vita/combat/harness.{h,c} (IO-free execute + queue poller), hooked i
 Verified: default desktop offline binary has 0 harness_ symbols, harness build has 8; the Vita VPK builds with -Werror; in stock Vita3K v0.2.1 a state command written to ux0/data/megabonk-vita-offline/harness/commands returned the documented result and landed in done/, an unknown verb landed in rejected/. No Vita3K patch needed.
 Note for 090.05: the harness VPK keeps the name megabonk-vita-combat.vpk, so it can be mistaken for a release artifact; the release-build check should cover that. Docs: 'Debug command channel' section in docs/vita-runtime.md. Uncommitted pending the user's go-ahead.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Added a debug-only file-queue command channel to the Forest and offline Vita builds (vita/combat/harness.{h,c}), enabled only by COMBAT_HARNESS=ON. It mirrors the PC harness queue layout and result shape, implements a state command (player position, tier, stage, shield, character, health, enemies, boss/portal/final-arena flags, shrine), and answers malformed, unknown and oversized commands with error results under a bounded per-poll budget. Verified by vita/combat/test_harness.c (written first), task check, a Vita VPK build, and a live Vita3K run. Documented in docs/vita-runtime.md.
+<!-- SECTION:FINAL_SUMMARY:END -->
