@@ -8,9 +8,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef COMBAT_RUNTIME
+#include <vr/vr_platform.h>
+#endif
 #ifdef COMBAT_PROFILE_PHASES
 #include "profile_timing.h"
-#include <vr/vr_platform.h>
 #endif
 #ifdef COMBAT_DESKTOP
 #include "desktop.h"
@@ -23,7 +25,6 @@ typedef struct { float x, y, z; unsigned color; } Vertex;
 #define ACTION "E"
 #define CLAIM "B"
 #else
-#include <vr/vr_platform.h>
 #include <vita2d.h>
 typedef vita2d_color_vertex Vertex;
 #define CONFIRM "Cross"
@@ -74,10 +75,10 @@ static const unsigned ink = 0xff24201a, paper = 0xffececde, accent = 0xff9bde81;
 
 static unsigned sprite_tex_w, sprite_tex_h;
 static bool sprite_loaded = false;
-#ifdef COMBAT_DESKTOP
-#define sprite_log(...) printf(__VA_ARGS__)
-#else
+#if defined(COMBAT_RUNTIME) && !defined(COMBAT_DESKTOP)
 #define sprite_log(...) vr_log(VR_LOG_INFO, __VA_ARGS__)
+#else
+#define sprite_log(...) printf(__VA_ARGS__)
 #endif
 #ifdef COMBAT_DESKTOP
 static SDL_Texture *sprite_texture;

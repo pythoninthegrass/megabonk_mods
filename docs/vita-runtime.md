@@ -6,25 +6,23 @@ This tests a portable C scene and the emulator display path. It does not exercis
 
 ## Build and test
 
-From the repository root, use the [Vita smoke test toolchain](vita-smoke.md), CMake and Git. The dependency lives in the ignored `.tools` directory. For a fresh checkout:
+From the repository root, use Git, a host C compiler for the desktop fixtures, and the [Vita smoke test toolchain](vita-smoke.md) for the VPK. The dependency lives in the ignored `.tools` directory. For a fresh checkout:
 
 ```sh
 git clone https://github.com/ryannoble/vita-runtime.git .tools/vita-runtime
 git -C .tools/vita-runtime checkout --detach 4f88eedd4e90b414c1aeab40b3efa4f79fb3e4e3
-mise exec -- cmake -S vita/runtime -B .tools/orbit-host -DHOST_TEST=ON
-mise exec -- cmake --build .tools/orbit-host
-mise exec -- ctest --test-dir .tools/orbit-host -R '^marker$' --output-on-failure
+mise exec -- task vita:runtime:desktop
 mise exec -- task vita:runtime
 ```
 
-The host test checks the marker's position and that it leaves the previous location. The build validates `.tools/vita-runtime-build/megabonk-vita-runtime.vpk`. Set `VITA_RUNTIME_BUILD_DIR` to override the output directory.
+The desktop task checks the marker's position, confirms it leaves the previous location, and tests the controller mapping. The Vita task validates `.tools/vita-runtime-build/megabonk-vita-runtime.vpk`. Set `VITA_RUNTIME_BUILD_DIR` to override the VPK output directory.
 
 ## Native macOS combat
 
-Use the pinned `.tools/vita-runtime` checkout above, CMake, SDL2, SDL2_ttf and pkg-config. The desktop target runs the same combat simulation and 60 Hz fixed-step loop as the handheld build. It does not require VitaSDK, firmware or Vita3K. The first configure downloads the hash-verified ABeeZee font and its license.
+Use the pinned `.tools/vita-runtime` checkout above, a host C compiler (`CC` defaults to `cc`), SDL2, SDL2_ttf, and pkg-config. The desktop target runs the same combat simulation and 60 Hz fixed-step loop as the handheld build. It does not require VitaSDK, firmware or Vita3K. The first build uses `curl` and `shasum` to fetch and verify the pinned ABeeZee font and its license.
 
 ```sh
-brew install cmake pkgconf sdl2 sdl2_ttf
+brew install pkgconf sdl2 sdl2_ttf
 mise exec -- task vita:combat:play
 ```
 
@@ -139,9 +137,7 @@ Interactive `forest-combat` and `combat-profile` call the same SDL2-only pacer a
 For the deadline comparison, build each revision independently from its own worktree with phase timing enabled, then run the native sweeps sequentially. Keep their windows visible and unresized; leave capture, readback, and other workloads stopped. Check `metal output=960x544` in both logs and retain the wrapper's evidence directories. Record host process activity during the run to identify contention.
 
 ```sh
-mise exec -- cmake -S vita/combat -B .tools/profile-mac -DCMAKE_BUILD_TYPE=Release \
-  -DCOMBAT_DESKTOP=ON -DCOMBAT_PROFILE=ON -DCOMBAT_PROFILE_PHASES=ON
-mise exec -- cmake --build .tools/profile-mac --target combat-profile --parallel
+COMBAT_PROFILE_PHASES=ON mise exec -- task vita:combat:profile:desktop
 SDL_VIDEO_HIGHDPI_DISABLED=1 mise exec -- bash vita/combat/profile.sh mac
 ```
 
@@ -301,7 +297,7 @@ On the Apple M4, Vulkan samples 0, 55, 115, 173 and 234 matched all three pixels
 
 `mise exec -- task vita:combat:runtime` packages the portable combat simulation as `MBVK00005` in `.tools/vita-combat-runtime/megabonk-vita-combat.vpk`. It shares the existing GXM renderer and game loop with the [hardware build](vita-combat.md), using vita-runtime for input and logging. The runtime variant downloads the pinned ABeeZee font and its OFL license from Google Fonts, verifies their hashes and packages both so the menus work without firmware fonts. The original `vita:combat` target uses the system font and its original controller path.
 
-After configuring and building the host target above, run `mise exec -- ctest --test-dir .tools/orbit-host -R '^(combat_input|marker)$' --output-on-failure` for the controller mapping and reference renderer checks.
+Run `mise exec -- task vita:runtime:desktop` for the controller mapping and reference renderer checks.
 
 For automation, apply `vita3k-control.patch` **after** the readback patch above and rebuild. Use a dedicated copy of the app with `portable/` beside it. Set `VITA_MCP_REPO` to a checkout of `vita_mcp` containing `src/vita_mcp/control.py`. The stock MCP server and stock emulator alone do not implement this protocol.
 

@@ -6,11 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef COMBAT_DESKTOP
-#define asset_log(...) printf(__VA_ARGS__)
-#else
+#if defined(COMBAT_RUNTIME) && !defined(COMBAT_DESKTOP)
 #include <vr/vr_platform.h>
 #define asset_log(...) vr_log(VR_LOG_INFO, __VA_ARGS__)
+#else
+#define asset_log(...) printf(__VA_ARGS__)
 #endif
 
 static SpriteTexture g_table[ASSET_SPRITE_CAPACITY];

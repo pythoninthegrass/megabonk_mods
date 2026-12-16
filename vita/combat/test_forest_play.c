@@ -53,6 +53,7 @@ static void tap(CombatView *view, SDL_Keycode code)
     CHECK(desktop_step(view, 0));
 }
 
+#ifdef COMBAT_OFFLINE
 static unsigned free_enemy_slot(const Combat *game)
 {
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
@@ -60,6 +61,7 @@ static unsigned free_enemy_slot(const Combat *game)
             return i;
     return 0;
 }
+#endif
 
 static void defeat_boss(CombatView *view, Combat *game)
 {
