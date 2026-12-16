@@ -328,6 +328,73 @@ The default was chosen by a rule fixed before measuring: switch to TOON only if 
 
 TOON wins on the uniform array of widgets and loses on the small nested `state` object, so the total passes the 15% bar and the per-payload bar fails. The default is therefore `json-min`, which was 37% below indented JSON in total on the same payloads (2148 tokens against 3399) and does worse than TOON only on `ui_tree`. Set `MEGABONK_MCP_ENCODING=toon` for sessions that read many `ui_tree` results, or `json` to get indented text with `structuredContent` back. `json-min` was checked live through Claude Code: `state`, `list_levels` and `ui_tree` return parseable compact JSON, errors stay plain text and `screenshot` still returns an image. The uniform-rows case from the live-object query was not measured because that query does not exist yet; re-measure once it lands, since its rows are the shape TOON suits best.
 
+## Vita harness
+
+The Vita preview has its own debug command queue, separate from the PC harness above. `run.py` and the PC `megabonk` MCP server never touch it; it is driven from the `vita` MCP server (the `vita_mcp` repository). The command contract, argument names and result fields are the [Debug command channel](vita-runtime.md#debug-command-channel) section of the runtime doc, and the tool surface, profile checks and queue protocol are `docs/harness.md` and `docs/route.md` in `vita_mcp`. This section covers only what is needed to set it up and to read its output correctly.
+
+### Enabling
+
+The queue exists only in a build made with `COMBAT_HARNESS=ON`, which applies to the `forest` and `offline` variants and is refused for the others:
+
+```sh
+COMBAT_HARNESS=ON bash vita/build.sh vita offline .tools/vita-offline-harness
+```
+
+The default is `OFF`, so `task vita:offline` and `task vita:forest` never contain it. Keep a harness build in its own build directory, apart from the directories those tasks write. A harness VPK is a development build and is not installed anywhere except a scratch emulator profile.
+
+### Profile layout
+
+The harness tools run only against a dedicated portable Vita3K profile and refuse anything else before writing a file:
+
+- `VITA3K_DATA` is a real directory named `portable`, with the patched Vita3K (`VITA3K_BIN`) beside it. Set up the patched emulator as in [Combat with focus-free emulator controls](vita-runtime.md#combat-with-focus-free-emulator-controls).
+- The file `.vita-mcp-harness` exists inside the profile. Create it yourself with `touch "$VITA3K_DATA/.vita-mcp-harness"`, once you know the profile holds no save data you want to keep: the game's own `load-level` and `interact` write progress, silver and quest flags there.
+- A profile copied from another one keeps the source's absolute `pref-path` in `config.yml`. Point it at the copy's `fs` folder, or the emulator installs into the copy and launches from the source.
+- The queue is `fs/ux0/data/<app>/harness/` inside the profile, with `commands/`, `processing/`, `results/`, `done/` and `rejected/`. `<app>` is `megabonk-vita-offline` for the offline title (`MBVK00009`) and `megabonk-forest` for the Forest title (`MBVK00008`). The game creates the folder on its first poll; a missing folder means the installed VPK was built without the flag.
+
+The tools need `vita_mcp` revision `91bcd3d` or later.
+
+### Commands and PC parity
+
+Every command is named and shaped as on PC unless the notes column says otherwise. A command the Vita queue does not list answers `unknown command` and moves to `rejected/`.
+
+| PC command | Vita queue | Notes |
+| --- | --- | --- |
+| `state` | works | `player.position` is `[x, z]`; the result adds `tier`, `stage`, `shield`, `finalArena`, `shrine` and `assisted`. |
+| `teleport` | works | `position` is two numbers or `cell` is the 15 by 15 Forest grid index; a three-number position is an error. |
+| `invulnerable`, `vulnerable` | works | Cleared by the next run start. |
+| `spawns` | works | `enabled` boolean; the next run start turns spawns back on. |
+| `kill-enemies` | works | Normal defeat rules apply; lists at most 8 entries. |
+| `interact` | works | `type` is one of `shrine`, `final-arena`, `portal`, `victory-exit`; `force` is an error. |
+| `dismiss-levelup` | works | `choice` out of range is an error and leaves the panel open. |
+| `load-level` | works, different arguments | Takes `character`, `tier`, `stageIndex` and `seed` instead of a level file. It bypasses unlock checks and saves progress. |
+| `dismiss-offers`, `kill` | no Vita equivalent | Answer `unknown command`. |
+| Editor commands | out of scope | Answer `unknown command`. |
+| `screenshot`, `quit`, input | not queue commands | Served by the `vita` MCP server's control-socket tools (`screenshot`, `press`, `quit`), not the queue. |
+
+The remaining PC commands (music, items, silver, gold, camera, console, profiling and the rest) are not implemented in the Vita queue and answer `unknown command`.
+
+### Assisted versus played evidence
+
+Any command that changes the run marks it `assisted`: a teleport, kills, `invulnerable`, `spawns` off, an interaction, a level-up choice or a load. The mark stays until the next run start. Every `vita` MCP harness tool except `state` reports `assisted: true`, and `state` reports the game's own flag. `play_route` labels its mode in the result: `played` uses only controller input and `state`, and fails with cause `assisted` if the game's flag is not false at the end; `assisted` mode uses `load` and other commands and says so.
+
+The rule for evidence: a played route on normal controller input is the only evidence that a route, tier or boss fight can be completed. Harness-assisted runs are framing and regression aids, for example reaching terrain for a capture, or rechecking a fixed bug without replaying a stage. A result that shows `assisted: true`, or that came from `play_route` in assisted mode, is reported as assisted and never as a played route. See [Verifying the route](vita-offline.md#verifying-the-route) for how the offline guide applies this.
+
+### Keeping the harness out of releases
+
+`vita/build.sh` runs `scripts/check_vita_release.py` on every VPK it builds, except one made with `COMBAT_HARNESS=ON`, and fails the build without writing the VPK when the check finds anything. The check also runs by hand on one or more artifacts:
+
+```sh
+uv run --no-project python scripts/check_vita_release.py .tools/vita-offline/megabonk-vita-combat.vpk
+```
+
+"Release and shipping variants" here means every VPK `vita/build.sh` produces. There is no separate packaging step, so the two tasks that produce installable titles, `task vita:forest` and `task vita:offline`, are the ones a player could receive, and the uniform rule leaves no variant list to keep in step with the build script. The harness flag is refused for the other variants, which never compile the queue.
+
+`vita-make-fself -c` compresses the executable's segments, so a text search of `eboot.bin` finds nothing even in a harness build. The check therefore decodes the SELF (the segment table, with zlib where a segment is compressed) and searches the decoded segments, every other file in the VPK and the member names for `harness`, `kill-enemies`, `dismiss-levelup` and `load-level`, ignoring case. The first covers `COMBAT_HARNESS`, the `ux0:data/<app>/harness` path and the symbol names from `harness.c` and `harness_json.c` in an unstripped ELF; the verbs catch a renamed directory. The word `harness` appears in the game sources only inside `COMBAT_HARNESS` blocks, so it does not collide with ordinary strings; keep it that way when naming new code. An `eboot.bin` the check cannot parse as a SELF, or a segment that does not decompress, is a failure rather than a pass.
+
+The check also takes a bare `.self`, `.velf` or ELF, so the unstripped `vita-combat` beside a VPK can be checked for symbols.
+
+What was measured: `tests/test_check_vita_release.py` runs the check against fabricated SELF-in-VPK files, which needs no SDK and runs in `task check`. When the Vita SDK and the pinned vita-runtime checkout are present, the same file also builds a real `forest` VPK with and without `COMBAT_HARNESS=ON` and asserts that the first passes and the second fails; without them that test is skipped. The desktop SDL2 builds are not a stand-in: they are native executables with no SELF wrapper, and the check is written for the VPK.
+
 ## Killing Floor 1 oracle
 
 Reference frames of how the original game renders come from running Killing Floor 1 itself, not from the port. The Steam install (app 1250, build 1074376) already holds `Maps/KF-MountainPass.rom` (the same sha256 as the map the port is built from) and the `Architecture_T`, `Architecture_T2` and `Architecture_T3` texture packages, so nothing is copied between boxes to run it. The command line that loads the map is `KillingFloor.exe KF-MountainPass.rom?Game=KFMod.KFGameType -windowed`, run from the install's `System` folder. Steam can be offline (the client showed `NO CONNECTION`) and the game still loads the level.

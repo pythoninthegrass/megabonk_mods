@@ -51,6 +51,12 @@ The offline preview keeps its checksummed two-slot save at the same isolated pat
 
 `task vita:offline:desktop` exercises the menu gates, boss and portal events, one-time quest claim and purchase, and reloading progression beside a seeded Forest-only save. It runs `test_desktop --sprite` with the SDL dummy video and software renderer. That mode renders an embedded 2x2 fixture through `MEGABONK_SPRITE` on a raised Forest cell and checks each texel quadrant and the graybox fallback. The manifest fixture renders distinct synthetic PNGs for each mapped slot and checks graybox rendering when a slot is absent or its file is missing, corrupt, or fully transparent. `uv run pytest tests/test_vita_offline_play.py` checks the preview weapons and Stage 2 carry-over. Fox's Firestaff starting weapon still comes from the catalog's wiki table and has not been confirmed against the shipped player. Additional maps, characters, quests, full item and weapon interactions, and audio remain open.
 
+### Verifying the route
+
+A claim that a tier, a stage transition or the final-boss route works needs a played route: a run from the character screen on normal controller input (the emulator's control-socket buttons count, harness commands do not), with the game's own `assisted` flag still `false` at the end. The `vita` MCP server's `play_route` in `played` mode produces that evidence and fails with cause `assisted` otherwise. Tier 2 and Tier 3, the Stage 3 entrance and the final boss are verified this way, and a locked tier or character is reported as locked, not worked around.
+
+The [Vita harness](development.md#vita-harness) is for framing and regression checks: reaching a terrain feature to capture it, starting a later stage to recheck a fixed bug, or confirming a fixture's expectation without replaying the stages before it. Output from it, including `play_route` in `assisted` mode, is labeled assisted wherever it is reported, and it does not count as a played route or replace one. Runs that use it are made on a scratch profile, because `load-level` bypasses the unlock checks and saves progress as a played run does.
+
 ## User-supplied presentation assets
 
 The preview loads optional user-supplied art at startup from `ux0:data/megabonk/art/`. The VPK and art are installed separately. Keep staged manifests and game-derived PNGs under the ignored `.tools/` directory; neither belongs in Git or the VPK.

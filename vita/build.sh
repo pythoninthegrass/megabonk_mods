@@ -107,7 +107,9 @@ if [[ "$app" == combat ]]; then
     esac
 fi
 
+harness=false
 if [[ "$app" == combat ]] && profile_flag_enabled "${COMBAT_HARNESS:-OFF}"; then
+    harness=true
     if [[ "$variant" != forest && "$variant" != offline ]]; then
         echo "COMBAT_HARNESS applies to the forest and offline variants" >&2
         exit 2
@@ -251,4 +253,7 @@ vita-mksfoex -s "APP_VER=$version" -s "TITLE_ID=$title_id" "$title" "$build/${ar
 vita-pack-vpk -s "$build/${artifact}_param.sfo" -b "$build/$executable.self" \
     "${resources[@]}" "$scratch/$artifact"
 uv run --no-project python "$skill/check_vpk.py" "$scratch/$artifact"
+if ! $harness; then
+    uv run --no-project python scripts/check_vita_release.py "$scratch/$artifact"
+fi
 mv "$scratch/$artifact" "$build/$artifact"

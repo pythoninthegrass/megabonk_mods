@@ -320,7 +320,7 @@ The verifier deploys the VPK, checks one pixel against the setup screenshot, sel
 
 ## Debug command channel
 
-The Forest and offline builds can carry a debug-only command queue that mirrors the PC development harness. It is compiled in only when the build is started with `COMBAT_HARNESS=ON` (default `OFF`, and refused for variants other than `forest` and `offline`), so default and shipping packages contain no queue code:
+The Forest and offline builds can carry a debug-only command queue that mirrors the PC development harness. It is compiled in only when the build is started with `COMBAT_HARNESS=ON` (default `OFF`, and refused for variants other than `forest` and `offline`), so default and shipping packages contain no queue code, and `vita/build.sh` fails a build whose VPK contains any (see [Keeping the harness out of releases](development.md#keeping-the-harness-out-of-releases)). Setup, the profile layout and the assisted versus played rule are in the [Vita harness](development.md#vita-harness) section of the development guide:
 
 ```sh
 COMBAT_HARNESS=ON bash vita/build.sh vita offline .tools/vita-offline-harness
