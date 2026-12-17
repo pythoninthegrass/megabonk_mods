@@ -197,6 +197,20 @@ float forest_surface(const ForestMap *map, float x, float z)
     return cell < 0 ? 0 : forest_tile_surface(map, cell, x, z);
 }
 
+// Surfaces on both sides of the shared edge between two adjacent cells; false when the cells are not adjacent.
+static bool edge_surfaces(const ForestMap *map, int from, int to, float x, float z, float *near, float *far)
+{
+    if (from % FOREST_SIDE == to % FOREST_SIDE && (to - from == FOREST_SIDE || from - to == FOREST_SIDE))
+        x = 0.5f * (forest_center_x(from) + forest_center_x(to));
+    else if (from / FOREST_SIDE == to / FOREST_SIDE && (to - from == 1 || from - to == 1))
+        z = 0.5f * (forest_center_z(from) + forest_center_z(to));
+    else
+        return false;
+    *near = forest_tile_surface(map, from, x, z);
+    *far = forest_tile_surface(map, to, x, z);
+    return true;
+}
+
 bool forest_can_move(const ForestMap *map, float from_x, float from_z, float x, float z)
 {
     int from = forest_cell(from_x, from_z), to = forest_cell(x, z);
@@ -204,13 +218,19 @@ bool forest_can_move(const ForestMap *map, float from_x, float from_z, float x, 
         return false;
     if (from == to)
         return true;
-    if (from % FOREST_SIDE == to % FOREST_SIDE && (to - from == FOREST_SIDE || from - to == FOREST_SIDE))
-        x = 0.5f * (forest_center_x(from) + forest_center_x(to));
-    else if (from / FOREST_SIDE == to / FOREST_SIDE && (to - from == 1 || from - to == 1))
-        z = 0.5f * (forest_center_z(from) + forest_center_z(to));
-    else
+    float near, far;
+    return edge_surfaces(map, from, to, x, z, &near, &far) && fabsf(near - far) < 0.01f;
+}
+
+bool forest_can_walk(const ForestMap *map, float from_x, float from_z, float x, float z, float feet)
+{
+    int from = forest_cell(from_x, from_z), to = forest_cell(x, z);
+    if (from < 0 || to < 0)
         return false;
-    return fabsf(forest_tile_surface(map, from, x, z) - forest_tile_surface(map, to, x, z)) < 0.01f;
+    if (from == to)
+        return true;
+    float near, far;
+    return edge_surfaces(map, from, to, x, z, &near, &far) && (fabsf(near - far) < 0.01f || far < feet - 0.01f);
 }
 
 void forest_routes(const ForestMap *map, int target, int16_t next[FOREST_CELLS])

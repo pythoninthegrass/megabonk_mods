@@ -14,7 +14,7 @@ typedef struct {
 typedef struct {
     const char *name;
     int max_health_flat;
-    float shield, move_speed_addition, pickup_range, luck, evasion;
+    float shield, move_speed_addition, pickup_range, luck, evasion, jump_height, fall_damage_reduction;
     CombatWeapon weapon;
 } CombatCharacter;
 

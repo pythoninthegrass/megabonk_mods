@@ -107,6 +107,8 @@ CHARACTER_STATS = {
     "PickupRange": ("PICKUP_RANGE", {"Flat"}),
     "Luck": ("LUCK", {"Flat"}),
     "Evasion": ("EVASION", {"Flat"}),
+    "JumpHeight": ("JUMP_HEIGHT", {"Flat"}),
+    "FallDamageReduction": ("FALL_DAMAGE_REDUCTION", {"Flat"}),
 }
 WEAPON_FIELDS = {
     "damage": "DAMAGE",

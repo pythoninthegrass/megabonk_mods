@@ -23,6 +23,7 @@ enum { COMBAT_HZ = 60, COMBAT_XP_PER_LEVEL = 4, COMBAT_ARENA = 40, COMBAT_BOSS_H
        COMBAT_BOSS_GRACE_TICKS = 10 * COMBAT_HZ };
 #ifdef COMBAT_OFFLINE
 enum { COMBAT_OFFLINE_BOSS_HP = 8, COMBAT_OFFLINE_FINAL_BOSS_SCALE = 10 };
+#define COMBAT_PC_UNITS_PER_WORLD_UNIT 2.9f
 #endif
 
 typedef struct { float x, z; } CombatVec;
@@ -95,6 +96,10 @@ void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter
 void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *character, ProgressMap map, unsigned tier);
 CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsigned spawn_index);
 bool combat_has_final_portal(const Combat *game);
+// PC damage points for a landing at the given PC speed (units per second), before the shield and the hit-count scale.
+unsigned combat_fall_damage_points(float speed, const CombatCharacter *character);
+// Launch speed of a jump in world units per tick.
+float combat_jump_speed(const CombatCharacter *character);
 #endif
 #endif
 bool combat_benchmark(Combat *game, unsigned count, bool scattered);

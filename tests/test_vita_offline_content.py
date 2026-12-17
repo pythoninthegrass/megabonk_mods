@@ -109,8 +109,10 @@ def sample_catalog():
     oofie = {"eCharacter": "SirOofie", "statModifiers.#": 3}
     oofie |= stat_row("MaxHealth", "Flat", 50.0) | stat_row("MoveSpeedMultiplier", "Addition", -0.02, 1)
     oofie |= stat_row("Shield", "Flat", 4.0, 2)
-    fox = {"eCharacter": "Fox", "statModifiers.#": 2} | stat_row("PickupRange", "Flat", 4.0)
-    fox |= stat_row("Luck", "Flat", 0.15, 1)
+    fox = {"eCharacter": "Fox", "statModifiers.#": 3} | stat_row("PickupRange", "Flat", 4.0)
+    fox |= stat_row("Luck", "Flat", 0.15, 1) | stat_row("JumpHeight", "Flat", 1.0, 2)
+    oofie["statModifiers.#"] = 4
+    oofie |= stat_row("FallDamageReduction", "Flat", 0.5, 3)
     sword = {
         "eWeapon": "Sword",
         "damage": 11.0,
@@ -135,6 +137,9 @@ def test_tables_header_carries_character_and_weapon_stats():
     assert "#define CONTENT_CHARACTER_Fox_PICKUP_RANGE 4.0f\n" in header
     assert "#define CONTENT_CHARACTER_Fox_LUCK 0.15f\n" in header
     assert "#define CONTENT_CHARACTER_Fox_EVASION 0.0f\n" in header
+    assert "#define CONTENT_CHARACTER_Fox_JUMP_HEIGHT 1.0f\n" in header
+    assert "#define CONTENT_CHARACTER_SirOofie_JUMP_HEIGHT 0.0f\n" in header
+    assert "#define CONTENT_CHARACTER_SirOofie_FALL_DAMAGE_REDUCTION 0.5f\n" in header
     assert "#define CONTENT_WEAPON_Sword_PROJECTILE_SPEED 0.5f\n" in header
     assert "#define CONTENT_WEAPON_Sword_SPAWN_RANGE 40.0f\n" in header
     assert "#define CONTENT_WEAPON_Sword_DAMAGE 11.0f\n" in header
