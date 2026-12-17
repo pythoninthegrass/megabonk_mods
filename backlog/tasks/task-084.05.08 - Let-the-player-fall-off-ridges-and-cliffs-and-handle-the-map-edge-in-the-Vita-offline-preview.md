@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-17 05:14'
-updated_date: '2026-12-17 08:01'
+updated_date: '2026-12-17 17:05'
 labels:
   - ps-vita
   - vita-delivery
@@ -66,6 +66,8 @@ PLAYED CHECK (patched Vita3K, isolated profile, harness VPK, Sir Oofie; delegate
 CHECKS: uv run pytest tests -k vita 65 passed; task vita:offline:desktop clean; COMBAT_HARNESS desktop build compiles; task check 3287 passed, 278 skipped, 1 xfailed, lint exit 0. AC4 left unchecked: no stock out-of-bounds outcome exists to record (see MAP EDGE).
 
 SUPERSEDED: the earlier MAP BOUNDARY block (undetermined) is replaced by MAP EDGE and its consequence for AC4, the VITA MAPPING decision was taken (proportional, 6 hits per 100 points, shield first, health floor 1), and the IMPLEMENTED block's played check is the PLAYED CHECK block.
+
+JUMP RETUNE (maintainer decision: the preview follows the shipped code). GetJumpForce (RVA 0x33D2F0) is rigidbody mass x JumpHeight stat x 1.0 (1.4 only while isUnderwater, +0xE0), with no character-specific branch; Jump (0x33EB10) applies the 1.5x and 0.5x impulses already recorded. Tony's total is 7 + 3 = 10, so a 20 m/s launch, 0.11494 per tick in the preview, apex about 2.25 world units; the earlier 22 m/s came from one live run where items can raise the stat. The preview still uses this one jump for every character; per-character launch (twice 7 + the character's JumpHeight bonus: Sir Oofie 14, Fox 16, CL4NK 18 m/s) is the shipped behavior and is not implemented.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
