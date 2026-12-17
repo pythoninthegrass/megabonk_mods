@@ -122,7 +122,7 @@ The table drives sprites in the offline preview only; the forest, combat and pro
 #### Remaining differences
 
 - Ghosts fly horizontally on the PC. The preview draws a camera-facing quad at the measured vertical extent and 2.5 times the player's height wide, so upright ghost art is stretched sideways and ghosts are not drawn in flight orientation.
-- The boss is 3.75 times the player instead of the measured 5.8. At the preview's fixed pitch of 20 a 5.8 times boss at the PC separation (17.5 PC units) puts its top off the frame; at 3.75 the top stays below the HUD bar. Without a Lil Bark sprite the boss is graybox at the old size, and the boss is shared with the final arena.
+- The boss is 3.75 times the player instead of the measured 5.8. At the preview's fixed pitch of 20 a 5.8 times boss at the PC separation (17.5 PC units) puts its top off the frame; at 3.75 the top stays below the HUD bar. With the rendered Lil Bark sprite in Vita3K (harness-assisted framing), the boss stands grounded with feet at y 230 and horn tips at y 68, about 0.30 of the frame, and stays below the HUD bar as it closes to about 3.5 units. Without a Lil Bark sprite the boss is graybox at the old size, and the boss is shared with the final arena.
 - Regular Forest enemies and the greater ghost have no art in the export, so they are graybox boxes.
 - Desert and Graveyard are not in the preview, and the final-arena boss is reachable only through a played Tier 3. Their scale is unmeasured.
 - The Vita3K checks used harness-assisted loads and teleports, which show framing only; they are not a played route.
@@ -155,7 +155,7 @@ To add a user-owned Lil Bark sprite, copy it as `LilBark.png` into the staging d
 {"slot": "enemy.boss", "file": "LilBark.png"}
 ```
 
-If you have the game model instead of a sprite, render an upright, orthographic billboard on a transparent background using the `Ent` mesh with its original UVs and the `m_ent1` material's `Ent1` albedo. The raw `Ent1.png` texture sheet and `psd_boss.png` skull icon are unsuitable as actor sprites. The current preview shares `enemy.boss` across the stage and final bosses, so a Lil Bark override also appears in the final arena.
+If you have the game model instead of a sprite, render an upright, orthographic billboard on a transparent background using the `Ent` mesh with its original UVs and the `m_ent1` material's `Ent1` albedo. In the pinned build both live in `sharedassets1.assets`: `Mesh` `Ent` (path id 1900, 2010 vertices, 13.8 units tall with Z up and about 11.1 wide, so 22 units at the stage boss's `rendererScale` of 1.6) and `Texture2D` `Ent1` (path id 546, 128 by 128). Export both with UnityPy, project along the Y axis (the face and blue eyes are on the -Y side) with a z-buffer and nearest-neighbor texture sampling, and save a 256 pixel tall RGBA PNG. The result is 0.80 wide per unit of height, which is the boss sprite's aspect. The raw `Ent1.png` texture sheet and `psd_boss.png` skull icon are unsuitable as actor sprites. The current preview shares `enemy.boss` across the stage and final bosses, so a Lil Bark override also appears in the final arena.
 
 | Rendered kind | Manifest slots | Frozen manifest |
 | --- | --- | --- |

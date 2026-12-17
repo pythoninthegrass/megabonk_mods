@@ -9,7 +9,7 @@
 #define BOSS_HEIGHT_RATIO 3.75f
 #define GHOST_LENGTH_RATIO 2.5f
 #define NORMAL_ASPECT 0.326f
-#define BOSS_ASPECT 0.344f
+#define BOSS_ASPECT 0.399f
 
 static ActorSpriteSize sized(float height_ratio, float aspect)
 {
