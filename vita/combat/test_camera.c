@@ -170,6 +170,41 @@ static void test_turn_rate_wraps_and_is_frame_independent(void)
     expect(x == 0 && z == 0, "yaw 0 keeps a centered stick centered");
 }
 
+static void test_tilt_is_clamped_to_the_pc_range(void)
+{
+    expect_near(camera_pitch(0), CAMERA_PITCH_DEFAULT, 1e-6f, "zero offset is the start pitch");
+    expect_near(camera_tilt(0, 0, 1), 0, 1e-6f, "centered stick keeps the pitch");
+    expect_near(camera_tilt(0, 1, 0.1f), 0.1f * CAMERA_TILT_DEGREES_PER_SECOND, 1e-4f, "stick down tilts the view down");
+    expect_near(camera_tilt(0, -1, 0.1f), -0.1f * CAMERA_TILT_DEGREES_PER_SECOND, 1e-4f, "stick up tilts the view up");
+    expect_near(camera_tilt(0, 0.5f, 0.1f), 0.05f * CAMERA_TILT_DEGREES_PER_SECOND, 1e-4f, "tilt scales with the axis");
+    float offset = 0;
+    for (unsigned i = 0; i < 100; ++i)
+        offset = camera_tilt(offset, 1, 0.1f);
+    expect_near(camera_pitch(offset), CAMERA_PITCH_MAX, 1e-4f, "pitch stops at the maximum");
+    for (unsigned i = 0; i < 200; ++i)
+        offset = camera_tilt(offset, -1, 0.1f);
+    expect_near(camera_pitch(offset), CAMERA_PITCH_MIN, 1e-4f, "pitch stops at the minimum");
+    expect_near(camera_tilt(offset, 1, 0.1f) + CAMERA_PITCH_DEFAULT, CAMERA_PITCH_MIN + 0.1f * CAMERA_TILT_DEGREES_PER_SECOND,
+                1e-3f, "tilting back from a limit starts at once");
+    expect_near(camera_pitch(500), CAMERA_PITCH_MAX, 1e-6f, "a stale offset is clamped when read");
+}
+
+static void test_head_stays_centered_while_tilting(void)
+{
+    float offset = 0;
+    for (unsigned i = 0; i < 40; ++i) {
+        offset = camera_tilt(offset, i < 20 ? 1 : -1, 0.1f);
+        CameraPose pose;
+        const CameraVec player = {1, 0.5f, 2};
+        camera_pose(player, 70, camera_pitch(offset), 100, CAMERA_PC_UNITS_PER_WORLD, &pose);
+        float x, y, depth;
+        const CameraVec head = {player.x, player.y + CAMERA_HEAD_HEIGHT / CAMERA_PC_UNITS_PER_WORLD, player.z};
+        expect(camera_project(&pose, head, &x, &y, &depth), "head projects while tilting");
+        expect_near(x, CAMERA_WIDTH / 2.0f, 0.5f, "head x centered while tilting");
+        expect_near(y, CAMERA_HEIGHT / 2.0f, 0.5f, "head y centered while tilting");
+    }
+}
+
 int main(void)
 {
     test_follow_distance_matches_pc_reads();
@@ -181,6 +216,8 @@ int main(void)
     test_input_rotation_follows_camera_yaw();
     test_stick_up_moves_up_the_screen_at_any_yaw();
     test_turn_rate_wraps_and_is_frame_independent();
+    test_tilt_is_clamped_to_the_pc_range();
+    test_head_stays_centered_while_tilting();
     printf("test_camera: ok\n");
     return 0;
 }

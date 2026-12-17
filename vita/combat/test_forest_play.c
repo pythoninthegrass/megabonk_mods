@@ -1,7 +1,9 @@
 #define _POSIX_C_SOURCE 200809L
 #define _DARWIN_C_SOURCE
 
+#include "camera.h"
 #include "desktop.h"
+#include <math.h>
 #include "sprite_assets.h"
 
 #include <stdio.h>
@@ -202,6 +204,115 @@ static void defeat_boss(CombatView *view, Combat *game)
 }
 
 #ifdef COMBAT_OFFLINE
+static void quiet_run(CombatView *view, Combat *game)
+{
+    *view = (CombatView){.screen = SCREEN_RUN};
+    combat_start_forest_as(game, 42, &COMBAT_CL4NK);
+    memset(game->enemies, 0, sizeof game->enemies);
+    game->boss_spawned = true;
+    CHECK(desktop_step(view, 17000));
+}
+
+static void hold_steps(CombatView *view, SDL_Keycode code, unsigned steps, uint64_t elapsed)
+{
+    key(code, SDL_KEYDOWN);
+    for (unsigned i = 0; i < steps; ++i)
+        CHECK(desktop_step(view, elapsed));
+    key(code, SDL_KEYUP);
+    CHECK(desktop_step(view, 0));
+}
+
+static void check_look_stick_tilts_within_pc_limits(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    CHECK(view.pitch_offset == 0 && camera_pitch(view.pitch_offset) == CAMERA_PITCH_DEFAULT);
+    hold_steps(&view, SDLK_UP, 3, 100000);
+    CHECK(view.pitch_offset < -26.9f && view.pitch_offset > -27.1f);
+    hold_steps(&view, SDLK_UP, 30, 100000);
+    CHECK(camera_pitch(view.pitch_offset) == CAMERA_PITCH_MIN);
+    hold_steps(&view, SDLK_DOWN, 60, 100000);
+    CHECK(camera_pitch(view.pitch_offset) == CAMERA_PITCH_MAX);
+    for (float pitch = -40; pitch <= 75; pitch += 23) {
+        view.pitch_offset = pitch - CAMERA_PITCH_DEFAULT;
+        float x, y;
+        const float head = forest_surface(&game->forest, game->player.x, game->player.z) +
+                           CAMERA_HEAD_HEIGHT / CAMERA_PC_UNITS_PER_WORLD;
+        CHECK(render_frame(game, &view));
+        CHECK(render_world_to_screen(game, &view, game->player.x, head, game->player.z, &x, &y));
+        CHECK(fabsf(x - CAMERA_WIDTH / 2.0f) < 1 && fabsf(y - CAMERA_HEIGHT / 2.0f) < 1);
+    }
+    view.yaw = 0;
+    hold_steps(&view, SDLK_RIGHT, 5, 100000);
+    CHECK(view.yaw > 59.9f && view.yaw < 60.1f);
+    hold_steps(&view, SDLK_q, 2, 100000);
+    CHECK(view.yaw > 35.9f && view.yaw < 36.1f);
+}
+
+static void check_run_start_resets_the_camera(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    hold_steps(&view, SDLK_UP, 5, 100000);
+    hold_steps(&view, SDLK_RIGHT, 5, 100000);
+    CHECK(view.pitch_offset != 0 && view.yaw != 0);
+    combat_start_forest_as(game, 43, &COMBAT_CL4NK);
+    CHECK(desktop_step(&view, 17000));
+    CHECK(view.pitch_offset == 0 && view.yaw == 0);
+}
+
+static void check_aim_follows_the_move_direction(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    hold_steps(&view, SDLK_d, 2, 17000);
+    CHECK(game->aim.x == 1 && game->aim.z == 0);
+    hold_steps(&view, SDLK_UP, 2, 17000);
+    CHECK(game->aim.x == 1 && game->aim.z == 0);
+    hold_steps(&view, SDLK_LEFT, 2, 17000);
+    CHECK(game->aim.x == 1 && game->aim.z == 0);
+    view.yaw = 0;
+    hold_steps(&view, SDLK_w, 2, 17000);
+    CHECK(game->aim.x == 0 && game->aim.z == -1);
+}
+
+static void camera_run(bool tilt, Combat *out)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    game->enemies[0] = (CombatEnemy){{game->player.x + 3, game->player.z}, 5, COMBAT_ENEMY_NORMAL};
+    game->live = 1;
+    key(SDLK_d, SDL_KEYDOWN);
+    if (tilt)
+        key(SDLK_UP, SDL_KEYDOWN);
+    for (unsigned i = 0; i < 20; ++i)
+        CHECK(desktop_step(&view, 50000));
+    key(SDLK_d, SDL_KEYUP);
+    key(SDLK_UP, SDL_KEYUP);
+    CHECK(desktop_step(&view, 0));
+    CHECK(!tilt || view.pitch_offset < 0);
+    *out = *game;
+}
+
+static void check_tilt_never_changes_the_simulation(void)
+{
+    static Combat plain, tilted;
+    camera_run(false, &plain);
+    camera_run(true, &tilted);
+    CHECK(plain.ticks == tilted.ticks && plain.run_ticks == tilted.run_ticks);
+    CHECK(plain.player.x == tilted.player.x && plain.player.z == tilted.player.z);
+    CHECK(plain.aim.x == tilted.aim.x && plain.aim.z == tilted.aim.z);
+    CHECK(plain.live == tilted.live && plain.health == tilted.health && plain.xp == tilted.xp);
+    CHECK(plain.spawner.x == tilted.spawner.x && plain.spawner.z == tilted.spawner.z);
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        CHECK(plain.enemies[i].hp == tilted.enemies[i].hp && plain.enemies[i].position.x == tilted.enemies[i].position.x &&
+              plain.enemies[i].position.z == tilted.enemies[i].position.z);
+}
+
 static void store_flags(const char *save, uint32_t flags)
 {
     ForestProgress progress = {.runs = 1, .best_level = 1, .flags = flags};
@@ -634,6 +745,12 @@ int main(int argc, char **argv)
     CHECK((winner.progress.flags & FOREST_TIER_3_CLEAR) && winner.progress.clears == winner_clears &&
           winner.progress.runs == winner_runs);
     check_desert_route(offline_save, game);
+#endif
+#ifdef COMBAT_OFFLINE
+    check_look_stick_tilts_within_pc_limits();
+    check_run_start_resets_the_camera();
+    check_aim_follows_the_move_direction();
+    check_tilt_never_changes_the_simulation();
 #endif
     desktop_end();
 }

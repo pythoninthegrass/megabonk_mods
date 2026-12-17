@@ -276,8 +276,11 @@ static void teleport_moves_the_player_by_position_or_cell_and_refuses_what_the_g
     assert(strstr(result, "\"assisted\":true"));
     assert(game.player.x == 20 && game.player.z == 20.5f);
     assert(game.harness.assisted);
+    view.pitch_offset = -30;
+    view.yaw = 40;
     assert_ok("{\"command\":\"teleport\",\"cell\":[3,4]}", "\"position\":[28.00,36.00],\"cell\":[3,4]");
     assert(game.player.x == 28 && game.player.z == 36);
+    assert(view.pitch_offset == 0 && view.yaw == 40);
     assert_ok("{\"command\":\"state\"}", "\"position\":[28.00,36.00]");
 
     const CombatVec before = game.player;

@@ -270,7 +270,7 @@ static void offline_pose(const Combat *game, const CombatView *view, CameraPose 
     if (game->forest_active)
         ground = forest_surface(&game->forest, game->player.x, game->player.z);
 #endif
-    camera_pose((CameraVec){game->player.x, ground, game->player.z}, view->yaw, CAMERA_PITCH_DEFAULT,
+    camera_pose((CameraVec){game->player.x, ground, game->player.z}, view->yaw, camera_pitch(view->pitch_offset),
         (float)game->run_ticks / COMBAT_HZ, CAMERA_PC_UNITS_PER_WORLD, pose);
 }
 
@@ -776,13 +776,13 @@ static void draw_ui(const Combat *game, const CombatView *view)
 #endif
 #ifdef COMBAT_DESKTOP
 #ifdef COMBAT_OFFLINE
-        desktop_text(228, 292, paper, 0.86f, "WASD: Move     Arrows: Aim     Q/R: Turn     E: Interact");
+        desktop_text(228, 292, paper, 0.86f, "WASD: Move     Arrows: Look     Q/R: Turn     E: Interact");
 #else
         desktop_text(228, 292, paper, 0.86f, "WASD: Move     Arrows: Aim     E: Interact");
 #endif
 #else
 #ifdef COMBAT_OFFLINE
-        vita2d_pgf_draw_text(font, 228, 292, paper, 0.86f, "Left stick: Move     Right stick: Aim     L / R: Turn");
+        vita2d_pgf_draw_text(font, 228, 292, paper, 0.86f, "Left stick: Move     Right stick: Look     L / R: Turn");
 #else
         vita2d_pgf_draw_text(font, 228, 292, paper, 0.86f, "Left stick: Move     Right stick: Aim");
 #endif

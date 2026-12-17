@@ -3,9 +3,10 @@ id: TASK-084.05.06
 title: >-
   Let the player adjust the camera pitch and distance in the Vita offline
   preview
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-17 05:14'
+updated_date: '2026-12-17 05:35'
 labels:
   - ps-vita
   - vita-delivery
@@ -27,7 +28,7 @@ Decision to record first: which Vita inputs adjust pitch (and distance, if inclu
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The maintainer's decision on which inputs control pitch, and what happens to right-stick aim, is recorded in the task notes before implementation starts.
+- [x] #1 The maintainer's decision on which inputs control pitch, and what happens to right-stick aim, is recorded in the task notes before implementation starts.
 - [ ] #2 During a run the player can raise and lower the camera pitch within the PC clamp of -40 to 75 degrees; the player stays at the screen center for every pitch tested.
 - [ ] #3 Camera adjustments never change movement speed or direction semantics, aiming, hitboxes, ranges or spawning, covered by a host fixture comparing a run with and without camera input.
 - [ ] #4 Pitch resets to the documented start value when a run starts, and a harness teleport or load does not leave a stale pitch.
@@ -35,6 +36,14 @@ Decision to record first: which Vita inputs adjust pitch (and distance, if inclu
 - [ ] #6 Host fixtures cover pitch limits, reset on run start and the projection at several pitches, written red first, and task vita:offline:desktop passes.
 - [ ] #7 docs/vita-offline.md Camera section is updated, including the removal of the fixed-pitch difference, and a played check on normal controller input in patched Vita3K with an isolated profile shows the view tilt and the player staying centered.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Maintainer decision (partial, recorded before implementation): the right stick becomes the look stick (Y tilts pitch, X turns yaw in addition to L/R), so it no longer aims the weapon. Pitch only: camera distance stays the PC formula. Rationale: on the PC only the sniper has opt-in manual aim; other weapons auto aim and fire. Still open: what supplies the aim vector for weapons that read it (Tony's hitscan cone and the sword swing both fire along game->aim).
+
+Maintainer decision (complete): aim follows the last nonzero left-stick move direction in world space, held when idle. This is a view-layer change in main.c; combat.c is untouched. Nearest-enemy auto aim is split into a follow-up task.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

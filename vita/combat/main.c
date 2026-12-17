@@ -3,6 +3,7 @@
 #include "sweep.h"
 
 #ifdef COMBAT_FOREST_RUN
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #define COMBAT_RUNTIME_NAME FOREST_APP_NAME
@@ -326,16 +327,22 @@ static void harness_frame(CombatView *view)
 #endif
 
 #ifdef COMBAT_OFFLINE
+// The right stick is the look stick, so aim follows the last move direction and the sim never sees look input.
 static CombatInput camera_relative_input(CombatView *view, uint32_t held, CombatInput input, uint64_t elapsed)
 {
-    if (game.run_ticks == 0)
+    const CombatVec look = input.aim;
+    if (game.run_ticks == 0) {
         view->yaw = 0;
+        view->pitch_offset = 0;
+    }
     if (view->screen == SCREEN_RUN && game.phase == COMBAT_PLAY && !game.benchmark) {
-        const int turn = !!(held & BUTTON_TURN_RIGHT) - !!(held & BUTTON_TURN_LEFT);
-        view->yaw = camera_turn(view->yaw, turn, (elapsed > 100000 ? 100000 : (unsigned)elapsed) / 1e6f);
+        const float seconds = (elapsed > 100000 ? 100000 : (unsigned)elapsed) / 1e6f;
+        const float turn = !!(held & BUTTON_TURN_RIGHT) - !!(held & BUTTON_TURN_LEFT) + look.x;
+        view->yaw = camera_turn(view->yaw, fmaxf(-1.0f, fminf(1.0f, turn)), seconds);
+        view->pitch_offset = camera_tilt(view->pitch_offset, look.z, seconds);
     }
     camera_rotate_input(view->yaw, input.move.x, input.move.z, &input.move.x, &input.move.z);
-    camera_rotate_input(view->yaw, input.aim.x, input.aim.z, &input.aim.x, &input.aim.z);
+    input.aim = input.move;
     return input;
 }
 #endif
