@@ -22,7 +22,7 @@ enum { COMBAT_CAPACITY = COMBAT_BENCHMARK_MAX };
 enum { COMBAT_HZ = 60, COMBAT_XP_PER_LEVEL = 4, COMBAT_ARENA = 40, COMBAT_BOSS_HP = 60, COMBAT_STAGE_TICKS = 600 * COMBAT_HZ,
        COMBAT_BOSS_GRACE_TICKS = 10 * COMBAT_HZ };
 #ifdef COMBAT_OFFLINE
-enum { COMBAT_OFFLINE_BOSS_HP = 8, COMBAT_OFFLINE_FINAL_BOSS_SCALE = 10 };
+enum { COMBAT_OFFLINE_BOSS_HP = 8, COMBAT_OFFLINE_FINAL_BOSS_SCALE = 10, COMBAT_COFFINS = 4, COMBAT_GRAVE_STEPS = 5 };
 #define COMBAT_PC_UNITS_PER_WORLD_UNIT 2.9f
 #endif
 
@@ -42,7 +42,8 @@ typedef struct {
 } CombatDagger;
 #endif
 typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST,
-    COMBAT_ENEMY_GHOST_PURPLE, COMBAT_ENEMY_GHOST_RED, COMBAT_ENEMY_MUMMY, COMBAT_ENEMY_SCORPION } CombatEnemyKind;
+    COMBAT_ENEMY_GHOST_PURPLE, COMBAT_ENEMY_GHOST_RED, COMBAT_ENEMY_MUMMY, COMBAT_ENEMY_SCORPION,
+    COMBAT_ENEMY_SKELETON_KING, COMBAT_ENEMY_GHOSTHAM } CombatEnemyKind;
 typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } CombatEnemy;
 typedef struct { CombatVec position; bool active; } CombatDrop;
 typedef enum { COMBAT_PLAY, COMBAT_UPGRADE, COMBAT_DEFEAT, COMBAT_EXITED } CombatPhase;
@@ -66,7 +67,8 @@ typedef struct {
     unsigned level, kills, spawn_index;
     bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm, final_boss;
 #ifdef COMBAT_OFFLINE
-    bool grave_boss_defeated;
+    bool grave_boss_defeated, fight_active;
+    unsigned keys, grave_step, coffins_done, fight_slot, fight_index;
     float sword_radius, player_height, player_velocity;
     ProgressMap map;
     unsigned tier, stage, shield, silver, run_ticks, next_silver_tick;
@@ -95,6 +97,9 @@ void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *
 void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter *character, unsigned tier);
 void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *character, ProgressMap map, unsigned tier);
 CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsigned spawn_index);
+CombatEnemyKind combat_graveyard_pool_kind(unsigned seconds, unsigned spawn_index);
+// Where encounter i stands: a Graveyard coffin (0-3) or a Desert Tier 2 grave-chain step (0-4).
+CombatVec combat_encounter_position(const Combat *game, unsigned index);
 bool combat_has_final_portal(const Combat *game);
 // PC damage points for a landing at the given PC speed (units per second), before the shield and the hit-count scale.
 unsigned combat_fall_damage_points(float speed, const CombatCharacter *character);

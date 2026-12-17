@@ -404,6 +404,12 @@ static void check_desert_route(const char *save, Combat *game)
     tap(&locked, SDLK_RETURN);
     CHECK(locked.screen == SCREEN_CHARACTER);
     tap(&locked, SDLK_r);
+    CHECK(locked.map == PROGRESS_MAP_GRAVEYARD);
+    tap(&locked, SDLK_RETURN);
+    CHECK(locked.screen == SCREEN_CHARACTER);
+    tap(&locked, SDLK_r);
+    CHECK(locked.map == PROGRESS_MAP_GRAVEYARD);
+    tap(&locked, SDLK_q);
     CHECK(locked.map == PROGRESS_MAP_DESERT);
     tap(&locked, SDLK_q);
     CHECK(locked.map == PROGRESS_MAP_FOREST);
@@ -456,6 +462,101 @@ static void check_desert_route(const char *save, Combat *game)
     CombatView quest = {0};
     combat_view_load_progress(&quest);
     CHECK(quest.progress.flags & GRAVEYARD_QUEST);
+}
+
+static void defeat_encounter_enemy(CombatView *view, Combat *game, CombatEnemyKind kind)
+{
+    unsigned slot = COMBAT_CAPACITY;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        const bool match = game->enemies[i].hp && game->enemies[i].kind == kind;
+        game->enemies[i].hp = match;
+        if (match)
+            slot = i;
+    }
+    CHECK(slot < COMBAT_CAPACITY);
+    game->enemies[slot].position = (CombatVec){game->player.x + 0.8f * game->aim.x, game->player.z + 0.8f * game->aim.z};
+    game->live = 1;
+    game->cooldown = 0;
+    for (unsigned remaining = COMBAT_HZ; remaining && game->enemies[slot].hp; --remaining)
+        CHECK(desktop_step(view, 17000));
+    CHECK(!game->enemies[slot].hp);
+    while (game->phase == COMBAT_UPGRADE)
+        CHECK(combat_choose(game, 0));
+}
+
+static void check_graveyard_route(const char *save, Combat *game)
+{
+    store_flags(save, GRAVEYARD_QUEST);
+    CombatView view = {0};
+    combat_view_load_progress(&view);
+    tap(&view, SDLK_RETURN);
+    tap(&view, SDLK_r);
+    tap(&view, SDLK_r);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_RUN && game->map == PROGRESS_MAP_GRAVEYARD && game->tier == 0 && game->stage == 0);
+    game->player = game->spawner;
+    tap(&view, SDLK_e);
+    CHECK(!game->boss_spawned);
+    for (unsigned coffin = 0; coffin < COMBAT_COFFINS; ++coffin) {
+        game->player = combat_encounter_position(game, coffin);
+        tap(&view, SDLK_e);
+        CHECK(game->fight_active);
+        defeat_encounter_enemy(&view, game, coffin % 2 ? COMBAT_ENEMY_GHOSTHAM : COMBAT_ENEMY_SKELETON_KING);
+        CHECK(game->keys == coffin + 1);
+    }
+    game->player = game->spawner;
+    tap(&view, SDLK_e);
+    CHECK(game->boss_spawned);
+    while (game->phase == COMBAT_UPGRADE)
+        CHECK(combat_choose(game, 0));
+    lose_run(&view, game);
+    CHECK(!(view.progress.flags & GRAVEYARD_CLEAR));
+
+    tap(&view, SDLK_RETURN);
+    CHECK(game->map == PROGRESS_MAP_GRAVEYARD && game->keys == 0);
+    for (unsigned coffin = 0; coffin < COMBAT_COFFINS; ++coffin) {
+        game->player = combat_encounter_position(game, coffin);
+        tap(&view, SDLK_e);
+        defeat_encounter_enemy(&view, game, coffin % 2 ? COMBAT_ENEMY_GHOSTHAM : COMBAT_ENEMY_SKELETON_KING);
+    }
+    game->player = game->spawner;
+    tap(&view, SDLK_e);
+    defeat_boss(&view, game);
+    CHECK(!game->portal_open);
+    while (game->phase == COMBAT_UPGRADE)
+        CHECK(combat_choose(game, 0));
+    lose_run(&view, game);
+    CHECK(view.progress.flags & GRAVEYARD_CLEAR);
+    CombatView reloaded = {0};
+    combat_view_load_progress(&reloaded);
+    CHECK(reloaded.progress.flags == (GRAVEYARD_QUEST | GRAVEYARD_CLEAR));
+}
+
+static void check_grave_chain_route(const char *save, Combat *game)
+{
+    static const CombatEnemyKind CHAIN[] = {COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST, COMBAT_ENEMY_GHOST_PURPLE,
+                                            COMBAT_ENEMY_GHOST_RED, COMBAT_ENEMY_SKELETON_KING};
+    store_flags(save, FOREST_DESERT_QUEST | DESERT_TIER_1_CLEAR);
+    CombatView view = {0};
+    combat_view_load_progress(&view);
+    tap(&view, SDLK_RETURN);
+    tap(&view, SDLK_r);
+    tap(&view, SDLK_DOWN);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 1);
+    for (unsigned step = 0; step < COMBAT_GRAVE_STEPS; ++step) {
+        CHECK(!(view.progress.flags & GRAVEYARD_QUEST));
+        game->player = combat_encounter_position(game, step);
+        tap(&view, SDLK_e);
+        CHECK(game->fight_active);
+        defeat_encounter_enemy(&view, game, CHAIN[step]);
+    }
+    CHECK(desktop_step(&view, 17000));
+    CHECK(view.progress.flags & GRAVEYARD_QUEST);
+    lose_run(&view, game);
+    CombatView reloaded = {0};
+    combat_view_load_progress(&reloaded);
+    CHECK(reloaded.progress.flags & GRAVEYARD_QUEST);
 }
 #endif
 
@@ -793,6 +894,8 @@ int main(int argc, char **argv)
     CHECK((winner.progress.flags & FOREST_TIER_3_CLEAR) && winner.progress.clears == winner_clears &&
           winner.progress.runs == winner_runs);
     check_desert_route(offline_save, game);
+    check_graveyard_route(offline_save, game);
+    check_grave_chain_route(offline_save, game);
 #endif
 #ifdef COMBAT_OFFLINE
     check_look_stick_tilts_within_pc_limits();

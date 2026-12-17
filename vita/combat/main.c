@@ -228,11 +228,7 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             ++view->tier;
         if ((pressed & BUTTON_TURN_LEFT) && view->map > PROGRESS_MAP_FOREST)
             --view->map;
-#ifdef COMBAT_HARNESS
         if ((pressed & BUTTON_TURN_RIGHT) && view->map < PROGRESS_MAP_GRAVEYARD)
-#else
-        if ((pressed & BUTTON_TURN_RIGHT) && view->map < PROGRESS_MAP_DESERT)
-#endif
             ++view->map;
         if (pressed & BUTTON(TRIANGLE)) {
             ForestProgress updated = view->progress;

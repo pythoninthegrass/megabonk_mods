@@ -244,12 +244,25 @@ CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsign
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+// Graveyard ghost kinds join the pool at the stage timeline's swarm minutes 8, 11 and 14.
+CombatEnemyKind combat_graveyard_pool_kind(unsigned seconds, unsigned spawn_index)
+{
+    static const CombatEnemyKind KINDS[] = {COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST, COMBAT_ENEMY_GHOST_PURPLE,
+                                            COMBAT_ENEMY_GHOST_RED};
+    const unsigned available = seconds >= 14 * 60 ? 4 : seconds >= 11 * 60 ? 3 : seconds >= 8 * 60 ? 2 : 1;
+    return KINDS[spawn_index % available];
+}
+#endif
+
 static void spawn(Combat *game)
 {
     CombatEnemyKind kind = COMBAT_ENEMY_NORMAL;
 #ifdef COMBAT_OFFLINE
     if (game->map == PROGRESS_MAP_DESERT)
         kind = combat_desert_pool_kind(game->stage, game->ticks / COMBAT_HZ, game->spawn_index);
+    else if (game->map == PROGRESS_MAP_GRAVEYARD)
+        kind = combat_graveyard_pool_kind(game->ticks / COMBAT_HZ, game->spawn_index);
 #endif
     spawn_enemy(game, game->spawn_index % 4 == 3 ? 2 : 1, kind);
 }
@@ -308,6 +321,8 @@ static void advance_stage_clock(Combat *game)
 unsigned combat_stage_ticks(const Combat *game)
 {
 #ifdef COMBAT_OFFLINE
+    if (game->map == PROGRESS_MAP_GRAVEYARD)
+        return 960 * COMBAT_HZ;
     return (600 - 60 * game->stage) * COMBAT_HZ;
 #else
     (void)game;
@@ -361,7 +376,7 @@ void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *char
     combat_seed(game, seed);
     initialize(game);
     game->map = map;
-    game->tier = tier < 2 ? tier : 2;
+    game->tier = map == PROGRESS_MAP_GRAVEYARD ? 0 : tier < 2 ? tier : 2;
     game->character = character;
     game->shield = (unsigned)lroundf(game->health * character->shield / 100);
     game->health = game->health * combat_character_health(character) / 100;
@@ -395,7 +410,7 @@ static void enter_next_stage(Combat *game)
     game->live = game->ticks = game->swarm_ticks = game->cooldown = game->shot_ticks = game->hit_cooldown = 0;
     game->dagger_pending = game->dagger_wait = game->offer_count = game->spawn_index = 0;
     game->boss_spawned = game->boss_defeated = game->portal_open = game->final_swarm = false;
-    game->final_boss = false;
+    game->final_boss = game->fight_active = false;
     game->phase = COMBAT_PLAY;
     ++game->stage;
     start_forest_map(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX);
@@ -419,6 +434,7 @@ static void enter_final_arena(Combat *game)
     game->dagger_pending = game->dagger_wait = game->offer_count = game->spawn_index = 0;
     game->boss_spawned = game->boss_defeated = game->portal_open = game->final_swarm = false;
     game->final_boss = true;
+    game->fight_active = false;
     game->phase = COMBAT_PLAY;
     start_forest_map_with(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX, 0);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -452,6 +468,68 @@ bool combat_benchmark(Combat *game, unsigned count, bool scattered)
         game->enemies[i] = (CombatEnemy){benchmark_position(i, count, scattered), 1, COMBAT_ENEMY_NORMAL};
     return true;
 }
+
+#ifdef COMBAT_OFFLINE
+// Encounters stand on cells the start can reach, spread over the reachable list and clear of the start and the boss spawner.
+CombatVec combat_encounter_position(const Combat *game, unsigned index)
+{
+    int16_t next[FOREST_CELLS];
+    forest_routes(&game->forest, game->forest.start, next);
+    int cells[FOREST_CELLS];
+    unsigned count = 0;
+    for (int cell = 0; cell < FOREST_CELLS; ++cell)
+        if (next[cell] >= 0 && cell != game->forest.start && cell != game->forest.first)
+            cells[count++] = cell;
+    return count ? tile_center(cells[(index + 1) * count / (COMBAT_GRAVE_STEPS + 1)]) : game->spawner;
+}
+
+static bool start_fight(Combat *game, unsigned index, CombatVec at, unsigned hp, CombatEnemyKind kind)
+{
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (game->enemies[i].hp)
+            continue;
+        set_run_enemy(game, i, at, hp, kind);
+        game->fight_active = true;
+        game->fight_slot = i;
+        game->fight_index = index;
+        return true;
+    }
+    return false;
+}
+
+static bool interact_encounter(Combat *game)
+{
+    static const CombatEnemyKind CHAIN[] = {COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST, COMBAT_ENEMY_GHOST_PURPLE,
+                                            COMBAT_ENEMY_GHOST_RED, COMBAT_ENEMY_SKELETON_KING};
+    static const unsigned CHAIN_HP[] = {2, 3, 4, 6, 8};
+    if (game->fight_active)
+        return false;
+    if (game->map == PROGRESS_MAP_GRAVEYARD) {
+        for (unsigned i = 0; i < COMBAT_COFFINS; ++i) {
+            const CombatVec at = combat_encounter_position(game, i);
+            if (!(game->coffins_done & (1u << i)) && length_squared(subtract(at, game->player)) <= 25)
+                return start_fight(game, i, at, 3, i % 2 ? COMBAT_ENEMY_GHOSTHAM : COMBAT_ENEMY_SKELETON_KING);
+        }
+    } else if (game->map == PROGRESS_MAP_DESERT && game->tier == 1 && game->stage == 0 &&
+               game->grave_step < COMBAT_GRAVE_STEPS) {
+        const CombatVec at = combat_encounter_position(game, game->grave_step);
+        if (length_squared(subtract(at, game->player)) <= 25)
+            return start_fight(game, game->grave_step, at, CHAIN_HP[game->grave_step], CHAIN[game->grave_step]);
+    }
+    return false;
+}
+
+static void finish_encounter(Combat *game)
+{
+    game->fight_active = false;
+    if (game->map == PROGRESS_MAP_GRAVEYARD) {
+        game->coffins_done |= 1u << game->fight_index;
+        ++game->keys;
+    } else if (++game->grave_step == COMBAT_GRAVE_STEPS) {
+        game->grave_boss_defeated = true;
+    }
+}
+#endif
 
 static void drop_xp(Combat *game, CombatVec position)
 {
@@ -498,6 +576,8 @@ static void hit_enemy(Combat *game, unsigned target, unsigned damage)
     }
     ++game->kills;
 #ifdef COMBAT_OFFLINE
+    if (game->fight_active && target == game->fight_slot)
+        finish_encounter(game);
     if (game->forest_active && game->run_ticks >= game->next_silver_tick) {
         ++game->silver;
         const float multiplier = upgrades_stat(&game->upgrades, game->character, STAT_SILVER);
@@ -829,6 +909,10 @@ void combat_tick(Combat *game, CombatInput input)
 
 bool combat_can_interact(const Combat *game)
 {
+#ifdef COMBAT_OFFLINE
+    if (game->map == PROGRESS_MAP_GRAVEYARD && game->keys < COMBAT_COFFINS)
+        return false;
+#endif
     return game->phase == COMBAT_PLAY && !game->boss_spawned && length_squared(subtract(game->spawner, game->player)) <= 25;
 }
 
@@ -842,6 +926,8 @@ static unsigned boss_hp(const Combat *game)
 {
 #ifdef COMBAT_OFFLINE
     static const float STAGE_SCALE[] = {1, 2.5f};
+    if (game->map == PROGRESS_MAP_GRAVEYARD)
+        return (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * STAGE_SCALE[1]);
     return (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * STAGE_SCALE[game->stage < 2 ? game->stage : 1]);
 #else
     (void)game;
@@ -857,6 +943,8 @@ bool combat_interact(Combat *game)
         enter_final_arena(game);
         return true;
     }
+    if (interact_encounter(game))
+        return true;
 #endif
     if (!combat_can_interact(game))
         return false;

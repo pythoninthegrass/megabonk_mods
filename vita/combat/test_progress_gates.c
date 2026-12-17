@@ -128,7 +128,7 @@ static void new_flags_survive_a_relaunch_and_legacy_records_unlock_nothing(const
     char base[256];
     snprintf(base, sizeof base, "%s/gates", dir);
     ForestProgress saved = {.runs = 3, .clears = 1, .kills = 40, .best_level = 5,
-                            .flags = FOREST_DESERT_QUEST | DESERT_TIER_1_CLEAR | DESERT_GRAVE_KEY | GRAVEYARD_QUEST};
+                            .flags = FOREST_DESERT_QUEST | DESERT_TIER_1_CLEAR | DESERT_GRAVE_KEY | GRAVEYARD_QUEST | GRAVEYARD_CLEAR | DESERT_TIER_3_CLEAR};
     assert(forest_progress_store_offline(base, &saved));
     ForestProgress loaded = {0};
     assert(forest_progress_load(base, &loaded));

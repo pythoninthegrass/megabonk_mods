@@ -565,6 +565,8 @@ static unsigned enemy_color(const CombatEnemy *enemy)
     case COMBAT_ENEMY_GREATER_GHOST: return 0xffe8d6b0;
     case COMBAT_ENEMY_GHOST_PURPLE: return 0xffc8508c;
     case COMBAT_ENEMY_GHOST_RED: return 0xff3030e0;
+    case COMBAT_ENEMY_SKELETON_KING: return 0xffa0a0a8;
+    case COMBAT_ENEMY_GHOSTHAM: return 0xff70d0a0;
     default: return enemy->hp > 1 ? 0xff6137d8 : 0xff4642f5;
     }
 }

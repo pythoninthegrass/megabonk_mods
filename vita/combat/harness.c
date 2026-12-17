@@ -208,7 +208,7 @@ static const char *const KILL_TARGETS[] = {"nearest", "all", "bosses"};
 
 static const char *enemy_name(CombatEnemyKind kind)
 {
-    static const char *const NAMES[] = {"enemy", "boss", "ghost", "greater-ghost", "ghost-purple", "ghost-red"};
+    static const char *const NAMES[] = {"enemy", "boss", "ghost", "greater-ghost", "ghost-purple", "ghost-red", "mummy", "scorpion", "skeleton-king", "ghostham"};
     return NAMES[kind];
 }
 

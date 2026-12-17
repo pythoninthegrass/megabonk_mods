@@ -23,7 +23,7 @@ def run_fixture(tmp_path, name, *defines):
             "-DCOMBAT_FOREST_RUN",
             *defines,
             f"-I{TABLES}",
-            *(str(SOURCE / f"{source}.c") for source in (name, "combat", "character", "upgrades", "forest")),
+            *(str(SOURCE / f"{source}.c") for source in (name, "combat", "character", "upgrades", "forest", "forest_progress")),
             "-lm",
             "-o",
             str(binary),
@@ -55,6 +55,14 @@ def test_offline_tier_stages_transition_through_portals_and_scale_bosses(tmp_pat
 
 def test_offline_desert_slice_loads_its_pool_clock_and_stage_transitions(tmp_path):
     run_fixture(tmp_path, "test_offline_desert")
+
+
+def test_offline_desert_tier_two_grave_chain_unlocks_the_graveyard_for_any_character(tmp_path):
+    run_fixture(tmp_path, "test_offline_grave")
+
+
+def test_offline_graveyard_slice_runs_coffin_keys_and_the_boss(tmp_path):
+    run_fixture(tmp_path, "test_offline_graveyard")
 
 
 def test_offline_tier_three_final_boss_portal_and_fight(tmp_path):
