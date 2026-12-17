@@ -52,6 +52,7 @@ public static class CharacterOverride
 public static class DevCharacter
 {
     private const int OgreId = 5;
+    private const int FoxId = 0;
 
     // Returns null when the flag is off so the player goes through the screen.
     public static int? Resolve(bool devEnabled, string name)
@@ -67,8 +68,9 @@ public static class DevCharacter
         }
 
         if (string.Equals(name.Trim(), "ogre", StringComparison.OrdinalIgnoreCase)) return OgreId;
+        if (string.Equals(name.Trim(), "fox", StringComparison.OrdinalIgnoreCase)) return FoxId;
         return CharacterOverride.TryParseName(name)
-            ?? throw new ArgumentException($"'{name}' is not an allowed character (calcium, tonymczoom, squeaker, ogre)");
+            ?? throw new ArgumentException($"'{name}' is not an allowed character (calcium, tonymczoom, squeaker, ogre, fox)");
     }
 }
 

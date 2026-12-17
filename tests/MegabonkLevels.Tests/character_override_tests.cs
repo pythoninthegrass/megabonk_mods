@@ -91,6 +91,13 @@ public class DevCharacterTests
     }
 
     [Fact]
+    public void Resolve_AllowsFoxForScaleComparisonButDoesNotPinItInTheMenu()
+    {
+        Assert.Equal(0, DevCharacter.Resolve(true, "fox"));
+        Assert.False(CharacterOverride.IsAllowed(0));
+    }
+
+    [Fact]
     public void FlagOff_ReturnsNull_SoTheScreenIsShown()
     {
         Assert.Null(DevCharacter.Resolve(false, "calcium"));
