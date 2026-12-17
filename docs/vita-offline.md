@@ -102,6 +102,31 @@ Run `uv run pytest tests/test_vita_camera.py` for the model and `task vita:offli
 
 In Vita3K, build `COMBAT_HARNESS=ON bash vita/build.sh vita offline <dir>`, install it into a dedicated portable profile, and play on controller input as in [Verifying the route](#verifying-the-route). The Forest rest framing is compared with `pc-forest-rest-initial` and `pc-forest-pitch20` by the projection fixtures, not pixel for pixel: the PC captures are 1512 by 982 at run times 0:04 and 4:12, the preview fixes pitch at 20 and starts at 0:00, so the follow distance and pitch differ. Check that the player stays at the screen center and the horizon sits near the vertical middle, that holding L or R swings the view and that stick-up afterward moves the player away from the camera. The Tier 3 final arena is reached with `play_route` in `assisted` mode, which is labeled assisted and shows framing only; the scripted played route currently loses in the opening swarm on both the orthographic and the perspective build, so played arrival at the final arena is open.
 
+### Actor scale
+
+On-screen actor size is a presentation table, `vita/combat/actor_scale.c`, separate from hitboxes, ranges, spawning and movement, which do not read it. Heights are multiples of the player sprite's height (1.35 world units), taken from pinned-build Forest frames at 2560 by 1440. The pixel heights were read by eye and are good to about 15 percent, so the fixture tolerance is 20 percent.
+
+| Actor | PC measurement | Vita sprite height |
+| --- | --- | --- |
+| Player, skateboard included | 190 to 250 px (0.13 to 0.17 of the frame), tracking 1 / follow distance | 1.35 |
+| Goblin-sized enemy | 0.95 to 1.1 times the player at matched depth | 1.0 times the player |
+| Ghost | vertical extent about 0.55 times the player | 0.55 times the player |
+| Lil Bark (rendererScale 1.6) | 530 px at run clock 4:54, follow distance 15.34, pitch 0, boss 17.5 PC units from the player; about 5.8 times the player in world height | 5.8 times the player |
+
+Stone Golem measured about 3.3 times the player but is not in the preview. Renderer, skinned-mesh and baked-mesh bounds are padded and unattributed, so none of the heights come from them. `EnemyData` `rendererScale` values are usable only as multipliers within one enemy family.
+
+`tests/test_vita_actor_scale.py` runs `vita/combat/test_actor_scale.c`. It projects each size through the camera model: the player and enemies at matched depth with the preview's pitch, and the boss at the Lil Bark frame's follow distance, pitch and separation.
+
+The table drives sprites in the offline preview only; the forest, combat and profile builds keep their sizes. In the preview it also sizes graybox boxes for regular enemies and ghosts, so they read at the same scale without art. The graybox boss box keeps its old size: the box path does not clip against the near plane, so a box as tall as the boss sprite disappears whole when it reaches the camera.
+
+#### Remaining differences
+
+- Ghosts fly horizontally on the PC, with a length of about 2 to 2.5 times the player. The preview draws a camera-facing upright quad at the measured vertical extent. The length is not reproduced, and how to present it is undecided.
+- Without a Lil Bark sprite the boss is graybox at the old size. A user-supplied `enemy.boss` sprite draws at 5.8 times the player. At the preview's fixed pitch of 20 it is grounded but its top leaves the frame at the PC separation; the PC frame was at pitch 0. The boss is also shared with the final arena.
+- Regular Forest enemies and the greater ghost have no art in the export, so they are graybox boxes.
+- Desert and Graveyard are not in the preview, and the final-arena boss is reachable only through a played Tier 3. Their scale is unmeasured.
+- The Vita3K checks used harness-assisted loads and teleports, which show framing only; they are not a played route.
+
 ## User-supplied presentation assets
 
 The preview loads optional user-supplied art at startup from `ux0:data/megabonk/art/`. The VPK and art are installed separately. Keep staged manifests and game-derived PNGs under the ignored `.tools/` directory; neither belongs in Git or the VPK.

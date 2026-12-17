@@ -1,6 +1,7 @@
 #include "render.h"
 #include "sprite_assets.h"
 #include "camera.h"
+#include "actor_scale.h"
 #include "asset_loader.h"
 #include "sweep.h"
 
@@ -640,10 +641,19 @@ static bool draw_world(const Combat *game, const CombatView *view)
             continue;
         const bool boss = game->enemies[i].kind == COMBAT_ENEMY_BOSS;
         const unsigned kind = game->enemies[i].kind;
-        const float half_width = boss ? 1.1f : 0.31f, height = boss ? 3.2f : 0.95f;
+        const ActorSpriteSize legacy = {boss ? 1.1f : 0.31f, boss ? 3.2f : 0.95f};
+#ifdef COMBAT_OFFLINE
+        const ActorSpriteSize sprite_size = actor_sprite_size_enemy(game->enemies[i].kind);
+        // A box as tall as the boss sprite is dropped whole once it reaches the camera's near plane.
+        const ActorSpriteSize box_size = boss ? legacy : sprite_size;
+#else
+        const ActorSpriteSize sprite_size = legacy, box_size = legacy;
+#endif
         if (kind >= sizeof enemy_sprites / sizeof enemy_sprites[0] ||
-            !queue_sprite(&scene, &sprites[enemy_sprites[kind]], game->enemies[i].position, 0, half_width, height))
-            box(&scene, game->enemies[i].position, 0, half_width, height, half_width, enemy_color(&game->enemies[i]));
+            !queue_sprite(&scene, &sprites[enemy_sprites[kind]], game->enemies[i].position, 0, sprite_size.half_width,
+                sprite_size.height))
+            box(&scene, game->enemies[i].position, 0, box_size.half_width, box_size.height, box_size.half_width,
+                enemy_color(&game->enemies[i]));
     }
 #ifdef COMBAT_FOREST_RUN
     if (scene.forest) {
@@ -660,7 +670,8 @@ static bool draw_world(const Combat *game, const CombatView *view)
     if (fixture_sprite.texture)
         player = &fixture_sprite;
 #endif
-    if (!queue_sprite(&scene, player, game->player, 0, 0.38f, 1.35f))
+    const ActorSpriteSize player_size = actor_sprite_size_player();
+    if (!queue_sprite(&scene, player, game->player, 0, player_size.half_width, player_size.height))
         box(&scene, game->player, 0, 0.38f, 1.35f, 0.38f, accent);
     if (scene.overflow)
         return false;
