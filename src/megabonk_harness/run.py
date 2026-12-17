@@ -21,6 +21,8 @@ Usage:
     run.py press-summary-restart   Press the run summary's Restart button; fails when the summary is not showing
     run.py music <action> [n]      Control level music: play, pause, next, prev, track <n>, list, now
     run.py kill-enemies <target>   Kill the nearest enemy, all enemies or all bosses through the game's damage path
+    run.py spawn-enemy <name>      Place an EnemyData by name ahead of the camera (--distance, --count, --boss)
+    run.py final-stage             Load the final boss stage through the game's own LoadFinalStage
     run.py damage <1-99>           Apply integer damage bypassing shield; preserves 1 HP unless --no-nonlethal
     run.py steam-ready             Check whether the in-game Steamworks client is ready
     run.py state                   Print the game's current state as JSON (level, editor, player, tool, selection)
@@ -490,6 +492,33 @@ def clear_console_log(game_dir: Path) -> bool:
     existed = log.is_file()
     log.unlink(missing_ok=True)
     return existed
+
+
+def build_spawn_enemy_command(
+    name: str,
+    distance: float | None = None,
+    count: int | None = None,
+    boss: bool = False,
+    lateral: float | None = None,
+) -> dict[str, object]:
+    if not name or not name.strip():
+        raise ValueError("spawn-enemy needs an EnemyData name")
+    if distance is not None and not 0 < distance <= 200:
+        raise ValueError("spawn-enemy distance must be above 0 and at most 200")
+    if count is not None and not 1 <= count <= 20:
+        raise ValueError("spawn-enemy count must be from 1 to 20")
+    payload: dict[str, object] = {"command": "spawn-enemy", "name": name}
+    if distance is not None:
+        payload["distance"] = distance
+    if count is not None:
+        payload["count"] = count
+    if lateral is not None:
+        if abs(lateral) > 200:
+            raise ValueError("spawn-enemy lateral must be within 200 of zero")
+        payload["lateral"] = lateral
+    if boss:
+        payload["boss"] = True
+    return payload
 
 
 def build_kill_enemies_command(target: str) -> dict[str, object]:
@@ -1747,6 +1776,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "kill-enemies", help="kill the nearest enemy, all enemies or all bosses through the game's own damage path"
     )
     kill_enemies.add_argument("target", choices=KILL_ENEMY_TARGETS)
+    spawn_enemy = sub.add_parser("spawn-enemy", help="place an EnemyData by name ahead of the camera")
+    spawn_enemy.add_argument("name")
+    spawn_enemy.add_argument("--distance", type=float, help="units ahead of the player (default 10)")
+    spawn_enemy.add_argument("--count", type=int, help="how many, spread sideways (default 1)")
+    spawn_enemy.add_argument("--lateral", type=float, help="sideways shift of the group, negative is left")
+    spawn_enemy.add_argument("--boss", action="store_true", help="set the game's Boss flag")
+    sub.add_parser("final-stage", help="load the final boss stage through the game's own LoadFinalStage")
     damage = sub.add_parser("damage", help="apply 1–99 damage through the game, bypassing shield; nonlethal by default")
     damage.add_argument("amount", type=damage_amount)
     damage.add_argument(
@@ -2391,6 +2427,14 @@ def main(argv: list[str] | None = None) -> int:
             ok = send_printing_result(harness, payload, args.timeout)
         case "kill-enemies":
             ok = send_printing_result(harness, build_kill_enemies_command(args.target), args.timeout)
+        case "spawn-enemy":
+            try:
+                payload = build_spawn_enemy_command(args.name, args.distance, args.count, args.boss, args.lateral)
+            except ValueError as error:
+                raise SystemExit(str(error)) from error
+            ok = send_printing_result(harness, payload, args.timeout)
+        case "final-stage":
+            ok = send_printing_result(harness, build_command("final-stage"), args.timeout)
         case "damage":
             ok = send_printing_result(harness, build_damage_command(args.amount, args.nonlethal), args.timeout)
         case "shader-report":

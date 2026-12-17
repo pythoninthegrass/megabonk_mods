@@ -2818,6 +2818,34 @@ def test_build_kill_enemies_command_rejects_unknown_target(target) -> None:
         run.build_kill_enemies_command(target)
 
 
+def test_build_spawn_enemy_command_carries_name_and_defaults() -> None:
+    assert run.build_spawn_enemy_command("Mummy") == {"command": "spawn-enemy", "name": "Mummy"}
+    args = run.parse_args(["spawn-enemy", "Pharaoh1", "--distance", "17.5", "--count", "2", "--boss"])
+    assert run.build_spawn_enemy_command(args.name, args.distance, args.count, args.boss) == {
+        "command": "spawn-enemy",
+        "name": "Pharaoh1",
+        "distance": 17.5,
+        "count": 2,
+        "boss": True,
+    }
+
+
+def test_build_spawn_enemy_command_carries_lateral() -> None:
+    assert run.build_spawn_enemy_command("Mummy", lateral=-8.5)["lateral"] == -8.5
+    assert run.parse_args(["spawn-enemy", "Mummy", "--lateral", "-8.5"]).lateral == -8.5
+
+
+@pytest.mark.parametrize("kwargs", [{"name": ""}, {"name": "Mummy", "distance": 0}, {"name": "Mummy", "count": 21}])
+def test_build_spawn_enemy_command_rejects_bad_values(kwargs) -> None:
+    with pytest.raises(ValueError):
+        run.build_spawn_enemy_command(**kwargs)
+
+
+def test_final_stage_command_name() -> None:
+    assert run.build_command("final-stage") == {"command": "final-stage"}
+    assert run.parse_args(["final-stage"]).action == "final-stage"
+
+
 @pytest.mark.parametrize("action", ["play", "pause", "next", "prev", "list", "now"])
 def test_build_music_command_carries_the_action(action) -> None:
     assert run.build_music_command(action) == {"command": "music", "action": action}
