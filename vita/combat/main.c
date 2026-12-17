@@ -81,7 +81,12 @@ void combat_view_load_progress(CombatView *view)
 #ifdef COMBAT_OFFLINE
 bool combat_view_can_enter(const CombatView *view)
 {
-    return forest_progress_slice_unlocked(&view->progress, view->map, view->tier) &&
+#ifdef COMBAT_HARNESS
+    const bool slice_open = true;
+#else
+    const bool slice_open = forest_progress_slice_unlocked(&view->progress, view->map, view->tier);
+#endif
+    return slice_open &&
            (view->character != COMBAT_CHARACTER_CL4NK || (view->progress.flags & FOREST_CL4NK_OWNED));
 }
 
@@ -220,7 +225,11 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             ++view->tier;
         if ((pressed & BUTTON_TURN_LEFT) && view->map > PROGRESS_MAP_FOREST)
             --view->map;
+#ifdef COMBAT_HARNESS
+        if ((pressed & BUTTON_TURN_RIGHT) && view->map < PROGRESS_MAP_GRAVEYARD)
+#else
         if ((pressed & BUTTON_TURN_RIGHT) && view->map < PROGRESS_MAP_DESERT)
+#endif
             ++view->map;
         if (pressed & BUTTON(TRIANGLE)) {
             ForestProgress updated = view->progress;

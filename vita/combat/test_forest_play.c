@@ -227,6 +227,22 @@ static void check_desert_route(const char *save, Combat *game)
     CHECK(locked.map == PROGRESS_MAP_FOREST);
     tap(&locked, SDLK_r);
     CHECK(locked.map == PROGRESS_MAP_DESERT);
+#ifdef COMBAT_HARNESS
+    tap(&locked, SDLK_r);
+    CHECK(locked.map == PROGRESS_MAP_GRAVEYARD);
+    tap(&locked, SDLK_RETURN);
+    CHECK(locked.screen == SCREEN_RUN && game->map == PROGRESS_MAP_GRAVEYARD);
+    tap(&locked, SDLK_ESCAPE);
+    CHECK(locked.screen == SCREEN_TITLE);
+    tap(&locked, SDLK_RETURN);
+    tap(&locked, SDLK_DOWN);
+    tap(&locked, SDLK_DOWN);
+    tap(&locked, SDLK_q);
+    CHECK(locked.map == PROGRESS_MAP_DESERT);
+    tap(&locked, SDLK_RETURN);
+    CHECK(locked.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 2);
+    tap(&locked, SDLK_ESCAPE);
+#else
     tap(&locked, SDLK_RETURN);
     CHECK(locked.screen == SCREEN_CHARACTER);
     tap(&locked, SDLK_r);
@@ -235,6 +251,7 @@ static void check_desert_route(const char *save, Combat *game)
     CHECK(locked.map == PROGRESS_MAP_FOREST);
     tap(&locked, SDLK_q);
     CHECK(locked.map == PROGRESS_MAP_FOREST);
+#endif
 
     store_flags(save, FOREST_DESERT_QUEST);
     CombatView view = {0};
@@ -243,8 +260,10 @@ static void check_desert_route(const char *save, Combat *game)
     tap(&view, SDLK_r);
     tap(&view, SDLK_DOWN);
     CHECK(view.tier == 1);
+#ifndef COMBAT_HARNESS
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_CHARACTER);
+#endif
     tap(&view, SDLK_UP);
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 0 && game->stage == 0);
@@ -346,8 +365,10 @@ int main(int argc, char **argv)
     CHECK(view.tier == 0);
     tap(&view, SDLK_DOWN);
     CHECK(view.tier == 1);
+#ifndef COMBAT_HARNESS
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
+#endif
     tap(&view, SDLK_UP);
     CHECK(view.tier == 0);
 #endif

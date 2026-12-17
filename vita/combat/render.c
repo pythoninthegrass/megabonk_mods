@@ -793,7 +793,11 @@ static void draw_ui(const Combat *game, const CombatView *view)
         panel("CHOOSE CHARACTER");
 #ifdef COMBAT_OFFLINE
         const CombatCharacter *character = COMBAT_CHARACTERS[view->character];
+#ifdef COMBAT_HARNESS
+        const bool tier_unlocked = true;
+#else
         const bool tier_unlocked = forest_progress_slice_unlocked(&view->progress, view->map, view->tier);
+#endif
         vita2d_pgf_draw_textf(font, 228, 235, accent, 1, "< %s >  /  %s", character->name, character->weapon.name);
         vita2d_pgf_draw_textf(font, 228, 261, paper, 0.86f, "%s Tier %u%s (L/R map, Up/Down)   Silver %u",
                              map_name(view->map), view->tier + 1, tier_unlocked ? "" : " locked", view->progress.silver);
