@@ -1,7 +1,7 @@
 ---
 id: TASK-080.12.07.01
 title: Generate typed il2cpp API exports in the linked arm64 image
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23T05:19:00Z'
 labels:
