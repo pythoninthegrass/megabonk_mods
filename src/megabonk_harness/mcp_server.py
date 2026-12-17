@@ -365,6 +365,24 @@ async def kill_enemies(target: str) -> CallToolResult:
 
 
 @mcp.tool()
+async def spawn_enemy(
+    name: str, distance: float | None = None, count: int | None = None, lateral: float | None = None, boss: bool = False
+) -> CallToolResult:
+    """Place an EnemyData by asset name (for example Mummy, Pharaoh1, GhostKingData, Miniboss_SkeletonKing; list them with query_objects EnemyData) ahead of the gameplay camera through EnemyManager.SpawnEnemy. distance is horizontal units ahead (default 10, up to 200), count spreads 1 to 20 enemies 4 units apart, lateral shifts the group sideways (negative is left) and boss sets the game's Boss flag. A distance of 0.1 with a lateral offset puts the enemy at the player's camera depth, which makes pixel heights comparable. Freeze the run first for a stationary frame; bosses and ghosts need about a second of play to finish spawning in. Returns the ids and positions."""
+    try:
+        payload = run.build_spawn_enemy_command(name, distance, count, boss, lateral)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
+    return await _command(_harness(), payload, TIMEOUT)
+
+
+@mcp.tool()
+async def final_stage() -> CallToolResult:
+    """Load the final boss stage through the game's own MapController.LoadFinalStage on a live run, which plays the intro cinematic and starts the final fight. invulnerable is cleared by the stage change and the boss kills the player within seconds, so send invulnerable again once the stage has loaded."""
+    return await _command(_harness(), run.build_command("final-stage"), TIMEOUT)
+
+
+@mcp.tool()
 async def character_screen(on: bool) -> CallToolResult:
     """Restrict the game's Character Selection screen to Calcium and Tony McZoom, pinned first with every other character greyed out (on), or restore the stock grid (off). Applies at once if the screen is built and whenever it opens."""
     return await _command(_harness(), run.build_character_screen_command(on), TIMEOUT)
