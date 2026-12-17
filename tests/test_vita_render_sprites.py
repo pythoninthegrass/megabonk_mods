@@ -95,7 +95,6 @@ except Exception:  # pragma: no cover - no game on this host
 @pytest.mark.skipif(GAME_DATA is None or not (GAME_DATA / "sharedassets1.assets").exists(), reason="game data not installed")
 @pytest.mark.parametrize("name,shape", [("lilbark", (256, 204)), ("fox", (256, 148))])
 def test_real_sprites_are_grounded_and_fill_the_frame_height(name, shape):
-    pytest.importorskip("UnityPy")
     image = sprites.render_sprite(GAME_DATA, sprites.SPRITES[name], 256)
     assert image.shape[:2] == shape
     # The extreme vertices sit on the edge rows, which a pixel-center fill can leave empty.

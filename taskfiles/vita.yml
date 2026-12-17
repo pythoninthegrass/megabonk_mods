@@ -14,7 +14,7 @@ tasks:
   offline:sprites:
     desc: Render the Lil Bark and Fox sprites from the installed game into .tools/
     cmds:
-      - uv run --with UnityPy python scripts/render_vita_sprites.py .tools/vita-offline/sprites
+      - uv run python scripts/render_vita_sprites.py .tools/vita-offline/sprites
 
   offline:
     desc: Build and validate the offline starter preview VPK

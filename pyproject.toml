@@ -22,6 +22,7 @@ dependencies = [
     "pydantic>=2.12",
     "python-decouple>=3.8",
     "toon-format==1.2.0",
+    "unitypy>=1.25,<2",
 ]
 
 [project.scripts]

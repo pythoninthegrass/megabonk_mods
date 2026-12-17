@@ -165,7 +165,7 @@ Each sprite is an upright, orthographic billboard on a transparent background, w
 | Lil Bark | `Ent`, `sharedassets1.assets` path id 1900, 2010 vertices | `Ent1`, `sharedassets1.assets` path id 546, 128 by 128, used by `m_ent1` | 13.8 tall, 11.1 wide; 22 units at the stage boss's `rendererScale` of 1.6 | 0.80 |
 | Fox | `FoxWizard`, `sharedassets1.assets` path id 1831, 2577 vertices | `Fox_Default`, `sharedassets0.assets` path id 77, 256 by 256, used by `m_fox_default` | 4.4 tall | 0.58 |
 
-The raw `Ent1.png` texture sheet and `psd_boss.png` skull icon are unsuitable as actor sprites. The current preview shares `enemy.boss` across the stage and final bosses, so a Lil Bark override also appears in the final arena. `tests/test_vita_render_sprites.py` covers the rasterizer on synthetic meshes, and renders both sprites when the game and UnityPy are present (`uv run --with UnityPy pytest tests/test_vita_render_sprites.py`).
+The raw `Ent1.png` texture sheet and `psd_boss.png` skull icon are unsuitable as actor sprites. The current preview shares `enemy.boss` across the stage and final bosses, so a Lil Bark override also appears in the final arena. `tests/test_vita_render_sprites.py` covers the rasterizer on synthetic meshes, and renders both sprites when the game is installed.
 
 ### Install the preview and art
 
