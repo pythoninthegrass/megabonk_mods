@@ -4,7 +4,7 @@ title: Auto aim at the nearest enemy in the Vita offline preview
 status: In Progress
 assignee: []
 created_date: '2026-12-17 05:35'
-updated_date: '2026-12-17 06:05'
+updated_date: '2026-12-17 06:28'
 labels:
   - ps-vita
   - vita-delivery
@@ -32,7 +32,9 @@ Once the right stick is the camera look stick, weapon aim in the Vita offline pr
 <!-- SECTION:NOTES:BEGIN -->
 Maintainer decisions: auto aim picks the nearest live enemy by distance within each weapon's own reach, ties to the lowest enemy slot. With no enemy in reach, aim stays the last move direction. Sniper manual aim is not modeled and stays an open item in docs. Applies to the offline preview build only; Forest-only, Tony and benchmark builds keep right-stick aim.
 
-Implemented: aim_at_nearest in combat.c (offline build only, skipped for the benchmark) is called by swing_sword and the Tony hit scan. Fixtures in test_offline_sword.c, written red first: sword aims at the nearest enemy over the input aim, ties go to the lowest slot, no enemy in reach keeps the aim, hit scan aims at the nearest enemy within 13. The desktop fixture comparing a run with and without tilt input still passes, so camera input does not change aim. Verified: uv run pytest tests -k vita (63 passed), task vita:offline:desktop, the COMBAT_HARNESS desktop build, task check exit 0. Not checked: a played check in Vita3K.
+Implemented: aim_at_nearest in combat.c (offline build only, skipped for the benchmark) is called by swing_sword and the Tony hit scan. Fixtures in test_offline_sword.c, written red first: sword aims at the nearest enemy over the input aim, ties go to the lowest slot, no enemy in reach keeps the aim, hit scan aims at the nearest enemy within 13. The desktop fixture comparing a run with and without tilt input still passes, so camera input does not change aim. Verified: uv run pytest tests -k vita (63 passed), task vita:offline:desktop, the COMBAT_HARNESS desktop build, task check exit 0.
+
+Vita3K check (patched emulator, isolated profile, dev build, Sir Oofie, controller-socket input, top-down view while holding the left stick left): in the 0:20 frame the sword ring is displaced toward the nearest enemy (right and down) while the move stick points left, and the ring stays on the player when the nearest enemy is out of reach. Qualitative only: aim is not logged, so the ring position is the evidence. Frames: .tools/evidence/camera-pitch/aim-h-sheet.png.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
