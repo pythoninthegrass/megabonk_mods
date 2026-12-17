@@ -65,6 +65,21 @@ static void write_assisted(Out *out, const Combat *game)
     out_format(out, "\"assisted\":%s", bool_text(game->harness.assisted));
 }
 
+// The next encounter's position for interact type encounter, or null where the map has none.
+static void write_encounter(Out *out, const Combat *game)
+{
+#ifdef COMBAT_OFFLINE
+    CombatVec at;
+    if (combat_next_encounter(game, &at)) {
+        out_format(out, "\"encounter\":[%.2f,%.2f],", at.x, at.z);
+        return;
+    }
+#else
+    (void)game;
+#endif
+    out_format(out, "\"encounter\":null,");
+}
+
 static void write_state(Out *out, const Combat *game, const CombatView *view)
 {
     out_format(out, "{\"screen\":%d,\"phase\":%d,\"tick\":%u,\"player\":{\"position\":[%.2f,%.2f]", (int)view->screen,
@@ -87,6 +102,7 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
                game->live, bool_text(game->boss_spawned), bool_text(game->boss_defeated), bool_text(game->portal_open));
     out_format(out, "\"finalSwarm\":%s,\"finalArena\":%s,\"shrine\":[%.2f,%.2f],", bool_text(game->final_swarm),
                bool_text(game->final_boss), game->spawner.x, game->spawner.z);
+    write_encounter(out, game);
     out_format(out, "\"invulnerable\":%s,\"spawns\":%s,", bool_text(game->harness.invulnerable),
                bool_text(!game->harness.spawns_off));
     write_assisted(out, game);
@@ -338,10 +354,43 @@ static unsigned progress_signature(const Combat *game)
 {
     unsigned signature = (unsigned)game->phase | (game->boss_spawned << 4) | (game->final_boss << 5);
 #ifdef COMBAT_OFFLINE
-    signature |= game->stage << 8;
+    signature |= game->stage << 8 | (unsigned)game->fight_active << 6;
 #endif
     return signature;
 }
+
+#ifdef COMBAT_OFFLINE
+// A Graveyard coffin or Desert grave-chain step, which sits at its own position rather than the shrine's.
+static const char *interact_encounter(const HarnessHost *host, const char *type, bool limited, double limit, Out *out, char *error)
+{
+    Combat *game = host->game;
+    CombatVec at;
+    const double distance = combat_next_encounter(game, &at) ? sqrt(distance_squared(at, game->player)) : -1;
+    if (distance < 0 || (limited && distance > limit)) {
+        snprintf(error, ERROR_MAX, "no interactable matched (type=%s, maxDistance=%s)", type, limited ? "limited" : "any");
+        return error;
+    }
+    const bool allowed = game->phase == COMBAT_PLAY && distance <= 5;
+    bool interacted = false;
+    if (allowed) {
+        const unsigned before = progress_signature(game);
+        host->interact(host->view);
+        interacted = progress_signature(game) != before;
+        game->harness.assisted |= interacted;
+    }
+    out_format(out, "{\"interacted\":%s,", bool_text(interacted));
+    if (!interacted)
+        out_format(out, "\"reason\":\"the game refuses this interaction from here (out of range or not available)\",");
+    out_format(out, "\"name\":\"encounter\",\"type\":\"encounter\",\"distance\":%.2f,\"prompt\":null,\"canInteract\":%s,", distance,
+               bool_text(allowed));
+    if (interacted)
+        out_format(out, "\"result\":true,");
+    out_format(out, "\"candidates\":1,");
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+#endif
 
 static const char *handle_interact(const HarnessHost *host, const Args *args, Out *out, char *error)
 {
@@ -363,6 +412,10 @@ static const char *handle_interact(const HarnessHost *host, const Args *args, Ou
     const char *refusal = require_run(host);
     if (refusal)
         return refusal;
+#ifdef COMBAT_OFFLINE
+    if (*type && contains_ignoring_case("encounter", type))
+        return interact_encounter(host, type, limited, limit, out, error);
+#endif
     const InteractKind kind = interactable(game);
     const double distance = sqrt(distance_squared(game->spawner, game->player));
     if (kind == INTERACT_NONE || (*type && !contains_ignoring_case(INTERACT_NAMES[kind], type)) || (limited && distance > limit)) {
@@ -468,7 +521,11 @@ static const char *handle_load_level(const HarnessHost *host, const Args *args, 
 {
     Combat *game = host->game;
     CombatView *view = host->view;
+#ifdef COMBAT_OFFLINE
+    static const char *const UNSUPPORTED[] = {"path"};
+#else
     static const char *const UNSUPPORTED[] = {"path", "map"};
+#endif
     for (unsigned i = 0; i < sizeof UNSUPPORTED / sizeof *UNSUPPORTED; ++i) {
         if (json_has(args->text, args->length, UNSUPPORTED[i])) {
             snprintf(error, ERROR_MAX, "unsupported field '%s': the preview has one Forest map and no level files", UNSUPPORTED[i]);
@@ -484,6 +541,10 @@ static const char *handle_load_level(const HarnessHost *host, const Args *args, 
     const FieldStatus tiered = json_integer(args->text, args->length, "tier", &tier);
     const FieldStatus staged = json_integer(args->text, args->length, "stageIndex", &stage);
     const FieldStatus seeded = json_integer(args->text, args->length, "seed", &seed);
+    long map = 1;
+    const FieldStatus mapped = json_integer(args->text, args->length, "map", &map);
+    if (mapped == FIELD_BAD)
+        return bad_field(error, "map", "an integer");
     if (tiered == FIELD_BAD)
         return bad_field(error, "tier", "an integer");
     if (staged == FIELD_BAD)
@@ -511,6 +572,14 @@ static const char *handle_load_level(const HarnessHost *host, const Args *args, 
             snprintf(error, ERROR_MAX, "unsupported character '%s' (Sir Oofie, Fox or CL4NK)", name);
             return error;
         }
+    }
+    if (mapped == FIELD_OK) {
+        // The PC's eMap numbers: Forest 1, Desert 2, Graveyard 8.
+        if (map != 1 && map != 2 && map != 8) {
+            snprintf(error, ERROR_MAX, "unsupported map %ld (Forest 1, Desert 2, Graveyard 8)", map);
+            return error;
+        }
+        view->map = map == 1 ? PROGRESS_MAP_FOREST : map == 2 ? PROGRESS_MAP_DESERT : PROGRESS_MAP_GRAVEYARD;
     }
     view->character = character;
     view->tier = (unsigned)tier;

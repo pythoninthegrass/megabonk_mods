@@ -100,6 +100,8 @@ CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsign
 CombatEnemyKind combat_graveyard_pool_kind(unsigned seconds, unsigned spawn_index);
 // Where encounter i stands: a Graveyard coffin (0-3) or a Desert Tier 2 grave-chain step (0-4).
 CombatVec combat_encounter_position(const Combat *game, unsigned index);
+// The encounter interact would start next (the first unfinished coffin or the chain's next step); false when there is none.
+bool combat_next_encounter(const Combat *game, CombatVec *at);
 bool combat_has_final_portal(const Combat *game);
 // PC damage points for a landing at the given PC speed (units per second), before the shield and the hit-count scale.
 unsigned combat_fall_damage_points(float speed, const CombatCharacter *character);

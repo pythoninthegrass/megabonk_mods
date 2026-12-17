@@ -14,7 +14,7 @@ static CombatView view;
 
 static void host_start_run(CombatView *target, const uint32_t *seed)
 {
-    combat_start_forest_tier(&game, seed ? *seed : 495261, COMBAT_CHARACTERS[target->character], target->tier);
+    combat_start_slice(&game, seed ? *seed : 495261, COMBAT_CHARACTERS[target->character], target->map, target->tier);
     target->screen = SCREEN_RUN;
 }
 
@@ -518,6 +518,38 @@ static void load_level_starts_a_run_for_a_character_tier_and_stage(void)
     assert(game.tier == 2 && game.stage == 0);
 }
 
+static void load_level_picks_the_map_by_the_pc_map_number(void)
+{
+    memset(&view, 0, sizeof view);
+    assert_ok("{\"command\":\"load-level\",\"map\":2,\"tier\":1}", "\"tier\":1");
+    assert(game.map == PROGRESS_MAP_DESERT && view.map == PROGRESS_MAP_DESERT);
+    assert_ok("{\"command\":\"load-level\",\"map\":8}", "\"stage\":0");
+    assert(game.map == PROGRESS_MAP_GRAVEYARD);
+    assert_ok("{\"command\":\"load-level\",\"map\":1}", "\"stage\":0");
+    assert(game.map == PROGRESS_MAP_FOREST);
+}
+
+static void interact_starts_an_encounter_when_the_player_stands_at_it(void)
+{
+    memset(&view, 0, sizeof view);
+    view.map = PROGRESS_MAP_GRAVEYARD;
+    host_start_run(&view, NULL);
+    CombatVec at;
+    assert(combat_next_encounter(&game, &at));
+    assert_ok("{\"command\":\"state\"}", "\"encounter\":[");
+    assert_ok("{\"command\":\"interact\",\"type\":\"encounter\"}", "\"interacted\":false");
+    assert(!game.fight_active);
+    game.player = at;
+    assert_ok("{\"command\":\"interact\",\"type\":\"encounter\"}", "\"interacted\":true");
+    assert(game.fight_active && game.harness.assisted);
+    assert_error("{\"command\":\"interact\",\"type\":\"encounter\"}", "no interactable matched");
+
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    assert(!combat_next_encounter(&game, &at));
+    assert_ok("{\"command\":\"state\"}", "\"encounter\":null");
+    assert_error("{\"command\":\"interact\",\"type\":\"encounter\"}", "no interactable matched");
+}
+
 static void load_level_refuses_what_the_preview_lacks(void)
 {
     begin(COMBAT_CHARACTER_OOFIE, 0);
@@ -527,7 +559,8 @@ static void load_level_refuses_what_the_preview_lacks(void)
     assert_error("{\"command\":\"load-level\",\"tier\":1,\"stageIndex\":2}", "unsupported stage 2 for tier 1");
     assert_error("{\"command\":\"load-level\",\"stageIndex\":-1}", "unsupported stage -1");
     assert_error("{\"command\":\"load-level\",\"character\":\"Calcium\"}", "unsupported character 'Calcium'");
-    assert_error("{\"command\":\"load-level\",\"map\":64}", "unsupported field 'map'");
+    assert_error("{\"command\":\"load-level\",\"map\":64}", "unsupported map 64");
+    assert_error("{\"command\":\"load-level\",\"map\":\"Desert\"}", "'map' must be an integer");
     assert_error("{\"command\":\"load-level\",\"path\":\"levels/x.json\"}", "unsupported field 'path'");
     assert(game.ticks == ticks && game.tier == 0 && !game.harness.assisted);
 }
@@ -539,6 +572,8 @@ static void survives_every_truncation_of_every_command(void)
         "{\"command\":\"teleport\",\"cell\":[3,4]}",
         "{\"command\":\"kill-enemies\",\"target\":\"all\"}",
         "{\"command\":\"interact\",\"type\":\"shrine\",\"maxDistance\":8.5,\"force\":false}",
+        "{\"command\":\"interact\",\"type\":\"encounter\"}",
+        "{\"command\":\"load-level\",\"map\":8,\"tier\":1}",
         "{\"command\":\"dismiss-levelup\",\"choice\":2}",
         "{\"command\":\"spawns\",\"enabled\":true}",
         "{\"command\":\"load-level\",\"character\":\"fox\",\"tier\":1,\"stageIndex\":1,\"seed\":-7}",
@@ -603,6 +638,8 @@ int main(int argc, char **argv)
     interact_takes_the_stage_portal_through_the_host();
     dismiss_levelup_picks_an_offer_or_reports_no_dialog();
     load_level_starts_a_run_for_a_character_tier_and_stage();
+    load_level_picks_the_map_by_the_pc_map_number();
+    interact_starts_an_encounter_when_the_player_stands_at_it();
     load_level_refuses_what_the_preview_lacks();
     survives_every_truncation_of_every_command();
     queue_runs_gameplay_commands(argv[1]);

@@ -361,14 +361,14 @@ Every command is named and shaped as on PC unless the notes column says otherwis
 
 | PC command | Vita queue | Notes |
 | --- | --- | --- |
-| `state` | works | `player.position` is `[x, z]`; the result adds `tier`, `stage`, `shield`, `finalArena`, `shrine` and `assisted`. |
+| `state` | works | `player.position` is `[x, z]`; the result adds `tier`, `stage`, `shield`, `finalArena`, `shrine`, `encounter` and `assisted`. |
 | `teleport` | works | `position` is two numbers or `cell` is the 15 by 15 Forest grid index; a three-number position is an error. |
 | `invulnerable`, `vulnerable` | works | Cleared by the next run start. |
 | `spawns` | works | `enabled` boolean; the next run start turns spawns back on. |
 | `kill-enemies` | works | Normal defeat rules apply; lists at most 8 entries. |
-| `interact` | works | `type` is one of `shrine`, `final-arena`, `portal`, `victory-exit`; `force` is an error. |
+| `interact` | works | `type` is one of `shrine`, `final-arena`, `portal`, `victory-exit`, `encounter`; `force` is an error. |
 | `dismiss-levelup` | works | `choice` out of range is an error and leaves the panel open. |
-| `load-level` | works, different arguments | Takes `character`, `tier`, `stageIndex` and `seed` instead of a level file. It bypasses unlock checks and saves progress. |
+| `load-level` | works, different arguments | Takes `character`, `map` (PC `eMap`: 1, 2 or 8), `tier`, `stageIndex` and `seed` instead of a level file. It bypasses unlock checks and saves progress. |
 | `dismiss-offers`, `kill` | no Vita equivalent | Answer `unknown command`. |
 | Editor commands | out of scope | Answer `unknown command`. |
 | `screenshot`, `quit`, input | not queue commands | Served by the `vita` MCP server's control-socket tools (`screenshot`, `press`, `quit`), not the queue. |
@@ -1120,7 +1120,7 @@ The editor's Load decides through `EditorLoadPlan`: a file with an authored play
 
 ## Spawning a chosen enemy
 
-`run.py spawn-enemy <name>` places one `EnemyData` (matched by asset name, case-insensitive: `Mummy`, `Pharaoh1`, `GhostKingData`, `Miniboss_SkeletonKing`; list them with `query-objects EnemyData --fields name`) through `EnemyManager.SpawnEnemy`. `--distance` (default 10, above 0 and at most 200) is horizontal units ahead along the gameplay camera's heading, `--count` (1 to 20) spreads that many 4 units apart, `--lateral` shifts the whole group sideways (negative is the camera's left), and `--boss` sets the game's Boss flag so the health bar and boss rules apply. Each spawn is at the player's height; the reply lists the ids and positions. A spawn at `--distance 0.1` with a `--lateral` offset sits at the player's camera depth, which is what makes pixel heights comparable at matched depth.
+`run.py spawn-enemy <name>` (MCP `spawn_enemy`; `run.py final-stage` is MCP `final_stage`) places one `EnemyData` (matched by asset name, case-insensitive: `Mummy`, `Pharaoh1`, `GhostKingData`, `Miniboss_SkeletonKing`; list them with `query-objects EnemyData --fields name`) through `EnemyManager.SpawnEnemy`. `--distance` (default 10, above 0 and at most 200) is horizontal units ahead along the gameplay camera's heading, `--count` (1 to 20) spreads that many 4 units apart, `--lateral` shifts the whole group sideways (negative is the camera's left), and `--boss` sets the game's Boss flag so the health bar and boss rules apply. Each spawn is at the player's height; the reply lists the ids and positions. A spawn at `--distance 0.1` with a `--lateral` offset sits at the player's camera depth, which is what makes pixel heights comparable at matched depth.
 
 Measuring actor sizes this way works best like this: load the map, `editor off`, `invulnerable`, `spawns off`, `freeze` at once (a stationary frame; a free player slides on slopes), spawn, wait about two seconds, `screenshot`. Spawning while frozen renders ordinary enemies; bosses and ghosts need about a second of `resume` before `freeze` to finish their spawn-in. Desert is a flat plane with heavy fog on some seeds and a wobbling player height on others; `--seed 1` gave an open dune that framed four bosses at once. Forest's start valley is too narrow for bosses beyond about 15 units. Enemy sizes do not depend on the map, so the Forest start is fine for ordinary enemies.
 
