@@ -19,6 +19,8 @@ import lift_probe as lp
 import lift_reloc as rl
 import lift_runtime
 import lift_sdk
+import lift_startup
+import lift_startup_probe
 import pcode_lift as pl
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -312,7 +314,8 @@ def main(argv: list[str] | None = None) -> int:
     editor = args.unity_editor or lift_exports.find_editor(args.unity_version)
     exports, exports_manifest = lift_exports.load(editor, il2cpp_exports(image))
     stubs = import_stubs(names, image, entries, bound.aborts, tls_image=lift_abi.tls_image(elf, raw), exports=exports)
-    ctx["host_source"] = stubs["source"] + bound.source
+    hooks = lift_startup_probe.startup_hooks(elf.dynamic, sections, plan.patches, set(entries))
+    ctx["host_source"] = stubs["source"] + bound.source + lift_startup.source(hooks)
     summary = link_image(ctx, parts, plan, lambda wanted: section_images(elf, raw, sections, wanted), args.jobs)
     written = write_relocation_report(
         args.out, image, plan, section_images(elf, raw, sections, set(summary["data_sections"])), bound, inv["sha"]

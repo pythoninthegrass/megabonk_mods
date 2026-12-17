@@ -145,6 +145,25 @@ int il2cpp_init(const char *name) {
     assert_host_reaped(result)
 
 
+def test_startup_hook_abort_during_load_is_diagnosed(tmp_path, inputs):
+    image = fixture_image(
+        tmp_path,
+        dummy_exports()
+        + """
+#include <stdio.h>
+#include <stdlib.h>
+__attribute__((constructor)) static void startup(void) {
+    fputs("lift_startup: guest stack imbalance in sub_2000\\n", stderr);
+    abort();
+}
+""",
+    )
+    result = run(tmp_path, inputs, image)
+    assert result["status"] == "host_signal"
+    assert result["phase"] == "dlopen"
+    assert result["stop"] == "lift_startup: guest stack imbalance in sub_2000"
+
+
 def test_timeout_kills_host_and_helper(tmp_path, inputs):
     image = fixture_image(
         tmp_path,
