@@ -4,7 +4,7 @@ title: Match PC on-screen actor scale across Vita levels
 status: In Progress
 assignee: []
 created_date: '2026-12-16T15:48:22Z'
-updated_date: '2026-12-17 01:03'
+updated_date: '2026-12-17 01:46'
 labels:
   - ps-vita
   - vita-delivery
@@ -14,7 +14,6 @@ documentation:
   - docs/vita-offline.md
   - docs/vita-runtime.md#combat-with-focus-free-emulator-controls
 parent_task_id: TASK-084.05
-type: feature
 ordinal: 384000
 ---
 
@@ -49,6 +48,10 @@ The offline preview draws user art at graybox actor sizes, so actors can appear 
 2026-12-16: The PC reference host is the Apple-silicon Mac with the CrossOver Steam bottle (macOS 27.2.1). The pinned game failed to start (wineserver crash) until Rosetta 2 was reinstalled after the OS upgrade; after that task game:run and the harness work. relaunch printed leftover-Wine-process notices and then the game quit on a stale queued quit; clearing harness/{commands,processing,results,done,rejected} and launching with task game:run, then load levels/example-forest.mblevel.json, editor off, works. Pulled pc-*.png and camera-match notes from the other Mac into .tools/. Existing captures give rough player heights (about 0.22 of viewport height at follow distance 12, about 0.16 at 14.9 with pitch 20, skateboard included). query-objects on SkinnedMeshRenderer/Renderer with --fields bounds --depth 1 returns world-space bounds, so actor heights can be read in world units and projected with the verified camera model instead of measured from pixels. Screen is 2560x1440; no enemy or Lil Bark ratios recorded yet.
 
 2026-12-16 PC Forest size measurements (pinned build, 2560x1440 frames in .tools/evidence/pc-scale/; pixel heights read by eye, approximate). Player (Tony, skateboard included) is about 190-250 px depending on follow distance. Goblins (Enemy1, rendererScale 1.1-1.25): about 0.95-1.1x player height at matched depth (forest-sidebyside-01). Stone Golem (Miniboss_Golem, rendererScale 1.2): about 3.3x player, hunched pose, feet rows 905 vs 915 (forest-golem-01). Lil Bark (EntStage1, rendererScale 1.6) at run clock 4:54, frame forest-lilbark-04 with coordinate overlay: player (252,-38,203), boss (248,-28,186), horizontal separation 17.5; follow distance 15.34 from the documented formula, pitch assumed 0 and yaw aligned, so boss depth about 32.8 vs player 15.3 (ratio 2.14); boss 530 px vs player 195 px gives about 5.8x player height (+-15%). The overlay places the boss origin 10 units above the player's ground level, consistent with an origin at mid-height of a roughly 20-unit-tall model. Renderer and skinned/baked-mesh bounds are padded and unattributed, so they are not used for sizes. EnemyData rendererScale/colliderRadius/overrideHeight were read live (53 rows) and are usable as within-family multipliers. Tools: run.freeze/run.resume and ui.coordinates in the console; harness resume. Only Forest was measured; Desert, Graveyard and the final arena remain open.
+
+2026-12-16 Forest scale implemented (commit 26cf20e). vita/combat/actor_scale.c holds a presentation-only height table (player 1.35, goblin-sized 1.0x, ghost 0.55x vertical, boss 5.8x), used by render.c for offline sprites and for non-boss graybox boxes; the boss box keeps its old size because unclipped boxes are dropped whole at the near plane. test_actor_scale.c (tests/test_vita_actor_scale.py) projects each size through the camera model within 20 percent of the PC numbers; it was red on the old goblin ratio (0.68 vs 1.0) before the table. Desktop offline fixtures and the camera tests pass. task check fails only on 5 test_kf1_lighting tests that need the gitignored .tools/kf1/export/KF-MountainPass.t3d, missing on this box. Vita3K (control-patched copy, harness-assisted loads and teleports, so framing only): Fox sprite about 85 px of 544 (0.156) vs 0.174 PC at follow 12; graybox enemies read player-sized or larger; a placeholder enemy.boss sprite is grounded but its top leaves the frame at the preview's fixed pitch 20 with the player 6.5 units from the shrine. The boss position is not in the harness state, so its distance is unconfirmed. Open: ghost presentation (PC ghosts fly horizontally, length 2 to 2.5x), boss framing at pitch 20, Lil Bark art, and a played (not assisted) route. Desert, Graveyard and the final arena stay blocked; AC #1 to #3 left unchecked. Evidence is in ignored .tools/vita-offline-scale-evidence/.
+
+2026-12-16 Decisions applied: ghost length 2.5x the player (sprite stretched sideways, not drawn in flight orientation) and boss shrunk from 5.8x to 3.75x because a 5.8x boss crops at the preview's fixed pitch 20 at the PC separation (model top y -24; 4.0x left the top at the HUD edge in Vita3K, 3.75x leaves it at y 84). Fixtures now check ghost length and that the boss lies between the golem (3.3) and Lil Bark (5.8) heights with its top 80 px below the frame top; red first on the ghost length (0.36 vs 2.5) and on the 4.0 boss (head 71 < 80). Ghost graybox box depth is capped at its height so the wide box does not reach the near plane; the test_forest_play fixture probe for ghost kinds moved to height 0.2 (front face). task check passes with the KF1 export files (KF-MountainPass.t3d, Terrain_Main.bmp, mesh_coverage.py, t3d_refs.py) copied into ignored .tools/kf1/export/ from the other Mac. The shrunk boss and the wide ghost were not re-captured in Vita3K after the final 3.75 value; the 4.0 boss was captured. Ghosts appear only in the final swarm and were never captured in Vita3K.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
