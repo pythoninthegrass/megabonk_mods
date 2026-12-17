@@ -5,7 +5,9 @@
 #define PLAYER_HALF_WIDTH 0.38f
 #define NORMAL_HEIGHT_RATIO 1.0f
 #define GHOST_HEIGHT_RATIO 0.55f
-#define BOSS_HEIGHT_RATIO 5.8f
+// Lil Bark measures 5.8 on the PC; the preview's fixed 20 degree pitch crops that, so the boss is shorter.
+#define BOSS_HEIGHT_RATIO 3.75f
+#define GHOST_LENGTH_RATIO 2.5f
 #define NORMAL_ASPECT 0.326f
 #define BOSS_ASPECT 0.344f
 
@@ -29,7 +31,7 @@ ActorSpriteSize actor_sprite_size_enemy(CombatEnemyKind kind)
     case COMBAT_ENEMY_GREATER_GHOST:
     case COMBAT_ENEMY_GHOST_PURPLE:
     case COMBAT_ENEMY_GHOST_RED:
-        return sized(GHOST_HEIGHT_RATIO, NORMAL_ASPECT);
+        return (ActorSpriteSize){PLAYER_HEIGHT * GHOST_LENGTH_RATIO / 2, PLAYER_HEIGHT * GHOST_HEIGHT_RATIO};
     case COMBAT_ENEMY_NORMAL:
     default:
         return sized(NORMAL_HEIGHT_RATIO, NORMAL_ASPECT);

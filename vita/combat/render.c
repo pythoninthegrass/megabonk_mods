@@ -652,8 +652,8 @@ static bool draw_world(const Combat *game, const CombatView *view)
         if (kind >= sizeof enemy_sprites / sizeof enemy_sprites[0] ||
             !queue_sprite(&scene, &sprites[enemy_sprites[kind]], game->enemies[i].position, 0, sprite_size.half_width,
                 sprite_size.height))
-            box(&scene, game->enemies[i].position, 0, box_size.half_width, box_size.height, box_size.half_width,
-                enemy_color(&game->enemies[i]));
+            box(&scene, game->enemies[i].position, 0, box_size.half_width, box_size.height,
+                fminf(box_size.half_width, box_size.height), enemy_color(&game->enemies[i]));
     }
 #ifdef COMBAT_FOREST_RUN
     if (scene.forest) {

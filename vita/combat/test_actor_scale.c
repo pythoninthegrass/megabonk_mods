@@ -11,10 +11,14 @@ enum { PC_FRAME_HEIGHT = 1440 };
 #define PC_TOLERANCE 0.20f
 #define PC_GOBLIN_TO_PLAYER 1.0f
 #define PC_GHOST_VERTICAL_TO_PLAYER 0.55f
-// Lil Bark frame at run clock 4:54: follow distance 15.34, pitch 0, boss origin 17.5 PC units ahead, 530 px tall.
+// Lil Bark frame at run clock 4:54: follow distance 15.34, boss origin 17.5 PC units ahead of the player.
 #define PC_LIL_BARK_RUN_SECONDS 294.0f
 #define PC_LIL_BARK_DISTANCE 17.5f
-#define PC_LIL_BARK_PIXELS 530.0f
+#define PC_GOLEM_TO_PLAYER 3.3f
+#define PC_LIL_BARK_TO_PLAYER 5.8f
+#define PC_GHOST_LENGTH_TO_PLAYER 2.5f
+// The boss top must clear the HUD bar (bottom at 60) by a margin; the preview pitch is fixed at 20 degrees.
+#define HUD_BOTTOM 80.0f
 
 static void expect_near(float actual, float expected, float tolerance, const char *what)
 {
@@ -58,12 +62,31 @@ static void test_enemies_match_pc_ratios(void)
         PC_GHOST_VERTICAL_TO_PLAYER * PC_TOLERANCE, "ghost vertical extent to player");
 }
 
-static void test_boss_matches_pc_lil_bark_frame(void)
+static void test_ghost_length_matches_pc(void)
 {
-    const float pc = PC_LIL_BARK_PIXELS / PC_FRAME_HEIGHT;
-    const float vita = projected_fraction_at(actor_sprite_size_enemy(COMBAT_ENEMY_BOSS),
-        PC_LIL_BARK_DISTANCE / CAMERA_PC_UNITS_PER_WORLD, 0, PC_LIL_BARK_RUN_SECONDS);
-    expect_near(vita, pc, pc * PC_TOLERANCE, "boss height fraction at the Lil Bark frame");
+    const ActorSpriteSize ghost = actor_sprite_size_enemy(COMBAT_ENEMY_GHOST);
+    const float ratio = 2 * ghost.half_width / actor_sprite_size_player().height;
+    expect_near(ratio, PC_GHOST_LENGTH_TO_PLAYER, PC_GHOST_LENGTH_TO_PLAYER * PC_TOLERANCE, "ghost length to player");
+}
+
+static void test_boss_is_between_golem_and_lil_bark_and_uncropped(void)
+{
+    const ActorSpriteSize boss = actor_sprite_size_enemy(COMBAT_ENEMY_BOSS);
+    const float ratio = boss.height / actor_sprite_size_player().height;
+    if (ratio < PC_GOLEM_TO_PLAYER || ratio > PC_LIL_BARK_TO_PLAYER) {
+        fprintf(stderr, "FAIL: boss to player %f outside %f to %f\n", ratio, PC_GOLEM_TO_PLAYER, PC_LIL_BARK_TO_PLAYER);
+        exit(1);
+    }
+    CameraPose pose;
+    camera_pose((CameraVec){0, 0, 0}, 0, CAMERA_PITCH_DEFAULT, PC_LIL_BARK_RUN_SECONDS, CAMERA_PC_UNITS_PER_WORLD, &pose);
+    const float ahead = PC_LIL_BARK_DISTANCE / CAMERA_PC_UNITS_PER_WORLD;
+    float x = 0, feet_y = 0, head_y = 0, depth = 0;
+    if (!camera_project(&pose, (CameraVec){0, 0, -ahead}, &x, &feet_y, &depth) ||
+        !camera_project(&pose, (CameraVec){0, boss.height, -ahead}, &x, &head_y, &depth) || head_y < HUD_BOTTOM ||
+        feet_y > CAMERA_HEIGHT) {
+        fprintf(stderr, "FAIL: boss is cropped at the PC separation (head %f, feet %f)\n", head_y, feet_y);
+        exit(1);
+    }
 }
 
 static void test_every_enemy_kind_has_a_size(void)
@@ -81,7 +104,8 @@ int main(void)
 {
     test_player_matches_pc_fraction();
     test_enemies_match_pc_ratios();
-    test_boss_matches_pc_lil_bark_frame();
+    test_ghost_length_matches_pc();
+    test_boss_is_between_golem_and_lil_bark_and_uncropped();
     test_every_enemy_kind_has_a_size();
     printf("test_actor_scale: ok\n");
     return 0;

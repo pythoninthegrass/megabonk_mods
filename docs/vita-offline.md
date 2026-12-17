@@ -110,19 +110,19 @@ On-screen actor size is a presentation table, `vita/combat/actor_scale.c`, separ
 | --- | --- | --- |
 | Player, skateboard included | 190 to 250 px (0.13 to 0.17 of the frame), tracking 1 / follow distance | 1.35 |
 | Goblin-sized enemy | 0.95 to 1.1 times the player at matched depth | 1.0 times the player |
-| Ghost | vertical extent about 0.55 times the player | 0.55 times the player |
-| Lil Bark (rendererScale 1.6) | 530 px at run clock 4:54, follow distance 15.34, pitch 0, boss 17.5 PC units from the player; about 5.8 times the player in world height | 5.8 times the player |
+| Ghost | vertical extent about 0.55 times the player, length about 2 to 2.5 times | 0.55 times the player tall, 2.5 times the player's height wide |
+| Lil Bark (rendererScale 1.6) | 530 px at run clock 4:54, follow distance 15.34, pitch 0, boss 17.5 PC units from the player; about 5.8 times the player in world height | 3.75 times the player |
 
 Stone Golem measured about 3.3 times the player but is not in the preview. Renderer, skinned-mesh and baked-mesh bounds are padded and unattributed, so none of the heights come from them. `EnemyData` `rendererScale` values are usable only as multipliers within one enemy family.
 
-`tests/test_vita_actor_scale.py` runs `vita/combat/test_actor_scale.c`. It projects each size through the camera model: the player and enemies at matched depth with the preview's pitch, and the boss at the Lil Bark frame's follow distance, pitch and separation.
+`tests/test_vita_actor_scale.py` runs `vita/combat/test_actor_scale.c`. It projects each size through the camera model at matched depth with the preview's pitch, checks the ghost's length, and requires the boss to sit between the Stone Golem (3.3) and Lil Bark (5.8) in height and to stay uncropped, with its top 80 px below the frame top, at the Lil Bark frame's follow distance and separation.
 
 The table drives sprites in the offline preview only; the forest, combat and profile builds keep their sizes. In the preview it also sizes graybox boxes for regular enemies and ghosts, so they read at the same scale without art. The graybox boss box keeps its old size: the box path does not clip against the near plane, so a box as tall as the boss sprite disappears whole when it reaches the camera.
 
 #### Remaining differences
 
-- Ghosts fly horizontally on the PC, with a length of about 2 to 2.5 times the player. The preview draws a camera-facing upright quad at the measured vertical extent. The length is not reproduced, and how to present it is undecided.
-- Without a Lil Bark sprite the boss is graybox at the old size. A user-supplied `enemy.boss` sprite draws at 5.8 times the player. At the preview's fixed pitch of 20 it is grounded but its top leaves the frame at the PC separation; the PC frame was at pitch 0. The boss is also shared with the final arena.
+- Ghosts fly horizontally on the PC. The preview draws a camera-facing quad at the measured vertical extent and 2.5 times the player's height wide, so upright ghost art is stretched sideways and ghosts are not drawn in flight orientation.
+- The boss is 3.75 times the player instead of the measured 5.8. At the preview's fixed pitch of 20 a 5.8 times boss at the PC separation (17.5 PC units) puts its top off the frame; at 3.75 the top stays below the HUD bar. Without a Lil Bark sprite the boss is graybox at the old size, and the boss is shared with the final arena.
 - Regular Forest enemies and the greater ghost have no art in the export, so they are graybox boxes.
 - Desert and Graveyard are not in the preview, and the final-arena boss is reachable only through a played Tier 3. Their scale is unmeasured.
 - The Vita3K checks used harness-assisted loads and teleports, which show framing only; they are not a played route.

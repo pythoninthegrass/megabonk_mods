@@ -134,7 +134,7 @@ static void check_manifest(const char *directory)
     for (unsigned kind = COMBAT_ENEMY_NORMAL; kind <= COMBAT_ENEMY_GHOST_RED; ++kind) {
         game->enemies[0] = (CombatEnemy){target, 1, kind};
         CHECK(render_frame(game, &view));
-        check_world_color(game, &view, target, kind == COMBAT_ENEMY_BOSS ? 1.6f : 0.47f,
+        check_world_color(game, &view, target, kind == COMBAT_ENEMY_BOSS ? 1.6f : kind == COMBAT_ENEMY_NORMAL ? 0.47f : 0.2f,
                           fallback && enemy_fallback[kind] ? front_shade(enemy_fallback[kind]) : sprite_color(5 + kind));
     }
     game->enemies[0] = (CombatEnemy){target, 1, COMBAT_ENEMY_BOSS};
