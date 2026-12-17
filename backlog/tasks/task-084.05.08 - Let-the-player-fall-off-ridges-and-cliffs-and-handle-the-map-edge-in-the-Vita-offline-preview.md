@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-17 05:14'
-updated_date: '2026-12-17 17:05'
+updated_date: '2026-12-17 17:16'
 labels:
   - ps-vita
   - vita-delivery
@@ -68,6 +68,8 @@ CHECKS: uv run pytest tests -k vita 65 passed; task vita:offline:desktop clean; 
 SUPERSEDED: the earlier MAP BOUNDARY block (undetermined) is replaced by MAP EDGE and its consequence for AC4, the VITA MAPPING decision was taken (proportional, 6 hits per 100 points, shield first, health floor 1), and the IMPLEMENTED block's played check is the PLAYED CHECK block.
 
 JUMP RETUNE (maintainer decision: the preview follows the shipped code). GetJumpForce (RVA 0x33D2F0) is rigidbody mass x JumpHeight stat x 1.0 (1.4 only while isUnderwater, +0xE0), with no character-specific branch; Jump (0x33EB10) applies the 1.5x and 0.5x impulses already recorded. Tony's total is 7 + 3 = 10, so a 20 m/s launch, 0.11494 per tick in the preview, apex about 2.25 world units; the earlier 22 m/s came from one live run where items can raise the stat. The preview still uses this one jump for every character; per-character launch (twice 7 + the character's JumpHeight bonus: Sir Oofie 14, Fox 16, CL4NK 18 m/s) is the shipped behavior and is not implemented.
+
+PER-CHARACTER JUMP (maintainer decision). The preview launch speed is now combat_jump_speed: twice (7 + the character's JumpHeight bonus) PC units per second, so Sir Oofie 14, Fox 16, CL4NK 18 and Tony 20 m/s (apex 1.1, 1.44, 1.82 and 2.25 world units); this supersedes the single-jump remark in JUMP RETUNE. Fixture: launch_speed_follows_each_characters_jump_height in test_offline_jump.c, red first (undeclared function). Re-run after the change: pytest -k vita 65 passed, task vita:offline:desktop clean. The Vita3K played check predates this change; its jump run (w4) used the shared 22/20 m/s speed.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
