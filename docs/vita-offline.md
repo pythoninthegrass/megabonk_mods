@@ -151,25 +151,21 @@ jq -er '.slots[].file' "$manifest" > "$files" &&
 
 The manifest is a JSON object with a `slots` array. Each entry needs a `slot` string from the table below and a `file` string giving the case-sensitive path to a standalone PNG relative to `art/`. Use one entry per slot. Slot names and file paths must fit in 63 bytes each, and the loader reads up to 32 entries. Use PNGs with visible pixels; RGBA with a transparent background works for cutout sprites. The loader uses `slots`; `fallbacks` is audit metadata.
 
-To add a user-owned Lil Bark sprite, copy it as `LilBark.png` into the staging directory and append this object to `slots` in the staged manifest:
+Lil Bark and Fox are rendered from the installed game's models, not from the art export. `task vita:offline:sprites` runs `scripts/render_vita_sprites.py`, which reads the pinned build's `Megabonk_Data` (the game install `scripts/game_paths.py` resolves, or `--data-dir`) with UnityPy and writes `LilBark.png` and `FoxWizard.png`, 256 pixels tall, into `.tools/vita-offline/sprites/`. Copy them into the staging directory, then replace the `character.fox` entry in the staged manifest and add the boss entry:
 
 ```json
 {"slot": "enemy.boss", "file": "LilBark.png"}
+{"slot": "character.fox", "file": "FoxWizard.png"}
 ```
 
-If you have the game model instead of a sprite, render an upright, orthographic billboard on a transparent background using the `Ent` mesh with its original UVs and the `m_ent1` material's `Ent1` albedo. In the pinned build both live in `sharedassets1.assets`: `Mesh` `Ent` (path id 1900, 2010 vertices, 13.8 units tall with Z up and about 11.1 wide, so 22 units at the stage boss's `rendererScale` of 1.6) and `Texture2D` `Ent1` (path id 546, 128 by 128). Export both with UnityPy, project along the Y axis (the face and blue eyes are on the -Y side) with a z-buffer and nearest-neighbor texture sampling, and save a 256 pixel tall RGBA PNG. The result is 0.80 wide per unit of height, which is the boss sprite's aspect.
+Each sprite is an upright, orthographic billboard on a transparent background, with a z-buffer and nearest-neighbor texture sampling, seen from the -Y side of the model, which is its front. UnityPy negates x on export, so +X is on the viewer's right; without that the sprite comes out mirrored. The pinned build's assets are:
 
-The same method renders Fox: in the pinned build `Mesh` `FoxWizard` (`sharedassets1.assets`, path id 1831, 2577 vertices, 4.4 units tall with Z up) with `Texture2D` `Fox_Default` (`sharedassets0.assets`, path id 77, 256 by 256), which `m_fox_default` uses. Its front is on the -Y side. Stage the 256 pixel tall result as the `character.fox` file; it is 0.58 wide per unit of height. The raw `Ent1.png` texture sheet and `psd_boss.png` skull icon are unsuitable as actor sprites. The current preview shares `enemy.boss` across the stage and final bosses, so a Lil Bark override also appears in the final arena.
+| Sprite | Mesh | Texture | Mesh size (Z up) | Width per unit of height |
+| --- | --- | --- | --- | --- |
+| Lil Bark | `Ent`, `sharedassets1.assets` path id 1900, 2010 vertices | `Ent1`, `sharedassets1.assets` path id 546, 128 by 128, used by `m_ent1` | 13.8 tall, 11.1 wide; 22 units at the stage boss's `rendererScale` of 1.6 | 0.80 |
+| Fox | `FoxWizard`, `sharedassets1.assets` path id 1831, 2577 vertices | `Fox_Default`, `sharedassets0.assets` path id 77, 256 by 256, used by `m_fox_default` | 4.4 tall | 0.58 |
 
-| Rendered kind | Manifest slots | Frozen manifest |
-| --- | --- | --- |
-| Selected character | `character.fox`, `character.cl4nk`, `character.sir_oofie`, `character.tony` | `Fox.png` and `Clank1.png`; Sir Oofie and Tony McZoom use graybox. |
-| Forest enemies | `enemy.ghost`, `enemy.ghost_purple`, `enemy.ghost_red`, `enemy.ghost_greater`, `enemy.normal` | `GhostDefault.png`, `GhostPurple.png`, and `GhostRed.png`; greater ghosts and the normalized Forest pool use graybox. |
-| Stage and final boss | `enemy.boss` | Both use graybox without an override. The [first Forest stage boss](level-format.md#mixed-bosses-and-lava) is Lil Bark (`EEnemy.Ent1`). |
-| Pickups and projectiles | `drop.xp`, `projectile.dagger` | XP orbs and Wireless Dagger projectiles use graybox. |
-| Portals | `portal.normal`, `portal.final` | `BossPortalNormal.png` covers stage transitions and the standalone Forest exit; `BossPortalFinal.png` covers the final arena entrance and victory exit. |
-| Trees | `deco.tree` | `b_tree_Color.png` covers trees drawn in the legacy arena. |
-| Equipped weapon HUD | `weapon.sword`, `weapon.revolver`, `weapon.firestaff` | `Sword.png`, `Revolver.png`, and `Firestaff.png`. The weapon name remains visible with or without an icon. |
+The raw `Ent1.png` texture sheet and `psd_boss.png` skull icon are unsuitable as actor sprites. The current preview shares `enemy.boss` across the stage and final bosses, so a Lil Bark override also appears in the final arena. `tests/test_vita_render_sprites.py` covers the rasterizer on synthetic meshes, and renders both sprites when the game and UnityPy are present (`uv run --with UnityPy pytest tests/test_vita_render_sprites.py`).
 
 ### Install the preview and art
 

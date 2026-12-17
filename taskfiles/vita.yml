@@ -11,6 +11,11 @@ tasks:
     cmds:
       - uv run python scripts/build_vita_offline_assets.py "${VITA_MEGABONK_DATA_DIR:-$HOME/git/megabonk_data}/src/art"
 
+  offline:sprites:
+    desc: Render the Lil Bark and Fox sprites from the installed game into .tools/
+    cmds:
+      - uv run --with UnityPy python scripts/render_vita_sprites.py .tools/vita-offline/sprites
+
   offline:
     desc: Build and validate the offline starter preview VPK
     cmds:
