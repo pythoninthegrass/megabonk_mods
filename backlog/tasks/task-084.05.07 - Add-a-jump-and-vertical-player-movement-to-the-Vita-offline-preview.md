@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.07
 title: Add a jump and vertical player movement to the Vita offline preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-17 05:14'
-updated_date: '2026-12-17 06:48'
+updated_date: '2026-12-17 06:56'
 labels:
   - ps-vita
   - vita-delivery
@@ -46,6 +46,12 @@ Stock jump on the pinned build (agent measurement; disassembly of GameAssembly w
 
 Implemented in commit a662067 on feat/vita-jump: Combat gains player_height and player_velocity, CombatInput gains jump (offline build only), tick_vertical in combat.c, a latched Cross press in main.c that only counts while a run is in play, camera and player sprite follow the height, harness state reports it, controls text names Cross: Jump. Fixtures written red first (compile red on the missing fields): test_offline_jump.c (height follows the surface while walking; jump leaves the ground and lands exactly on the surface; second jump in the air refused; refused in the upgrade, defeat and exit phases; a jump down a ramp lands on the lower ground) and the desktop fixtures (Cross jumps once during play; the press that starts a run does not jump). AC4: no horizontal, aim, contact or spawn code reads the height, all earlier fixtures pass unchanged, and a no-jump run keeps the height on the surface every tick; there is no old-code baseline to compare against tick for tick. Verified: uv run pytest tests -k vita (64 passed), task vita:offline:desktop, the COMBAT_HARNESS desktop build, task check exit 0. Played check in patched Vita3K (isolated profile, dev build, Sir Oofie, real Cross press): before the jump the harness state read height 0.00, in the air the player stayed at screen center while the ground dropped beneath, and after landing the frame matched the before frame and the state read height 0.00 again. The jump itself was not timed against the PC. Evidence under .tools/evidence/camera-pitch (j-sheet.png).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Cross jumps in the Vita offline preview. The player has a feet height and vertical speed; a jump lands exactly on the terrain surface, and presses that start a run, confirm a level-up or come in the air do nothing. Jump speed and gravity are the PC values (measured gravity and impulse formula, inferred base JumpHeight) scaled to the preview. Collision, aiming, contact and spawning ignore the height; the camera, player sprite and harness state follow it. Verified with host and desktop fixtures, task check and a played check in patched Vita3K. Jump buffer, coyote time and air control are undetermined and not modeled. A PC-accurate jump cannot clear a terrace wall, so ridges still go through ramp tiles.
+<!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
