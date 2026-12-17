@@ -1,0 +1,45 @@
+---
+id: TASK-084.05.06
+title: >-
+  Let the player adjust the camera pitch and distance in the Vita offline
+  preview
+status: To Do
+assignee: []
+created_date: '2026-12-17 05:14'
+labels:
+  - ps-vita
+  - vita-delivery
+dependencies: []
+parent_task_id: TASK-084.05
+priority: high
+ordinal: 393000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+The offline preview (MBVK00009) draws the PC third-person camera, but only yaw is adjustable (L and R turn the view during a run). Pitch is fixed at 20 degrees and nothing else can be changed, so a manual playtest cannot frame ridges, enemies above or below the player, or the boss at distance. The maintainer cannot finish a manual playtest until the camera has basic platformer-style controls.
+
+Context for a fresh session: the camera model, its PC measurements and the fixed-pitch difference are in docs/vita-offline.md under Camera (PC reference, Vita camera, Differences from the PC). Code is vita/combat/camera.c with fixtures in vita/combat/test_camera.c and tests/test_vita_camera.py; the view-level yaw lives in CombatView and is applied to move and aim input in main.c. On the PC, pitch is mouse-controlled, clamped to -40 to 75 degrees, and starts at 0. The right stick currently aims the weapon in the preview, so the control mapping for pitch needs a maintainer decision before implementation (aim and look may need to share the stick, or look may move to another input). In Vita3K the keyboard maps aim to I J K L, L1 and R1 to Q and E.
+
+Decision to record first: which Vita inputs adjust pitch (and distance, if included), and whether aim keeps the right stick. Camera input must not change movement, hitboxes, ranges or spawning, matching how yaw works today. Presentation-only actor sizes in vita/combat/actor_scale.c stay independent of the camera.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The maintainer's decision on which inputs control pitch, and what happens to right-stick aim, is recorded in the task notes before implementation starts.
+- [ ] #2 During a run the player can raise and lower the camera pitch within the PC clamp of -40 to 75 degrees; the player stays at the screen center for every pitch tested.
+- [ ] #3 Camera adjustments never change movement speed or direction semantics, aiming, hitboxes, ranges or spawning, covered by a host fixture comparing a run with and without camera input.
+- [ ] #4 Pitch resets to the documented start value when a run starts, and a harness teleport or load does not leave a stale pitch.
+- [ ] #5 The HUD or character screen controls text names the new camera inputs.
+- [ ] #6 Host fixtures cover pitch limits, reset on run start and the projection at several pitches, written red first, and task vita:offline:desktop passes.
+- [ ] #7 docs/vita-offline.md Camera section is updated, including the removal of the fixed-pitch difference, and a played check on normal controller input in patched Vita3K with an isolated profile shows the view tilt and the player staying centered.
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 task check passes
+- [ ] #2 Tests written first for testable logic
+- [ ] #3 Docs updated
+- [ ] #4 Conventional commit with no attribution
+<!-- DOD:END -->
