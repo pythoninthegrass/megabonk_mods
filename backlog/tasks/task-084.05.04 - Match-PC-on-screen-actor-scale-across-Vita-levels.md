@@ -4,7 +4,7 @@ title: Match PC on-screen actor scale across Vita levels
 status: In Progress
 assignee: []
 created_date: '2026-12-16T15:48:22Z'
-updated_date: '2026-12-17 02:03'
+updated_date: '2026-12-17 02:13'
 labels:
   - ps-vita
   - vita-delivery
@@ -56,6 +56,8 @@ The offline preview draws user art at graybox actor sizes, so actors can appear 
 2026-12-16 Lil Bark art: Mesh Ent (path id 1900) and Texture2D Ent1 (546) read from sharedassets1.assets with UnityPy, rendered as an orthographic front billboard (face on the -Y side) at 256 px tall into .tools/lilbark/LilBark.png and staged as enemy.boss in the local art manifest; boss sprite aspect set to 0.80 to match. Mesh is 13.8 tall x 11.1 wide, 22 units at rendererScale 1.6, matching the PC overlay estimate. Vita3K recapture (harness-assisted): feet y 230, horn tips y 68 (about 0.30 of the frame) at the PC-style separation, grounded and uncropped; at about 3.5 units it stays below the HUD bar. Evidence in .tools/vita-offline-scale-evidence/lilbark/. Still open: played route, ghost capture, other levels.
 
 2026-12-16 Fox: PC comparison first. Added a dev-only fox name to DevCharacter (ECharacter.Fox 0, test first) and loaded Forest as Fox on the PC build, frozen at run start: 293 px (0.203 of the 1440 px frame) hat tip to boots, about 4.4 PC units, 1.17x Tony; frame .tools/evidence/pc-scale/fox-02.png shows the dark skin and a held staff. The old Vita Fox (Fox.png icon) was 85 px of 544 (0.156) and a different look. Rendered the game's FoxWizard mesh (sharedassets1 path id 1831, 4.4 tall) with Fox_Default (sharedassets0 path id 77) front-on at 256 px into .tools/fox/FoxWizard.png and staged it as character.fox. actor_scale.c now sizes Fox at 1.13x the default player (fixture red on the 1.0 value first). Vita3K (harness-assisted): hat tip y 225, boots y 323, 98 px of 544 (0.180) vs 0.203 PC, about 11 percent under, inside the 20 percent tolerance (PC frame at pitch 0, Vita at 20). Side-by-side in .tools/vita-offline-scale-evidence/fox/pc-vs-vita.png. Differences: default blue skin vs the dark skin in the PC frame, bind pose with arms out, no staff. Other characters unmeasured. task check passes.
+
+2026-12-16 Sprite script committed: scripts/render_vita_sprites.py (task vita:offline:sprites, UnityPy via uv run --with) renders LilBark.png and FoxWizard.png into .tools/vita-offline/sprites/. The earlier ad hoc renders were mirrored (UnityPy negates x on export and the renderer flipped it again); against the PC Fox frame the device is in the viewer-right hand, which the script now matches. Output is the exact mirror of the earlier files, restaged in the local art directory; the Vita3K Lil Bark and Fox frames already recorded were taken with the mirrored sprites and were not retaken (size and framing are unaffected). tests/test_vita_render_sprites.py covers the rasterizer on synthetic meshes and renders both sprites when the game and UnityPy are present.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
