@@ -451,10 +451,35 @@ static void hit_enemy(Combat *game, unsigned target, unsigned damage)
     }
 }
 
+#ifdef COMBAT_OFFLINE
+// Points the aim at the nearest live enemy within reach, the lowest slot on a tie; otherwise the aim is unchanged.
+static void aim_at_nearest(Combat *game, float reach)
+{
+    float nearest = INFINITY;
+    CombatVec best = {0};
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!game->enemies[i].hp)
+            continue;
+        const CombatVec delta = subtract(game->enemies[i].position, game->player);
+        const float distance = length_squared(delta);
+        if (distance > 0 && distance < nearest) {
+            nearest = distance;
+            best = delta;
+        }
+    }
+    if (nearest <= reach * reach)
+        game->aim = scale(best, 1 / sqrtf(nearest));
+}
+#endif
+
 static void fire(Combat *game)
 {
     unsigned target = COMBAT_CAPACITY;
     float distance = 13;
+#ifdef COMBAT_OFFLINE
+    if (!game->benchmark)
+        aim_at_nearest(game, distance);
+#endif
     game->cooldown = game->interval;
     game->shot_ticks = 4;
     game->shot_end = game->player;
@@ -495,6 +520,7 @@ static void swing_sword(Combat *game)
                          upgrades_stat(&game->upgrades, game->character, STAT_DAMAGE);
     game->shot_ticks = (unsigned)ceilf(game->character->weapon.attack_duration * COMBAT_HZ);
     game->shot_end = game->player;
+    aim_at_nearest(game, 2.5f * DAGGER_WORLD_SCALE * size + radius);
     advance(&game->shot_end, game->aim, 2.5f * DAGGER_WORLD_SCALE * size);
     game->sword_radius = radius;
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {

@@ -89,14 +89,14 @@ The Vita world is smaller than the PC's, so positions scale by the player's heig
 
 The right stick is the look stick (desktop arrow keys): X turns the view and Y tilts it, with stick up looking up, at 120 and 90 degrees per second at full deflection. L and R also turn the camera at 120 degrees per second (desktop Q and R), and the stick and the shoulder buttons add together up to that rate. Pitch is clamped to -40 to 75 degrees, the PC range, and the head stays at the screen center at every pitch. The yaw and pitch live in the view, not in the simulation: the view stores pitch as an offset from the 20 degree start value, so a zeroed view starts at 20. The move stick is rotated by the yaw before the simulation tick, which is the identity at yaw 0. Yaw and pitch both reset when a run starts, and a harness teleport resets the pitch, as the game's own teleport sets it to 20.
 
-The right stick no longer aims: the aim vector given to the simulation is the last nonzero move direction in world space, held while the move stick is centered. The PC auto aims, so nearest-enemy targeting is a separate open piece of work; until it exists, weapons that fire along the aim vector (Tony's hit scan and the sword swing) fire where the player last walked. Movement, hitboxes, ranges and spawning are unchanged by the camera, and `test_forest_play.c` compares a run with and without tilt input.
+The right stick no longer aims. The weapons that fire along the aim vector, Sir Oofie's sword swing and Tony's hit scan, aim at the nearest live enemy within their own reach (the swing distance plus its radius, and 13 world units), the lowest enemy slot on a tie. With no enemy in reach the aim vector the simulation holds is the last nonzero move direction in world space. The dagger weapons keep their own nearest-target rule, and the benchmark keeps the stick aim. The PC's opt-in manual aim for the sniper is not modeled. Movement, hitboxes, ranges and spawning are unchanged by the camera, and `test_forest_play.c` compares a run with and without tilt input.
 
 The ground and forest walls are clipped against the near plane, boxes keep their six vertices per face, and billboards sort far to near. A sprite draws as a camera-facing quad scaled by its projected depth.
 
 ### Differences from the PC
 
 - Pitch is mouse-controlled on the PC and starts at 0; the preview starts at 20, the angle the game's own teleport uses, and the right stick adjusts it within the PC clamp. Camera distance is not adjustable and follows the PC formula.
-- The right stick does not aim in the preview; the PC's auto aim is not modeled, and aim follows the last move direction.
+- The right stick does not aim in the preview. Auto aim picks the nearest enemy in each weapon's reach, which is a simplification of the PC's targeting rules; the sniper's manual aim is not modeled.
 - The terrain sphere cast is not modeled, so the camera can sit inside a wall that the PC would pull it in front of.
 - The 2.9 unit scale is a presentation estimate; on-screen actor size is a separate matter from camera pose.
 - Desert and Graveyard are not in the preview, so their Vita framing and the second Tier 3 route cannot be verified.
