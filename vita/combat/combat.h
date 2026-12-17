@@ -26,7 +26,12 @@ enum { COMBAT_OFFLINE_BOSS_HP = 8, COMBAT_OFFLINE_FINAL_BOSS_SCALE = 10 };
 #endif
 
 typedef struct { float x, z; } CombatVec;
-typedef struct { CombatVec move, aim; } CombatInput;
+typedef struct {
+    CombatVec move, aim;
+#ifdef COMBAT_OFFLINE
+    bool jump;
+#endif
+} CombatInput;
 #ifdef COMBAT_FOREST_RUN
 enum { COMBAT_DAGGER_CAPACITY = 128 };
 typedef struct {
@@ -61,7 +66,7 @@ typedef struct {
     bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm, final_boss;
 #ifdef COMBAT_OFFLINE
     bool grave_boss_defeated;
-    float sword_radius;
+    float sword_radius, player_height, player_velocity;
     ProgressMap map;
     unsigned tier, stage, shield, silver, run_ticks, next_silver_tick;
 #endif

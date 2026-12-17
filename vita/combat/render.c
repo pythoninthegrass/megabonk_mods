@@ -268,7 +268,7 @@ static void offline_pose(const Combat *game, const CombatView *view, CameraPose 
     float ground = 0;
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active)
-        ground = forest_surface(&game->forest, game->player.x, game->player.z);
+        ground = fmaxf(game->player_height, forest_surface(&game->forest, game->player.x, game->player.z));
 #endif
     camera_pose((CameraVec){game->player.x, ground, game->player.z}, view->yaw, camera_pitch(view->pitch_offset),
         (float)game->run_ticks / COMBAT_HZ, CAMERA_PC_UNITS_PER_WORLD, pose);
@@ -683,8 +683,13 @@ static bool draw_world(const Combat *game, const CombatView *view)
         player = &fixture_sprite;
 #endif
     const ActorSpriteSize player_size = actor_sprite_size_character(game->character ? game->character->name : NULL);
-    if (!queue_sprite(&scene, player, game->player, 0, player_size.half_width, player_size.height))
-        box(&scene, game->player, 0, 0.38f, 1.35f, 0.38f, accent);
+#ifdef COMBAT_OFFLINE
+    const float lift = scene.forest ? fmaxf(0, game->player_height - terrain_height(&scene, game->player)) : 0;
+#else
+    const float lift = 0;
+#endif
+    if (!queue_sprite(&scene, player, game->player, lift, player_size.half_width, player_size.height))
+        box(&scene, game->player, lift, 0.38f, 1.35f, 0.38f, accent);
     if (scene.overflow)
         return false;
 #ifdef COMBAT_DESKTOP
@@ -776,13 +781,15 @@ static void draw_ui(const Combat *game, const CombatView *view)
 #endif
 #ifdef COMBAT_DESKTOP
 #ifdef COMBAT_OFFLINE
-        desktop_text(228, 292, paper, 0.86f, "WASD: Move     Arrows: Look     Q/R: Turn     E: Interact");
+        desktop_text(228, 292, paper, 0.86f, "WASD: Move     Arrows: Look     Q/R: Turn");
+        desktop_text(228, 310, paper, 0.86f, "Enter: Jump     E: Interact");
 #else
         desktop_text(228, 292, paper, 0.86f, "WASD: Move     Arrows: Aim     E: Interact");
 #endif
 #else
 #ifdef COMBAT_OFFLINE
         vita2d_pgf_draw_text(font, 228, 292, paper, 0.86f, "Left stick: Move     Right stick: Look     L / R: Turn");
+        vita2d_pgf_draw_text(font, 228, 310, paper, 0.86f, "Cross: Jump     Square: Interact");
 #else
         vita2d_pgf_draw_text(font, 228, 292, paper, 0.86f, "Left stick: Move     Right stick: Aim");
 #endif

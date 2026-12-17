@@ -282,6 +282,7 @@ static void teleport_moves_the_player_by_position_or_cell_and_refuses_what_the_g
     assert(game.player.x == 28 && game.player.z == 36);
     assert(view.pitch_offset == 0 && view.yaw == 40);
     assert_ok("{\"command\":\"state\"}", "\"position\":[28.00,36.00]");
+    assert(strstr(result, "\"height\":"));
 
     const CombatVec before = game.player;
     assert_error("{\"command\":\"teleport\",\"position\":[-5,3]}", "outside the map");
@@ -379,7 +380,7 @@ static void unsent_commands_leave_the_simulation_identical(void)
     assert_ok("{\"command\":\"vulnerable\"}", NULL);
     assert_ok("{\"command\":\"spawns\",\"enabled\":true}", NULL);
     assert(!game.harness.assisted && !game.harness.invulnerable && !game.harness.spawns_off);
-    CombatInput input = {{1, 0.5f}, {0, 1}};
+    CombatInput input = {.move = {1, 0.5f}, .aim = {0, 1}};
     for (unsigned i = 0; i < 1500; ++i) {
         combat_tick(&plain, input);
         combat_tick(&game, input);

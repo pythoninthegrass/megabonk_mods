@@ -67,8 +67,12 @@ static void write_assisted(Out *out, const Combat *game)
 
 static void write_state(Out *out, const Combat *game, const CombatView *view)
 {
-    out_format(out, "{\"screen\":%d,\"phase\":%d,\"tick\":%u,\"player\":{\"position\":[%.2f,%.2f]},", (int)view->screen,
+    out_format(out, "{\"screen\":%d,\"phase\":%d,\"tick\":%u,\"player\":{\"position\":[%.2f,%.2f]", (int)view->screen,
                (int)game->phase, game->ticks, game->player.x, game->player.z);
+#ifdef COMBAT_OFFLINE
+    out_format(out, ",\"height\":%.2f", game->player_height);
+#endif
+    out_format(out, "},");
 #ifdef COMBAT_OFFLINE
     out_format(out, "\"tier\":%u,\"stage\":%u,\"shield\":%u,", game->tier, game->stage, game->shield);
 #else
