@@ -7,6 +7,7 @@
 typedef struct { float half_width, height; } ActorSpriteSize;
 
 ActorSpriteSize actor_sprite_size_player(void);
+ActorSpriteSize actor_sprite_size_character(const char *name);
 ActorSpriteSize actor_sprite_size_enemy(CombatEnemyKind kind);
 
 #endif

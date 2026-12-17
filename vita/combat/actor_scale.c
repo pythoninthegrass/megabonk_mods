@@ -1,8 +1,13 @@
 #include "actor_scale.h"
 
+#include <string.h>
+
 // Heights are multiples of the player's sprite height, taken from PC Forest frames (see docs/vita-offline.md).
 #define PLAYER_HEIGHT 1.35f
 #define PLAYER_HALF_WIDTH 0.38f
+// Fox is 4.4 PC units tall against Tony's 3.8; the aspect is the rendered billboard's.
+#define FOX_HEIGHT_RATIO 1.13f
+#define FOX_ASPECT 0.289f
 #define NORMAL_HEIGHT_RATIO 1.0f
 #define GHOST_HEIGHT_RATIO 0.55f
 // Lil Bark measures 5.8 on the PC; the preview's fixed 20 degree pitch crops that, so the boss is shorter.
@@ -36,4 +41,11 @@ ActorSpriteSize actor_sprite_size_enemy(CombatEnemyKind kind)
     default:
         return sized(NORMAL_HEIGHT_RATIO, NORMAL_ASPECT);
     }
+}
+
+ActorSpriteSize actor_sprite_size_character(const char *name)
+{
+    if (name && strcmp(name, "Fox") == 0)
+        return sized(FOX_HEIGHT_RATIO, FOX_ASPECT);
+    return actor_sprite_size_player();
 }

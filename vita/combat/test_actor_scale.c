@@ -9,6 +9,8 @@
 enum { PC_FRAME_HEIGHT = 1440 };
 #define PC_PLAYER_PIXELS_AT_START_FOLLOW 250.0f
 #define PC_TOLERANCE 0.20f
+// Fox with the default skin, hat tip to boots, at run start: 293 px (0.203 of the frame); the staff is not counted.
+#define PC_FOX_PIXELS_AT_START_FOLLOW 293.0f
 #define PC_GOBLIN_TO_PLAYER 1.0f
 #define PC_GHOST_VERTICAL_TO_PLAYER 0.55f
 // Lil Bark frame at run clock 4:54: follow distance 15.34, boss origin 17.5 PC units ahead of the player.
@@ -51,6 +53,17 @@ static void test_player_matches_pc_fraction(void)
 {
     const float pc = PC_PLAYER_PIXELS_AT_START_FOLLOW / PC_FRAME_HEIGHT;
     expect_near(projected_fraction(actor_sprite_size_player()), pc, pc * PC_TOLERANCE, "player height fraction");
+}
+
+static void test_fox_matches_pc_and_is_taller_than_tony(void)
+{
+    const ActorSpriteSize fox = actor_sprite_size_character("Fox");
+    const float pc = PC_FOX_PIXELS_AT_START_FOLLOW / PC_FRAME_HEIGHT;
+    expect_near(projected_fraction(fox), pc, pc * PC_TOLERANCE, "fox height fraction");
+    expect_near(fox.height / actor_sprite_size_player().height, 4.4f / 3.8f, 0.1f, "fox to tony height");
+    const ActorSpriteSize other = actor_sprite_size_character("CL4NK");
+    expect_near(other.height, actor_sprite_size_player().height, 1e-6f, "other characters keep the default height");
+    expect_near(actor_sprite_size_character(NULL).height, actor_sprite_size_player().height, 1e-6f, "no character");
 }
 
 static void test_enemies_match_pc_ratios(void)
@@ -103,6 +116,7 @@ static void test_every_enemy_kind_has_a_size(void)
 int main(void)
 {
     test_player_matches_pc_fraction();
+    test_fox_matches_pc_and_is_taller_than_tony();
     test_enemies_match_pc_ratios();
     test_ghost_length_matches_pc();
     test_boss_is_between_golem_and_lil_bark_and_uncropped();

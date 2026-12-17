@@ -670,7 +670,7 @@ static bool draw_world(const Combat *game, const CombatView *view)
     if (fixture_sprite.texture)
         player = &fixture_sprite;
 #endif
-    const ActorSpriteSize player_size = actor_sprite_size_player();
+    const ActorSpriteSize player_size = actor_sprite_size_character(game->character ? game->character->name : NULL);
     if (!queue_sprite(&scene, player, game->player, 0, player_size.half_width, player_size.height))
         box(&scene, game->player, 0, 0.38f, 1.35f, 0.38f, accent);
     if (scene.overflow)
