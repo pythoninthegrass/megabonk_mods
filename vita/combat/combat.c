@@ -88,13 +88,19 @@ static CombatVec tile_center(int cell)
     return (CombatVec){forest_center_x(cell), forest_center_z(cell)};
 }
 
-static void advance_on_forest(const ForestMap *map, CombatVec *at, CombatVec direction, float amount)
+// A null feet pointer applies the enemy rule; the player passes its feet height so it can walk off ledges.
+static bool can_advance(const ForestMap *map, CombatVec at, float x, float z, const float *feet)
+{
+    return feet ? forest_can_walk(map, at.x, at.z, x, z, *feet) : forest_can_move(map, at.x, at.z, x, z);
+}
+
+static void advance_on_forest(const ForestMap *map, CombatVec *at, CombatVec direction, float amount, const float *feet)
 {
     float x = at->x + direction.x * amount;
-    if (forest_can_move(map, at->x, at->z, x, at->z))
+    if (can_advance(map, *at, x, at->z, feet))
         at->x = x;
     float z = at->z + direction.z * amount;
-    if (forest_can_move(map, at->x, at->z, at->x, z))
+    if (can_advance(map, *at, at->x, z, feet))
         at->z = z;
 }
 
@@ -111,10 +117,45 @@ static void update_routes(Combat *game)
 // The PC jump (22 m/s up, 30.62 m/s^2 down) at 2.9 PC units per world unit and 60 ticks per second.
 static const float PLAYER_JUMP_SPEED = 0.1264f, PLAYER_GRAVITY = 0.002933f;
 
+enum { BASE_JUMP_HEIGHT = 7, FALL_HIT_COOLDOWN = 9 };
+// Stock fall damage thresholds in PC units per second, and the PC damage points a full health bar of 6 hits spans.
+static const float FALL_MIN_SPEED = 30, FALL_MAX_SPEED = 140, HEALTH_PER_DAMAGE_POINT = 6 / 100.0f;
+
 static void land_on_surface(Combat *game)
 {
     game->player_height = forest_surface(&game->forest, game->player.x, game->player.z);
     game->player_velocity = 0;
+}
+
+unsigned combat_fall_damage_points(float speed, const CombatCharacter *character)
+{
+    const float jump = BASE_JUMP_HEIGHT + character->jump_height;
+    const float threshold = jump + FALL_MIN_SPEED;
+    if (speed < threshold)
+        return 0;
+    const int base = 10 + (int)(80 * ((speed - threshold) / (jump + FALL_MAX_SPEED)));
+    return (unsigned)(base - (int)(character->fall_damage_reduction * (float)base));
+}
+
+// Shield absorbs first, health never drops below 1, and a hit cooldown or the harness flag refuses the damage.
+static void apply_fall_damage(Combat *game, float world_speed)
+{
+    const int cell = forest_cell(game->player.x, game->player.z);
+    if (cell < 0 || game->forest.tiles[cell].ramp_x || game->forest.tiles[cell].ramp_z || game->hit_cooldown)
+        return;
+#ifdef COMBAT_HARNESS
+    if (game->harness.invulnerable)
+        return;
+#endif
+    const float speed = world_speed * COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT;
+    unsigned hits = (unsigned)lroundf(combat_fall_damage_points(speed, game->character) * HEALTH_PER_DAMAGE_POINT);
+    if (!hits)
+        return;
+    game->hit_cooldown = FALL_HIT_COOLDOWN;
+    const unsigned absorbed = hits < game->shield ? hits : game->shield;
+    game->shield -= absorbed;
+    hits -= absorbed;
+    game->health -= hits < game->health - 1 ? hits : game->health - 1;
 }
 
 static void tick_vertical(Combat *game, bool jump)
@@ -129,8 +170,10 @@ static void tick_vertical(Combat *game, bool jump)
     }
     game->player_velocity -= PLAYER_GRAVITY;
     game->player_height += game->player_velocity;
-    if (game->player_height <= surface)
+    if (game->player_height <= surface) {
+        apply_fall_damage(game, -game->player_velocity);
         land_on_surface(game);
+    }
 }
 #endif
 
@@ -694,7 +737,7 @@ static void chase(Combat *game)
             const float step = 0.042f / sqrtf(length);
 #ifdef COMBAT_FOREST_RUN
             if (game->forest_active) {
-                advance_on_forest(&game->forest, &enemy->position, delta, step);
+                advance_on_forest(&game->forest, &enemy->position, delta, step, NULL);
                 continue;
             }
 #endif
@@ -730,7 +773,11 @@ void combat_tick(Combat *game, CombatInput input)
     float movement = speed > 1 ? step / sqrtf(speed) : step;
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
-        advance_on_forest(&game->forest, &game->player, input.move, movement);
+#ifdef COMBAT_OFFLINE
+        advance_on_forest(&game->forest, &game->player, input.move, movement, &game->player_height);
+#else
+        advance_on_forest(&game->forest, &game->player, input.move, movement, NULL);
+#endif
         update_routes(game);
 #ifdef COMBAT_OFFLINE
         tick_vertical(game, input.jump);

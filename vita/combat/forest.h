@@ -32,6 +32,8 @@ float forest_center_z(int cell);
 float forest_tile_surface(const ForestMap *map, int cell, float x, float z);
 float forest_surface(const ForestMap *map, float x, float z);
 bool forest_can_move(const ForestMap *map, float from_x, float from_z, float x, float z);
+// The player rule: forest_can_move, or a step down to a surface below the feet.
+bool forest_can_walk(const ForestMap *map, float from_x, float from_z, float x, float z, float feet);
 void forest_routes(const ForestMap *map, int target, int16_t next[FOREST_CELLS]);
 
 #endif

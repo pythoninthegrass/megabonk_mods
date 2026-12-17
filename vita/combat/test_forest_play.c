@@ -297,6 +297,23 @@ static void check_cross_jumps_once_during_play(void)
     CHECK(game->player_height == player_ground(game) && game->player_velocity == 0);
 }
 
+static void check_held_stick_walks_off_a_ledge_and_lands_below(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    for (int cell = 0; cell < FOREST_CELLS; ++cell)
+        game->forest.tiles[cell] = (ForestTile){0};
+    const int cell = 7 * FOREST_SIDE + 7;
+    game->forest.tiles[cell].height = 1;
+    game->player = (CombatVec){forest_center_x(cell) + 3.5f, forest_center_z(cell)};
+    game->player_height = player_ground(game);
+    CHECK(game->player_height == FOREST_TILE_RISE);
+    hold_steps(&view, SDLK_d, 120, 17000);
+    CHECK(forest_cell(game->player.x, game->player.z) > cell);
+    CHECK(game->player_height == 0 && game->player_velocity == 0);
+}
+
 static void check_run_start_press_does_not_jump(void)
 {
     CombatView view = {0};
@@ -784,6 +801,7 @@ int main(int argc, char **argv)
     check_tilt_never_changes_the_simulation();
     check_cross_jumps_once_during_play();
     check_run_start_press_does_not_jump();
+    check_held_stick_walks_off_a_ledge_and_lands_below();
 #endif
     desktop_end();
 }

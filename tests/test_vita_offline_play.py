@@ -8,7 +8,7 @@ SOURCE = ROOT / "vita" / "combat"
 TABLES = ROOT / ".tools" / "vita-offline"
 
 
-def run_fixture(tmp_path, name):
+def run_fixture(tmp_path, name, *defines):
     if not (TABLES / "content_tables.h").exists():
         pytest.skip("run task vita:offline:content first")
     binary = tmp_path / name
@@ -21,6 +21,7 @@ def run_fixture(tmp_path, name):
             "-Werror",
             "-DCOMBAT_OFFLINE",
             "-DCOMBAT_FOREST_RUN",
+            *defines,
             f"-I{TABLES}",
             *(str(SOURCE / f"{source}.c") for source in (name, "combat", "character", "upgrades", "forest")),
             "-lm",
@@ -38,6 +39,10 @@ def test_offline_starter_sword_hits_nearby_enemies_on_its_attack_cycle(tmp_path)
 
 def test_offline_jump_leaves_the_ground_and_lands_on_the_terrain_surface(tmp_path):
     run_fixture(tmp_path, "test_offline_jump")
+
+
+def test_offline_player_walks_off_ledges_and_takes_stock_fall_damage(tmp_path):
+    run_fixture(tmp_path, "test_offline_fall", "-DCOMBAT_HARNESS")
 
 
 def test_offline_fox_fires_the_firestaff_from_catalog_stats(tmp_path):
