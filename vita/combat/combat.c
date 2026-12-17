@@ -114,8 +114,8 @@ static void update_routes(Combat *game)
 }
 
 #ifdef COMBAT_OFFLINE
-// The PC jump (22 m/s up, 30.62 m/s^2 down) at 2.9 PC units per world unit and 60 ticks per second.
-static const float PLAYER_JUMP_SPEED = 0.1264f, PLAYER_GRAVITY = 0.002933f;
+// The PC jump (20 m/s up from JumpHeight 10, 30.62 m/s^2 down) at 2.9 PC units per world unit and 60 ticks per second.
+static const float PLAYER_JUMP_SPEED = 0.11494f, PLAYER_GRAVITY = 0.002933f;
 
 enum { BASE_JUMP_HEIGHT = 7, FALL_HIT_COOLDOWN = 9 };
 // Stock fall damage thresholds in PC units per second, and the PC damage points a full health bar of 6 hits spans.
