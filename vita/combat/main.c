@@ -82,12 +82,12 @@ void combat_view_load_progress(CombatView *view)
 bool combat_view_can_enter(const CombatView *view)
 {
 #ifdef COMBAT_HARNESS
-    const bool slice_open = true;
+    (void)view;
+    return true;
 #else
-    const bool slice_open = forest_progress_slice_unlocked(&view->progress, view->map, view->tier);
-#endif
-    return slice_open &&
+    return forest_progress_slice_unlocked(&view->progress, view->map, view->tier) &&
            (view->character != COMBAT_CHARACTER_CL4NK || (view->progress.flags & FOREST_CL4NK_OWNED));
+#endif
 }
 
 static bool store_offline_progress(CombatView *view, const ForestProgress *progress)

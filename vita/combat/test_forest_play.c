@@ -353,8 +353,17 @@ int main(int argc, char **argv)
     CHECK(view.character == 1);
     tap(&view, SDLK_RIGHT);
     CHECK(view.character == 2);
+#ifdef COMBAT_HARNESS
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_RUN && game->character == &COMBAT_CL4NK);
+    tap(&view, SDLK_ESCAPE);
+    CHECK(view.screen == SCREEN_TITLE);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_CHARACTER);
+#else
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
+#endif
     tap(&view, SDLK_e);
     CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
     tap(&view, SDLK_LEFT);
@@ -508,7 +517,14 @@ int main(int argc, char **argv)
     tap(&reloaded, SDLK_DOWN);
     tap(&reloaded, SDLK_e);
     tap(&reloaded, SDLK_RETURN);
+#ifdef COMBAT_HARNESS
+    CHECK(reloaded.screen == SCREEN_RUN && !(reloaded.progress.flags & FOREST_CL4NK_OWNED));
+    tap(&reloaded, SDLK_ESCAPE);
+    tap(&reloaded, SDLK_RETURN);
+    CHECK(reloaded.screen == SCREEN_CHARACTER);
+#else
     CHECK(reloaded.screen == SCREEN_CHARACTER && !(reloaded.progress.flags & FOREST_CL4NK_OWNED));
+#endif
     const unsigned silver = reloaded.progress.silver;
     tap(&reloaded, SDLK_b);
     tap(&reloaded, SDLK_b);
