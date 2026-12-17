@@ -3,10 +3,10 @@ id: TASK-084.05.06
 title: >-
   Let the player adjust the camera pitch and distance in the Vita offline
   preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-17 05:14'
-updated_date: '2026-12-17 05:52'
+updated_date: '2026-12-17 06:31'
 labels:
   - ps-vita
   - vita-delivery
@@ -46,6 +46,12 @@ Maintainer decision (complete): aim follows the last nonzero left-stick move dir
 
 Implemented in commit 98c5da3 on feat/vita-camera-pitch. Start pitch stays 20 (the game's teleport angle); the view stores an offset so a zeroed view starts there. Stick tilt is 90 deg/s, stick yaw adds to L/R at 120 deg/s, clamped to -40..75. Aim follows the last move direction; nearest-enemy auto aim is TASK-084.05.09. Measured: host fixtures (camera tilt limits and centering, desktop tilt limits and head at center for pitches -40 to 75, run-start reset, aim follows move, run with and without tilt identical in player, aim, enemies, spawner), harness teleport resets pitch; the boss graybox box has no more positions behind the near plane at pitch -40 (182 of 2376) or 75 (0) than at the existing 20 (350). Vita3K (patched, isolated profile, dev build, real controller-socket stick input): title shows Right stick: Look, tilt reaches both limits with the player centered, returning to the start pitch matches the fresh frame (no yaw leak). Evidence under .tools/evidence/camera-pitch.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The right stick is the look stick in the Vita offline preview: Y tilts the view within the PC clamp of -40 to 75 degrees from a start pitch of 20, X turns it in addition to L/R. Pitch is a view-only offset, reset on run start and on a harness teleport. Camera input never reaches the simulation, covered by host fixtures including a run with and without tilt. Verified with host fixtures, task check and a played check in patched Vita3K. Aim follows the last move direction; nearest-enemy auto aim shipped in the follow-up task.
+<!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->

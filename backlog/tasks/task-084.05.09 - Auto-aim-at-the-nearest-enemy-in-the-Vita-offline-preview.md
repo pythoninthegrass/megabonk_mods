@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.09
 title: Auto aim at the nearest enemy in the Vita offline preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-17 05:35'
-updated_date: '2026-12-17 06:28'
+updated_date: '2026-12-17 06:31'
 labels:
   - ps-vita
   - vita-delivery
@@ -36,6 +36,12 @@ Implemented: aim_at_nearest in combat.c (offline build only, skipped for the ben
 
 Vita3K check (patched emulator, isolated profile, dev build, Sir Oofie, controller-socket input, top-down view while holding the left stick left): in the 0:20 frame the sword ring is displaced toward the nearest enemy (right and down) while the move stick points left, and the ring stays on the player when the nearest enemy is out of reach. Qualitative only: aim is not logged, so the ring position is the evidence. Frames: .tools/evidence/camera-pitch/aim-h-sheet.png.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Sir Oofie's sword swing and Tony's hit scan aim at the nearest live enemy within their own reach in the offline preview, the lowest slot on a tie; with no enemy in reach the aim stays the last move direction. Offline build only, benchmark and other builds keep stick aim. Covered by host fixtures written red first, task check, and a qualitative Vita3K check (aim is not logged, so the sword ring position is the evidence). The sniper's manual aim is not modeled.
+<!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
