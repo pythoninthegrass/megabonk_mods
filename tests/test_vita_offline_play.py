@@ -44,6 +44,10 @@ def test_offline_tier_stages_transition_through_portals_and_scale_bosses(tmp_pat
     run_fixture(tmp_path, "test_offline_stages")
 
 
+def test_offline_desert_slice_loads_its_pool_clock_and_stage_transitions(tmp_path):
+    run_fixture(tmp_path, "test_offline_desert")
+
+
 def test_offline_tier_three_final_boss_portal_and_fight(tmp_path):
     run_fixture(tmp_path, "test_offline_final_boss")
 

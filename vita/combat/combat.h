@@ -9,6 +9,9 @@
 #ifdef COMBAT_FOREST_RUN
 #include "forest.h"
 #endif
+#ifdef COMBAT_OFFLINE
+#include "forest_progress.h"
+#endif
 
 enum { COMBAT_BENCHMARK_MAX = 240 };
 #ifdef COMBAT_PROFILE_STRESS
@@ -33,7 +36,7 @@ typedef struct {
 } CombatDagger;
 #endif
 typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST,
-    COMBAT_ENEMY_GHOST_PURPLE, COMBAT_ENEMY_GHOST_RED } CombatEnemyKind;
+    COMBAT_ENEMY_GHOST_PURPLE, COMBAT_ENEMY_GHOST_RED, COMBAT_ENEMY_MUMMY, COMBAT_ENEMY_SCORPION } CombatEnemyKind;
 typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } CombatEnemy;
 typedef struct { CombatVec position; bool active; } CombatDrop;
 typedef enum { COMBAT_PLAY, COMBAT_UPGRADE, COMBAT_DEFEAT, COMBAT_EXITED } CombatPhase;
@@ -58,6 +61,7 @@ typedef struct {
     bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm, final_boss;
 #ifdef COMBAT_OFFLINE
     float sword_radius;
+    ProgressMap map;
     unsigned tier, stage, shield, silver, run_ticks, next_silver_tick;
 #endif
 #ifdef COMBAT_FOREST_RUN
@@ -82,6 +86,8 @@ void combat_start_forest(Combat *game, uint32_t seed);
 #ifdef COMBAT_OFFLINE
 void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *character);
 void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter *character, unsigned tier);
+void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *character, ProgressMap map, unsigned tier);
+CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsigned spawn_index);
 bool combat_has_final_portal(const Combat *game);
 #endif
 #endif

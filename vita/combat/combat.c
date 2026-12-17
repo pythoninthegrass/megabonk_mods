@@ -157,9 +157,25 @@ static bool spawn_enemy(Combat *game, unsigned hp, CombatEnemyKind kind)
     return false;
 }
 
+#ifdef COMBAT_OFFLINE
+// Desert scorpions join the mummies at each stage's scorpion swarm (7:00, 6:00 and 4:00).
+CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsigned spawn_index)
+{
+    static const unsigned SCORPION_SECONDS[] = {7 * 60, 6 * 60, 4 * 60};
+    if (seconds < SCORPION_SECONDS[stage < 3 ? stage : 2])
+        return COMBAT_ENEMY_MUMMY;
+    return spawn_index % 3 == 2 ? COMBAT_ENEMY_SCORPION : COMBAT_ENEMY_MUMMY;
+}
+#endif
+
 static void spawn(Combat *game)
 {
-    spawn_enemy(game, game->spawn_index % 4 == 3 ? 2 : 1, COMBAT_ENEMY_NORMAL);
+    CombatEnemyKind kind = COMBAT_ENEMY_NORMAL;
+#ifdef COMBAT_OFFLINE
+    if (game->map == PROGRESS_MAP_DESERT)
+        kind = combat_desert_pool_kind(game->stage, game->ticks / COMBAT_HZ, game->spawn_index);
+#endif
+    spawn_enemy(game, game->spawn_index % 4 == 3 ? 2 : 1, kind);
 }
 
 static CombatEnemyKind ghost_kind(unsigned seconds)
@@ -169,6 +185,17 @@ static CombatEnemyKind ghost_kind(unsigned seconds)
     if (seconds > 360)
         return COMBAT_ENEMY_GHOST_PURPLE;
     return seconds > 60 ? COMBAT_ENEMY_GREATER_GHOST : COMBAT_ENEMY_GHOST;
+}
+
+static CombatEnemyKind swarm_kind(const Combat *game, unsigned seconds)
+{
+#ifdef COMBAT_OFFLINE
+    if (game->map == PROGRESS_MAP_DESERT)
+        return combat_desert_pool_kind(game->stage, UINT32_MAX, game->spawn_index);
+#else
+    (void)game;
+#endif
+    return ghost_kind(seconds);
 }
 
 static unsigned ghost_hp(unsigned seconds)
@@ -188,7 +215,7 @@ static void swarm_spawn(Combat *game)
 {
     const unsigned seconds = game->swarm_ticks / COMBAT_HZ;
     const unsigned target = swarm_target(seconds);
-    while (game->live < target && spawn_enemy(game, ghost_hp(seconds), ghost_kind(seconds)))
+    while (game->live < target && spawn_enemy(game, ghost_hp(seconds), swarm_kind(game, seconds)))
         ;
 }
 
@@ -247,8 +274,14 @@ static void start_forest_map(Combat *game, uint32_t seed)
 #ifdef COMBAT_OFFLINE
 void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter *character, unsigned tier)
 {
+    combat_start_slice(game, seed, character, PROGRESS_MAP_FOREST, tier);
+}
+
+void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *character, ProgressMap map, unsigned tier)
+{
     combat_seed(game, seed);
     initialize(game);
+    game->map = map;
     game->tier = tier < 2 ? tier : 2;
     game->character = character;
     game->shield = (unsigned)lroundf(game->health * character->shield / 100);

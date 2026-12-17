@@ -168,6 +168,46 @@ bool forest_progress_tier_unlocked(const ForestProgress *progress, unsigned tier
     }
 }
 
+uint32_t forest_progress_clear_flag(ProgressMap map, unsigned tier)
+{
+    static const uint32_t forest[] = {FOREST_TIER_1_CLEAR, FOREST_TIER_2_CLEAR, FOREST_TIER_3_CLEAR};
+    static const uint32_t desert[] = {DESERT_TIER_1_CLEAR, DESERT_TIER_2_CLEAR, DESERT_TIER_3_CLEAR};
+    switch (map) {
+    case PROGRESS_MAP_FOREST: return tier < 3 ? forest[tier] : 0;
+    case PROGRESS_MAP_DESERT: return tier < 3 ? desert[tier] : 0;
+    case PROGRESS_MAP_GRAVEYARD: return tier == 0 ? GRAVEYARD_CLEAR : 0;
+    }
+    return 0;
+}
+
+uint32_t forest_progress_run_clear_flag(ProgressMap map, unsigned tier, unsigned stage, bool boss_defeated)
+{
+    return boss_defeated && stage == tier ? forest_progress_clear_flag(map, tier) : 0;
+}
+
+bool forest_progress_slice_unlocked(const ForestProgress *progress, ProgressMap map, unsigned tier)
+{
+    switch (map) {
+    case PROGRESS_MAP_FOREST: return forest_progress_tier_unlocked(progress, tier);
+    case PROGRESS_MAP_DESERT:
+        if (!(progress->flags & FOREST_DESERT_QUEST) || tier > 2)
+            return false;
+        return tier == 0 || (progress->flags & forest_progress_clear_flag(PROGRESS_MAP_DESERT, tier - 1));
+    case PROGRESS_MAP_GRAVEYARD: return tier == 0 && (progress->flags & GRAVEYARD_QUEST);
+    }
+    return false;
+}
+
+bool forest_progress_desert_quest_met(bool is_cl4nk, ProgressMap map, unsigned tier, unsigned stage)
+{
+    return is_cl4nk && map == PROGRESS_MAP_FOREST && tier == 1 && stage == 1;
+}
+
+bool forest_progress_graveyard_quest_met(ProgressMap map, unsigned tier, bool grave_boss_defeated)
+{
+    return map == PROGRESS_MAP_DESERT && tier == 1 && grave_boss_defeated;
+}
+
 void forest_progress_add_silver(ForestProgress *progress, unsigned silver)
 {
     progress->silver += silver > UINT32_MAX - progress->silver ? UINT32_MAX - progress->silver : silver;
