@@ -30,7 +30,7 @@ Run `uv run pytest tests/test_vita_offline_content.py` to check deterministic ou
 
 `task vita:offline` validates the local source snapshot and builds `.tools/vita-offline/megabonk-vita-combat.vpk` as `MBVK00009` (Megabonk Offline Preview). The VPK contains the graybox executable, placeholder LiveArea images, and the same bundled open font used by the Forest title. The catalog stays alongside the VPK. The preview writes run records and diagnostic CSVs to `ux0:data/megabonk-vita-offline/`; the desktop build writes run records under `~/.megabonk-vita-offline-progress.*`. These paths are separate from the [Forest-only title](vita-combat.md#playable-forest-graybox), benchmarks, and desktop game saves.
 
-After generating the header with `task vita:offline:content`, run `task vita:offline:desktop` to build and run the SDL2 lifecycle and sprite fixtures. Launch `.tools/offline-desktop/forest-combat` for manual play. Use Cross (Enter) to start, left stick (WASD) to move, right stick (arrow keys) to turn and tilt the camera, Q and R to turn it, Square (E) to interact, and Start (Esc) to return to title. Sir Oofie uses an automatic, short-range, multi-target Sword sweep. The Sword uses its reference base damage and attack timings; sweep radius, health, traversal, and enemies use graybox units and rules.
+After generating the header with `task vita:offline:content`, run `task vita:offline:desktop` to build and run the SDL2 lifecycle and sprite fixtures. Launch `.tools/offline-desktop/forest-combat` for manual play. Use Cross (Enter) to start, left stick (WASD) to move, right stick (arrow keys) to turn and tilt the camera, Q and R to turn it, Square (E) to interact, Cross (Enter) to jump during a run, and Start (Esc) to return to title. Sir Oofie uses an automatic, short-range, multi-target Sword sweep. The Sword uses its reference base damage and attack timings; sweep radius, health, traversal, and enemies use graybox units and rules.
 
 ### Forest progression
 
@@ -92,6 +92,16 @@ The right stick is the look stick (desktop arrow keys): X turns the view and Y t
 The right stick no longer aims. The weapons that fire along the aim vector, Sir Oofie's sword swing and Tony's hit scan, aim at the nearest live enemy within their own reach (the swing distance plus its radius, and 13 world units), the lowest enemy slot on a tie. With no enemy in reach the aim vector the simulation holds is the last nonzero move direction in world space. The dagger weapons keep their own nearest-target rule, and the benchmark keeps the stick aim. The PC's opt-in manual aim for the sniper is not modeled. Movement, hitboxes, ranges and spawning are unchanged by the camera, and `test_forest_play.c` compares a run with and without tilt input.
 
 The ground and forest walls are clipped against the near plane, boxes keep their six vertices per face, and billboards sort far to near. A sprite draws as a camera-facing quad scaled by its projected depth.
+
+### Jump
+
+Cross jumps during a run, the PC's south face button (A on a gamepad); desktop Enter. The PC's default gamepad map also binds jump to the right bumper and slide to B and the left bumper, but the preview keeps L and R as camera turns. A press counts only while a run is in play, so the Cross press that starts a run or confirms a level-up does not jump, and a press made in the air is refused because the base character has no extra jumps.
+
+The player has a feet height and a vertical speed in the simulation. On the ground the height follows the terrain surface, ramps included, and a jump lands exactly on the surface under the player when it comes down. Horizontal collision, the terrace walls, aiming, enemy contact and spawning do not read the height, so a run without jump input is unchanged. The harness `state` reply reports the height beside the position.
+
+The stock values, read from the pinned build's native code and live Linux reads: a jump adds an impulse of 1.5 times plus 0.5 times the jump force (mass times the JumpHeight stat), which on flat ground is a velocity change of twice JumpHeight; gravity is 19.62 m/s^2 plus 11 m/s^2 of extra gravity per tick, 30.62 in total; the fixed step is 0.02 s. Tony's apex measured about 7.8 PC units in a live run. The base JumpHeight is inferred (about 8, plus 3 for Tony), so the 22 m/s launch speed and the 7.9 apex agree by construction. Scaled at 2.9 PC units per world unit and 60 ticks per second, the preview launches at 0.1264 per tick with 0.002933 per tick squared of gravity, an apex of about 2.7 world units.
+
+The jump buffer, coyote time, the jump-ready delay and the air-control formula are not determined. The preview has no buffer and no coyote time, one jump per landing, ground control speed in the air, and Tony's jump for every character. A terrace rise is 4 world units, so a PC-accurate jump cannot clear a terrace wall; ridges are still climbed through ramp tiles.
 
 ### Differences from the PC
 

@@ -107,6 +107,33 @@ static void update_routes(Combat *game)
     }
 }
 
+#ifdef COMBAT_OFFLINE
+// The PC jump (22 m/s up, 30.62 m/s^2 down) at 2.9 PC units per world unit and 60 ticks per second.
+static const float PLAYER_JUMP_SPEED = 0.1264f, PLAYER_GRAVITY = 0.002933f;
+
+static void land_on_surface(Combat *game)
+{
+    game->player_height = forest_surface(&game->forest, game->player.x, game->player.z);
+    game->player_velocity = 0;
+}
+
+static void tick_vertical(Combat *game, bool jump)
+{
+    const float surface = forest_surface(&game->forest, game->player.x, game->player.z);
+    const bool grounded = game->player_height <= surface && game->player_velocity <= 0;
+    if (jump && grounded)
+        game->player_velocity = PLAYER_JUMP_SPEED;
+    else if (grounded) {
+        land_on_surface(game);
+        return;
+    }
+    game->player_velocity -= PLAYER_GRAVITY;
+    game->player_height += game->player_velocity;
+    if (game->player_height <= surface)
+        land_on_surface(game);
+}
+#endif
+
 static CombatVec forest_spawn_position(const Combat *game, unsigned index, float angle)
 {
     int cell = game->route_target < 0 ? game->forest.start : game->route_target;
@@ -258,6 +285,9 @@ static void start_forest_map_with(Combat *game, uint32_t seed, unsigned initial_
     forest_generate(&game->forest, game->forest_seed);
     game->forest_active = true;
     game->player = tile_center(game->forest.start);
+#ifdef COMBAT_OFFLINE
+    land_on_surface(game);
+#endif
     game->spawner = tile_center(game->forest.first);
     game->aim = scale(subtract(game->spawner, game->player), 1.0f / FOREST_TILE_WIDTH);
     game->route_target = -1;
@@ -702,6 +732,9 @@ void combat_tick(Combat *game, CombatInput input)
     if (game->forest_active) {
         advance_on_forest(&game->forest, &game->player, input.move, movement);
         update_routes(game);
+#ifdef COMBAT_OFFLINE
+        tick_vertical(game, input.jump);
+#endif
     } else
 #endif
     {
@@ -830,6 +863,9 @@ bool combat_harness_teleport(Combat *game, CombatVec position)
     if (!game->forest_active || !forest_can_move(&game->forest, position.x, position.z, position.x, position.z))
         return false;
     game->player = position;
+#ifdef COMBAT_OFFLINE
+    land_on_surface(game);
+#endif
     update_routes(game);
     return true;
 #else

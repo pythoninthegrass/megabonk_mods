@@ -279,6 +279,36 @@ static void check_aim_follows_the_move_direction(void)
     CHECK(game->aim.x == 0 && game->aim.z == -1);
 }
 
+static float player_ground(const Combat *game)
+{
+    return forest_surface(&game->forest, game->player.x, game->player.z);
+}
+
+static void check_cross_jumps_once_during_play(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    CHECK(game->player_height == player_ground(game));
+    tap(&view, SDLK_RETURN);
+    CHECK(game->player_height > player_ground(game));
+    for (unsigned i = 0; i < 60 && game->player_height > player_ground(game); ++i)
+        CHECK(desktop_step(&view, 50000));
+    CHECK(game->player_height == player_ground(game) && game->player_velocity == 0);
+}
+
+static void check_run_start_press_does_not_jump(void)
+{
+    CombatView view = {0};
+    Combat *game = desktop_game();
+    combat_view_load_progress(&view);
+    for (unsigned i = 0; i < 6 && view.screen != SCREEN_RUN; ++i)
+        tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_RUN);
+    CHECK(desktop_step(&view, 50000));
+    CHECK(game->player_height == player_ground(game) && game->player_velocity == 0);
+}
+
 static void camera_run(bool tilt, Combat *out)
 {
     CombatView view;
@@ -513,6 +543,7 @@ int main(int argc, char **argv)
         if (raised >= 0) {
             game->player.x = forest_center_x(raised);
             game->player.z = forest_center_z(raised);
+            game->player_height = forest_surface(&game->forest, game->player.x, game->player.z);
         }
         CHECK(desktop_step(&view, 0));
         const float base = forest_surface(&game->forest, game->player.x, game->player.z);
@@ -751,6 +782,8 @@ int main(int argc, char **argv)
     check_run_start_resets_the_camera();
     check_aim_follows_the_move_direction();
     check_tilt_never_changes_the_simulation();
+    check_cross_jumps_once_during_play();
+    check_run_start_press_does_not_jump();
 #endif
     desktop_end();
 }

@@ -23,10 +23,12 @@
 #define BUTTON(name) VR_BTN_##name
 #define BUTTON_TURN_LEFT VR_BTN_L
 #define BUTTON_TURN_RIGHT VR_BTN_R
+#define BUTTON_JUMP VR_BTN_CROSS
 #else
 #define BUTTON(name) SCE_CTRL_##name
 #define BUTTON_TURN_LEFT SCE_CTRL_LTRIGGER
 #define BUTTON_TURN_RIGHT SCE_CTRL_RTRIGGER
+#define BUTTON_JUMP SCE_CTRL_CROSS
 #endif
 #ifdef COMBAT_HARNESS
 #include "harness.h"
@@ -356,6 +358,11 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
 #endif
     const bool was_running = view->screen == SCREEN_RUN && game.phase == COMBAT_PLAY;
     const unsigned previous_tick = game.ticks;
+#ifdef COMBAT_OFFLINE
+    // A press is kept until a tick consumes it, and only presses made while a run is in play count.
+    static bool jump_pending;
+    jump_pending = was_running && (jump_pending || (pressed & BUTTON_JUMP));
+#endif
 #ifdef COMBAT_HARNESS
     harness_frame(view);
 #endif
@@ -368,6 +375,10 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
         accumulator += (elapsed > 100000 ? 100000 : (unsigned)elapsed) * COMBAT_HZ;
         while (accumulator >= TICK_UNITS && game.phase == COMBAT_PLAY) {
             accumulator -= TICK_UNITS;
+#ifdef COMBAT_OFFLINE
+            input.jump = jump_pending;
+            jump_pending = false;
+#endif
             combat_tick(&game, input);
             if (game.phase == COMBAT_UPGRADE)
                 view->choice = 0;
