@@ -810,9 +810,11 @@ static void draw_ui(const Combat *game, const CombatView *view)
             vita2d_pgf_draw_text(font, 228, 311, accent, 0.86f, CLAIM ": Claim CL4NK quest (2 silver)");
         else if (view->progress.flags & FOREST_DESERT_QUEST)
             vita2d_pgf_draw_text(font, 228, 311, paper, 0.86f, "Desert quest complete");
-        vita2d_pgf_draw_text(font, 228, 335, paper, 0.86f,
-                            combat_view_can_enter(view) ? CONFIRM ": Enter Forest     " BACK ": Title" :
-                            BACK ": Title");
+        if (combat_view_can_enter(view))
+            vita2d_pgf_draw_textf(font, 228, 335, paper, 0.86f, CONFIRM ": Enter %s     " BACK ": Title",
+                                 map_name(view->map));
+        else
+            vita2d_pgf_draw_text(font, 228, 335, paper, 0.86f, BACK ": Title");
         vita2d_pgf_draw_textf(font, 228, 361, paper, 0.86f, "Runs %u   Clears %u   Best level %u",
                              view->progress.runs, view->progress.clears, view->progress.best_level);
         if (view->save_failed)
