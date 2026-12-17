@@ -82,7 +82,7 @@ def score_host(returncode, timed_out, stdout, stderr, native_platform):
             missing.append(line.split("=", 1)[1])
         elif line.startswith("[host] assembly="):
             assemblies.append(line.split("=", 1)[1])
-        elif stop is None and line.startswith(("lift_import_refused:", "lift_hole:", "lift_dispatch:")):
+        elif stop is None and line.startswith(("lift_import_refused:", "lift_hole:", "lift_dispatch:", "lift_startup:")):
             stop = line
     result = {
         "returncode": returncode,
