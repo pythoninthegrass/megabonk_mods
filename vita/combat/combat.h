@@ -98,6 +98,8 @@ CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsign
 bool combat_has_final_portal(const Combat *game);
 // PC damage points for a landing at the given PC speed (units per second), before the shield and the hit-count scale.
 unsigned combat_fall_damage_points(float speed, const CombatCharacter *character);
+// Launch speed of a jump in world units per tick.
+float combat_jump_speed(const CombatCharacter *character);
 #endif
 #endif
 bool combat_benchmark(Combat *game, unsigned count, bool scattered);

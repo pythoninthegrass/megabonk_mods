@@ -83,8 +83,27 @@ static void a_jump_down_a_ramp_lands_on_the_lower_ground(void)
     assert(game.player_height == ground(&game) && game.player_height < start);
 }
 
+static void launch_speed_follows_each_characters_jump_height(void)
+{
+    static const struct { const CombatCharacter *character; float pc_speed; } expected[] = {
+        {&COMBAT_SIR_OOFIE, 14}, {&COMBAT_FOX, 16}, {&COMBAT_CL4NK, 18}, {&COMBAT_TONY_MCZOOM, 20},
+    };
+    for (unsigned i = 0; i < sizeof expected / sizeof expected[0]; ++i) {
+        const float speed = expected[i].pc_speed / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
+        assert(fabsf(combat_jump_speed(expected[i].character) - speed) < 1e-6f);
+        Combat game = {0};
+        combat_start_forest_as(&game, 495261, expected[i].character);
+        memset(game.enemies, 0, sizeof game.enemies);
+        game.live = 0;
+        game.health = 1000;
+        combat_tick(&game, (CombatInput){.jump = true});
+        assert(fabsf(game.player_velocity - (speed - 0.002933f)) < 1e-6f);
+    }
+}
+
 int main(void)
 {
+    launch_speed_follows_each_characters_jump_height();
     grounded_height_follows_the_surface();
     jump_leaves_the_ground_and_lands_on_the_surface();
     a_second_jump_in_the_air_is_refused();

@@ -114,12 +114,18 @@ static void update_routes(Combat *game)
 }
 
 #ifdef COMBAT_OFFLINE
-// The PC jump (20 m/s up from JumpHeight 10, 30.62 m/s^2 down) at 2.9 PC units per world unit and 60 ticks per second.
-static const float PLAYER_JUMP_SPEED = 0.11494f, PLAYER_GRAVITY = 0.002933f;
+// The PC gravity (30.62 m/s^2) at 2.9 PC units per world unit and 60 ticks per second.
+static const float PLAYER_GRAVITY = 0.002933f;
 
 enum { BASE_JUMP_HEIGHT = 7, FALL_HIT_COOLDOWN = 9 };
 // Stock fall damage thresholds in PC units per second, and the PC damage points a full health bar of 6 hits spans.
 static const float FALL_MIN_SPEED = 30, FALL_MAX_SPEED = 140, HEALTH_PER_DAMAGE_POINT = 6 / 100.0f;
+
+// The PC launch speed is twice the JumpHeight stat, in PC units per second.
+float combat_jump_speed(const CombatCharacter *character)
+{
+    return 2 * (BASE_JUMP_HEIGHT + character->jump_height) / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
+}
 
 static void land_on_surface(Combat *game)
 {
@@ -163,7 +169,7 @@ static void tick_vertical(Combat *game, bool jump)
     const float surface = forest_surface(&game->forest, game->player.x, game->player.z);
     const bool grounded = game->player_height <= surface && game->player_velocity <= 0;
     if (jump && grounded)
-        game->player_velocity = PLAYER_JUMP_SPEED;
+        game->player_velocity = combat_jump_speed(game->character);
     else if (grounded) {
         land_on_surface(game);
         return;
