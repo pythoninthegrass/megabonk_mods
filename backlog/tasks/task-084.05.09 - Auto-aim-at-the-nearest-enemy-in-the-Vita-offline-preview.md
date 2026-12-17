@@ -1,9 +1,10 @@
 ---
 id: TASK-084.05.09
 title: Auto aim at the nearest enemy in the Vita offline preview
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-17 05:35'
+updated_date: '2026-12-17 06:05'
 labels:
   - ps-vita
   - vita-delivery
@@ -22,14 +23,22 @@ Once the right stick is the camera look stick, weapon aim in the Vita offline pr
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Weapons that read game->aim fire at the nearest enemy without player aim input, matching the PC's auto aim, covered by host fixtures written red first.
-- [ ] #2 Camera input still never changes aim, hitboxes, ranges or spawning.
+- [x] #1 Weapons that read game->aim fire at the nearest enemy without player aim input, matching the PC's auto aim, covered by host fixtures written red first.
+- [x] #2 Camera input still never changes aim, hitboxes, ranges or spawning.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Maintainer decisions: auto aim picks the nearest live enemy by distance within each weapon's own reach, ties to the lowest enemy slot. With no enemy in reach, aim stays the last move direction. Sniper manual aim is not modeled and stays an open item in docs. Applies to the offline preview build only; Forest-only, Tony and benchmark builds keep right-stick aim.
+
+Implemented: aim_at_nearest in combat.c (offline build only, skipped for the benchmark) is called by swing_sword and the Tony hit scan. Fixtures in test_offline_sword.c, written red first: sword aims at the nearest enemy over the input aim, ties go to the lowest slot, no enemy in reach keeps the aim, hit scan aims at the nearest enemy within 13. The desktop fixture comparing a run with and without tilt input still passes, so camera input does not change aim. Verified: uv run pytest tests -k vita (63 passed), task vita:offline:desktop, the COMBAT_HARNESS desktop build, task check exit 0. Not checked: a played check in Vita3K.
+<!-- SECTION:NOTES:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
