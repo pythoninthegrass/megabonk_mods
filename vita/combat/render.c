@@ -658,8 +658,8 @@ static bool draw_world(const Combat *game, const CombatView *view)
         const ActorSpriteSize legacy = {boss ? 1.1f : 0.31f, boss ? 3.2f : 0.95f};
 #ifdef COMBAT_OFFLINE
         const ActorSpriteSize sprite_size = actor_sprite_size_enemy(game->enemies[i].kind);
-        // A box as tall as the boss sprite is dropped whole once it reaches the camera's near plane.
-        const ActorSpriteSize box_size = boss ? legacy : sprite_size;
+        // A box as tall as a boss sprite is dropped whole at the camera's near plane, so boxes use the capped size.
+        const ActorSpriteSize box_size = boss ? legacy : actor_graybox_size_enemy(game->enemies[i].kind);
 #else
         const ActorSpriteSize sprite_size = legacy, box_size = legacy;
 #endif

@@ -135,29 +135,47 @@ In Vita3K, build `COMBAT_HARNESS=ON bash vita/build.sh vita offline <dir>`, inst
 
 ### Actor scale
 
-On-screen actor size is a presentation table, `vita/combat/actor_scale.c`, separate from hitboxes, ranges, spawning and movement, which do not read it. Heights are multiples of the player sprite's height (1.35 world units), taken from pinned-build Forest frames at 2560 by 1440. The pixel heights were read by eye and are good to about 15 percent, so the fixture tolerance is 20 percent.
+On-screen actor size is a presentation table, `vita/combat/actor_scale.c`, separate from hitboxes, ranges, spawning and movement, which do not read it. Heights are multiples of the player sprite's height (1.35 world units, the player and skateboard together). Forest numbers come from pinned-build frames at 2560 by 1440 read by eye; the Desert and Graveyard numbers come from 1152 by 720 frames of the same build (Steam build 21750826) taken with `run.py spawn-enemy` (see "Spawning a chosen enemy" in [development.md](development.md)). A height fraction of the viewport does not depend on the aspect ratio, so the two frame sizes compare directly. Pixel heights are good to about 15 percent, so the fixture tolerance is 20 percent.
 
-| Actor | PC measurement | Vita sprite height |
-| --- | --- | --- |
-| Player, skateboard included | 190 to 250 px (0.13 to 0.17 of the frame), tracking 1 / follow distance | 1.35 |
-| Fox, default skin, hat tip to boots | 293 px (0.203 of the frame) at run start, staff not counted; about 4.4 PC units tall | 1.13 times the player (1.52 units) |
-| Goblin-sized enemy | 0.95 to 1.1 times the player at matched depth | 1.0 times the player |
-| Ghost | vertical extent about 0.55 times the player, length about 2 to 2.5 times | 0.55 times the player tall, 2.5 times the player's height wide |
-| Lil Bark (rendererScale 1.6) | 530 px at run clock 4:54, follow distance 15.34, pitch 0, boss 17.5 PC units from the player; about 5.8 times the player in world height | 3.75 times the player |
+How the PC numbers were taken. Ordinary enemies stand beside the frozen player at the same camera depth (forward offset 0.1, sideways 5 to 15 units), so their pixel height divides directly by the player's. Bosses stand 20 to 26 units ahead; their height is the pixel ratio times (follow distance + distance ahead) over the follow distance, with the follow distance 12.2 at run clock 0:17 and the camera pitch near zero. Lil Bark is in every boss frame as a control: it reads 4.2, 4.5 and 4.9 times the player in three frames, so boss numbers carry about 10 percent from that spread on top of the 15 percent reading error. These are resting poses; the earlier walking Lil Bark frame read 5.8 times.
 
-Stone Golem measured about 3.3 times the player but is not in the preview. Renderer, skinned-mesh and baked-mesh bounds are padded and unattributed, so none of the heights come from them. `EnemyData` `rendererScale` values are usable only as multipliers within one enemy family.
+No frame was taken on the Graveyard map itself: the harness load with `--map 8` starts in the crypt with no ghosts, so the Graveyard kinds were spawned on the Forest start and on Desert. Enemy sizes come from each `EnemyData` and its model, not from the map.
 
-`tests/test_vita_actor_scale.py` runs `vita/combat/test_actor_scale.c`. It projects each size through the camera model at matched depth with the preview's pitch, checks the ghost's length, and requires the boss to sit between the Stone Golem (3.3) and Lil Bark (5.8) in height and to stay uncropped, with its top 80 px below the frame top, at the Lil Bark frame's follow distance and separation.
+| Actor | PC measurement (player heights) | Status | Vita sprite height |
+| --- | --- | --- | --- |
+| Player, skateboard included | 190 to 250 px at 2560 by 1440 (0.13 to 0.17 of the frame), tracking 1 / follow distance | measured | 1.35 units |
+| Fox, default skin, hat tip to boots | 293 px (0.203 of the frame) at run start, staff not counted; about 4.4 PC units tall | measured | 1.13 times the player |
+| Goblin (`GoblinStrong`, scale 1.25) | 1.10 at matched depth (earlier Forest frames: 0.95 to 1.1) | measured | 1.0 |
+| Mummy (scale 1.25) | 1.04 and 1.1 | measured | 1.05 |
+| Skeleton (`SkeletonDusty`, scale 1.25) | 1.06 | measured | not in the preview |
+| Scorpion (scale 0.85) | about 1.0 tall and 1.7 wide | estimated: unmatched depth, a flat frame with the player's height wobbling | 1.0 tall, 1.7 wide |
+| Ghost (scale 1.0) | 0.58 tall; 1.1 to 1.2 long in the spawn pose and about 1.9 in flight (a flight frame of unknown depth) | measured height, estimated length | 0.58 tall, 2.0 long |
+| Greater, Purple, Red ghost (scales 1.15, 1.3, 1.5) | 0.65 and 0.78 tall for the first two, lengths in step with the scale | Greater and Purple measured, Red scaled from the family | 0.67, 0.75, 0.87 tall; 2.3, 2.6, 3.0 long |
+| Stone Golem and Sand Golem (scale 1.2) | 3.3 (Forest) and 3.6 (Desert) | measured | not in the preview |
+| Calcium's Dad (`Miniboss_SkeletonKing`, scale 4) | 4.5 | measured | 3.74 |
+| Ghostham (scale 1.3) | 3.0 | measured | 2.5 |
+| Scorpion miniboss (scale 1.1) | 5.3 with the tail raised, carapace about 2.7 | measured | not in the preview |
+| Lil Bark (scale 1.6) | 4.5 resting (4.2 to 4.9), 5.8 walking | measured | 3.75 |
+| Pharaoh1 (Lil' Anubis, scale 5.5) | 5.7 (5.6 and 5.7 in two frames) | measured | 3.75, shared boss kind |
+| Ghost King (`GhostKingData`, scale 1.3, override height 13.25) | 4.7 | estimated: the translucent body has no clean top | 3.75, shared boss kind |
+| Final-arena boss | the `Ent` model with `EntStage1` stats; origin 10 units above the player's ground at 8 units away, the same offset Lil Bark shows | estimated: the frame never shows the full height | 3.75, shared boss kind |
 
-The table drives sprites in the offline preview only; the forest, combat and profile builds keep their sizes. In the preview it also sizes graybox boxes for regular enemies and ghosts, so they read at the same scale without art. The graybox boss box keeps its old size: the box path does not clip against the near plane, so a box as tall as the boss sprite disappears whole when it reaches the camera.
+The three miniboss and boss rows that the preview shares are below the PC numbers on purpose. At the preview's start pitch of 20 a boss as tall as the PC's puts its head above the frame at the PC separation, so the stage boss stays at 3.75 (0.83 of the 4.5 resting reading) and the minibosses take the same 0.83 factor. The fixture requires the shared boss to be at least 0.65 of every measured PC boss (Pharaoh is the tightest at 0.66).
+
+Renderer, skinned-mesh and baked-mesh bounds are padded and unattributed, so none of the heights come from them. The enemy meshes are not readable from the assets: the il2cpp behaviours carry no type tree, and enemies are drawn from baked animations. `EnemyData` `rendererScale` values are usable only as multipliers within one enemy family; the ghost row uses them and the Calcium's Dad row does not, because its model is not the plain skeleton scaled (the 4.0 scale predicted 3.4, the frame read 4.5).
+
+`tests/test_vita_actor_scale.py` runs `vita/combat/test_actor_scale.c`. It projects each size through the camera model at matched depth with the preview's pitch, checks the ghost family heights and the ghost's length, the Mummy, the Scorpion, and the two minibosses, requires the shared boss to keep 0.65 of every measured PC boss and to stay uncropped (its top 80 px below the frame top) at the Lil Bark frame's follow distance and separation, and requires every graybox box to stay within the old boss box's extent.
+
+The table drives sprites in the offline preview only; the forest, combat and profile builds keep their sizes. In the preview it also sizes graybox boxes, capped at 3.2 units tall and 1.1 half-width (`actor_graybox_size_enemy`), so a miniboss box never reaches the near plane whole. The graybox stage boss keeps the old 3.2 by 1.1 box.
 
 #### Remaining differences
 
-- Ghosts fly horizontally on the PC. The preview draws a camera-facing quad at the measured vertical extent and 2.5 times the player's height wide, so upright ghost art is stretched sideways and ghosts are not drawn in flight orientation.
-- The boss is 3.75 times the player instead of the measured 5.8. At the preview's start pitch of 20 a 5.8 times boss at the PC separation (17.5 PC units) puts its top off the frame; at 3.75 the top stays below the HUD bar. With the rendered Lil Bark sprite in Vita3K (harness-assisted framing), the boss stands grounded with feet at y 230 and horn tips at y 68, about 0.30 of the frame, and stays below the HUD bar as it closes to about 3.5 units. Without a Lil Bark sprite the boss is graybox at the old size, and the boss is shared with the final arena.
-- Fox is drawn from a render of the game's `FoxWizard` model, 0.18 of the frame tall at run start in Vita3K against 0.203 on the PC (about 10 percent under, inside the 20 percent tolerance; the PC frame is at pitch 0 and the preview at 20). The PC frame shows a dark skin and a held staff; the render is the default blue skin in the model's bind pose with arms out and no staff. The other characters keep the Tony-sized quad and their existing art, since their PC heights are unmeasured.
-- Regular Forest enemies and the greater ghost have no art in the export, so they are graybox boxes.
-- Desert and Graveyard actor scale is unmeasured, and the final-arena boss is reachable only through a played Tier 3.
+- Ghosts fly horizontally on the PC. The preview draws a camera-facing quad at the measured vertical extent and the table's length, so upright ghost art is stretched sideways and ghosts are not drawn in flight orientation. The length is the weakest ghost number.
+- The bosses are 3.75 times the player instead of the measured 4.5 (Lil Bark), 5.7 (Pharaoh) and 4.7 (Ghost King); see above. With the rendered Lil Bark sprite in Vita3K (harness-assisted framing), the boss stands grounded with feet at y 230 and horn tips at y 68, about 0.30 of the frame, and stays below the HUD bar as it closes to about 3.5 units. Without a Lil Bark sprite the boss is graybox at the old size, and the boss kind is shared by every stage boss and the final arena.
+- Fox is drawn from a render of the game's `FoxWizard` model, 0.18 of the frame tall at run start in Vita3K against 0.203 on the PC (about 10 percent under; the PC frame is at pitch 0 and the preview at 20). The PC frame shows a dark skin and a held staff; the render is the default blue skin in the model's bind pose with arms out and no staff. Sir Oofie and CL4NK keep the Tony-sized quad and their existing art, since their PC heights are unmeasured.
+- Mummy, Scorpion, Calcium's Dad, Ghostham and the ghosts have no art in the export, so they are graybox boxes.
+- The final-arena boss was measured only through its origin offset; whether the final boss changes with the map or tier is not observed.
+- Desert on the PC is not a reliable measuring arena: seeds differ in fog and in how the player's height wobbles, which is why the Scorpion rows are estimates.
 - The Vita3K checks used harness-assisted loads and teleports, which show framing only; they are not a played route.
 
 ## User-supplied presentation assets
