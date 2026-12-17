@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import lift_exports
 import math
 import native_bind_probe as bind
 import os
@@ -113,8 +114,29 @@ def score_host(returncode, timed_out, stdout, stderr, native_platform):
     return {"status": status, **result}
 
 
+def manifest_failure(path):
+    """The report fields that stop the gate when the link's export manifest is absent, unreadable or lacks a required export."""
+    try:
+        report = json.loads(Path(path).read_text())
+        absent = lift_exports.missing(report, REQUIRED_EXPORTS)
+    except FileNotFoundError:
+        return {"status": "exports_manifest_missing"}
+    except (OSError, ValueError, TypeError, KeyError):
+        return {"status": "exports_manifest_invalid"}
+    return {"status": "exports_not_in_manifest", "missing_from_manifest": absent} if absent else None
+
+
 def run_gate(
-    image, reference, metadata, *, expected_image_sha256, work_dir, timeout=15, exports_only=False, linux_reference=False
+    image,
+    reference,
+    metadata,
+    *,
+    expected_image_sha256,
+    work_dir,
+    timeout=15,
+    exports_only=False,
+    linux_reference=False,
+    exports_manifest=None,
 ):
     image, reference, metadata = (path.resolve() for path in (image, reference, metadata))
     identity = {"image": str(image), "reference": str(reference), "metadata": str(metadata)}
@@ -128,6 +150,10 @@ def run_gate(
         actual = identity[f"{name}_sha256"] = sha256(path)
         if actual != expected:
             return {**identity, "status": f"{name}_mismatch", "expected_sha256": expected}
+    if exports_manifest is not None:
+        failure = manifest_failure(exports_manifest)
+        if failure:
+            return {**identity, **failure}
     native_platform, arch = ("linux", "x86_64") if linux_reference else ("macos", "arm64")
     if (sys.platform, platform.machine()) != ("linux" if linux_reference else "darwin", arch):
         return {**identity, "status": "wrong_host_platform"}
@@ -206,6 +232,7 @@ def main():
     parser.add_argument("--verdict", type=Path, help="lift verdict directory used to build the candidate")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--timeout", type=float, default=15)
+    parser.add_argument("--exports-manifest", type=Path, help="link-exports.json of the rebuilt image; default: beside it")
     parser.add_argument("--exports-only", action="store_true")
     parser.add_argument("--linux-reference", action="store_true")
     parser.add_argument("--control", type=Path, help="report from a native Linux reference run")
@@ -224,6 +251,7 @@ def main():
         timeout=args.timeout,
         exports_only=args.exports_only,
         linux_reference=args.linux_reference,
+        exports_manifest=None if args.linux_reference else args.exports_manifest or args.image.parent / "link-exports.json",
     )
     if args.verdict is not None:
         report["verdict"] = str(args.verdict)

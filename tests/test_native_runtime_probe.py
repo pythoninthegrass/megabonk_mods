@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import platform
 import pytest
@@ -91,6 +92,36 @@ def test_missing_export_is_fatal_before_initialization(tmp_path, inputs):
     assert result["missing_exports"] == [missing]
     assert set(result["exports"]) == set(probe.REQUIRED_EXPORTS) - {missing}
     assert_host_reaped(result)
+
+
+def gate_with_manifest(tmp_path, inputs, manifest):
+    image = tmp_path / "image.bin"
+    image.write_bytes(b"image")
+    return probe.run_gate(
+        image,
+        *inputs,
+        expected_image_sha256=hashlib.sha256(b"image").hexdigest(),
+        work_dir=tmp_path,
+        exports_only=True,
+        exports_manifest=manifest,
+    )
+
+
+def test_a_required_export_missing_from_the_manifest_stops_before_launch(tmp_path, inputs):
+    names = [n for n in probe.REQUIRED_EXPORTS if n != "il2cpp_runtime_invoke"]
+    manifest = tmp_path / "link-exports.json"
+    manifest.write_text(json.dumps({"exports": [{"name": n} for n in names]}))
+    result = gate_with_manifest(tmp_path, inputs, manifest)
+    assert result["status"] == "exports_not_in_manifest"
+    assert result["missing_from_manifest"] == ["il2cpp_runtime_invoke"]
+    assert "process" not in result
+
+
+def test_an_absent_or_unreadable_manifest_stops_before_launch(tmp_path, inputs):
+    manifest = tmp_path / "link-exports.json"
+    assert gate_with_manifest(tmp_path, inputs, manifest)["status"] == "exports_manifest_missing"
+    manifest.write_text("not json")
+    assert gate_with_manifest(tmp_path, inputs, manifest)["status"] == "exports_manifest_invalid"
 
 
 def test_startup_abort_preserves_named_diagnostic_and_reaps_host(tmp_path, inputs):
