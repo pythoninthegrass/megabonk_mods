@@ -1,7 +1,9 @@
 #define _POSIX_C_SOURCE 200809L
 #define _DARWIN_C_SOURCE
 
+#include "camera.h"
 #include "desktop.h"
+#include <math.h>
 #include "sprite_assets.h"
 
 #include <stdio.h>
@@ -201,6 +203,215 @@ static void defeat_boss(CombatView *view, Combat *game)
     CHECK(game->boss_defeated);
 }
 
+#ifdef COMBAT_OFFLINE
+static void quiet_run(CombatView *view, Combat *game)
+{
+    *view = (CombatView){.screen = SCREEN_RUN};
+    combat_start_forest_as(game, 42, &COMBAT_CL4NK);
+    memset(game->enemies, 0, sizeof game->enemies);
+    game->boss_spawned = true;
+    CHECK(desktop_step(view, 17000));
+}
+
+static void hold_steps(CombatView *view, SDL_Keycode code, unsigned steps, uint64_t elapsed)
+{
+    key(code, SDL_KEYDOWN);
+    for (unsigned i = 0; i < steps; ++i)
+        CHECK(desktop_step(view, elapsed));
+    key(code, SDL_KEYUP);
+    CHECK(desktop_step(view, 0));
+}
+
+static void check_look_stick_tilts_within_pc_limits(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    CHECK(view.pitch_offset == 0 && camera_pitch(view.pitch_offset) == CAMERA_PITCH_DEFAULT);
+    hold_steps(&view, SDLK_UP, 3, 100000);
+    CHECK(view.pitch_offset < -26.9f && view.pitch_offset > -27.1f);
+    hold_steps(&view, SDLK_UP, 30, 100000);
+    CHECK(camera_pitch(view.pitch_offset) == CAMERA_PITCH_MIN);
+    hold_steps(&view, SDLK_DOWN, 60, 100000);
+    CHECK(camera_pitch(view.pitch_offset) == CAMERA_PITCH_MAX);
+    for (float pitch = -40; pitch <= 75; pitch += 23) {
+        view.pitch_offset = pitch - CAMERA_PITCH_DEFAULT;
+        float x, y;
+        const float head = forest_surface(&game->forest, game->player.x, game->player.z) +
+                           CAMERA_HEAD_HEIGHT / CAMERA_PC_UNITS_PER_WORLD;
+        CHECK(render_frame(game, &view));
+        CHECK(render_world_to_screen(game, &view, game->player.x, head, game->player.z, &x, &y));
+        CHECK(fabsf(x - CAMERA_WIDTH / 2.0f) < 1 && fabsf(y - CAMERA_HEIGHT / 2.0f) < 1);
+    }
+    view.yaw = 0;
+    hold_steps(&view, SDLK_RIGHT, 5, 100000);
+    CHECK(view.yaw > 59.9f && view.yaw < 60.1f);
+    hold_steps(&view, SDLK_q, 2, 100000);
+    CHECK(view.yaw > 35.9f && view.yaw < 36.1f);
+}
+
+static void check_run_start_resets_the_camera(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    hold_steps(&view, SDLK_UP, 5, 100000);
+    hold_steps(&view, SDLK_RIGHT, 5, 100000);
+    CHECK(view.pitch_offset != 0 && view.yaw != 0);
+    combat_start_forest_as(game, 43, &COMBAT_CL4NK);
+    CHECK(desktop_step(&view, 17000));
+    CHECK(view.pitch_offset == 0 && view.yaw == 0);
+}
+
+static void check_aim_follows_the_move_direction(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    hold_steps(&view, SDLK_d, 2, 17000);
+    CHECK(game->aim.x == 1 && game->aim.z == 0);
+    hold_steps(&view, SDLK_UP, 2, 17000);
+    CHECK(game->aim.x == 1 && game->aim.z == 0);
+    hold_steps(&view, SDLK_LEFT, 2, 17000);
+    CHECK(game->aim.x == 1 && game->aim.z == 0);
+    view.yaw = 0;
+    hold_steps(&view, SDLK_w, 2, 17000);
+    CHECK(game->aim.x == 0 && game->aim.z == -1);
+}
+
+static void camera_run(bool tilt, Combat *out)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    game->enemies[0] = (CombatEnemy){{game->player.x + 3, game->player.z}, 5, COMBAT_ENEMY_NORMAL};
+    game->live = 1;
+    key(SDLK_d, SDL_KEYDOWN);
+    if (tilt)
+        key(SDLK_UP, SDL_KEYDOWN);
+    for (unsigned i = 0; i < 20; ++i)
+        CHECK(desktop_step(&view, 50000));
+    key(SDLK_d, SDL_KEYUP);
+    key(SDLK_UP, SDL_KEYUP);
+    CHECK(desktop_step(&view, 0));
+    CHECK(!tilt || view.pitch_offset < 0);
+    *out = *game;
+}
+
+static void check_tilt_never_changes_the_simulation(void)
+{
+    static Combat plain, tilted;
+    camera_run(false, &plain);
+    camera_run(true, &tilted);
+    CHECK(plain.ticks == tilted.ticks && plain.run_ticks == tilted.run_ticks);
+    CHECK(plain.player.x == tilted.player.x && plain.player.z == tilted.player.z);
+    CHECK(plain.aim.x == tilted.aim.x && plain.aim.z == tilted.aim.z);
+    CHECK(plain.live == tilted.live && plain.health == tilted.health && plain.xp == tilted.xp);
+    CHECK(plain.spawner.x == tilted.spawner.x && plain.spawner.z == tilted.spawner.z);
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        CHECK(plain.enemies[i].hp == tilted.enemies[i].hp && plain.enemies[i].position.x == tilted.enemies[i].position.x &&
+              plain.enemies[i].position.z == tilted.enemies[i].position.z);
+}
+
+static void store_flags(const char *save, uint32_t flags)
+{
+    ForestProgress progress = {.runs = 1, .best_level = 1, .flags = flags};
+    CHECK(forest_progress_store_offline(save, &progress));
+}
+
+static void lose_run(CombatView *view, Combat *game)
+{
+    game->health = 1;
+    game->shield = 0;
+    game->hit_cooldown = 0;
+    game->enemies[free_enemy_slot(game)] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_MUMMY};
+    CHECK(desktop_step(view, 17000));
+    CHECK(game->phase == COMBAT_DEFEAT);
+}
+
+static void check_desert_route(const char *save, Combat *game)
+{
+    store_flags(save, 0);
+    CombatView locked = {0};
+    combat_view_load_progress(&locked);
+    tap(&locked, SDLK_RETURN);
+    CHECK(locked.map == PROGRESS_MAP_FOREST);
+    tap(&locked, SDLK_r);
+    CHECK(locked.map == PROGRESS_MAP_DESERT);
+#ifdef COMBAT_HARNESS
+    tap(&locked, SDLK_r);
+    CHECK(locked.map == PROGRESS_MAP_GRAVEYARD);
+    tap(&locked, SDLK_RETURN);
+    CHECK(locked.screen == SCREEN_RUN && game->map == PROGRESS_MAP_GRAVEYARD);
+    tap(&locked, SDLK_ESCAPE);
+    CHECK(locked.screen == SCREEN_TITLE);
+    tap(&locked, SDLK_RETURN);
+    tap(&locked, SDLK_DOWN);
+    tap(&locked, SDLK_DOWN);
+    tap(&locked, SDLK_q);
+    CHECK(locked.map == PROGRESS_MAP_DESERT);
+    tap(&locked, SDLK_RETURN);
+    CHECK(locked.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 2);
+    tap(&locked, SDLK_ESCAPE);
+#else
+    tap(&locked, SDLK_RETURN);
+    CHECK(locked.screen == SCREEN_CHARACTER);
+    tap(&locked, SDLK_r);
+    CHECK(locked.map == PROGRESS_MAP_DESERT);
+    tap(&locked, SDLK_q);
+    CHECK(locked.map == PROGRESS_MAP_FOREST);
+    tap(&locked, SDLK_q);
+    CHECK(locked.map == PROGRESS_MAP_FOREST);
+#endif
+
+    store_flags(save, FOREST_DESERT_QUEST);
+    CombatView view = {0};
+    combat_view_load_progress(&view);
+    tap(&view, SDLK_RETURN);
+    tap(&view, SDLK_r);
+    tap(&view, SDLK_DOWN);
+    CHECK(view.tier == 1);
+#ifndef COMBAT_HARNESS
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_CHARACTER);
+#endif
+    tap(&view, SDLK_UP);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 0 && game->stage == 0);
+
+    game->grave_boss_defeated = true;
+    CHECK(desktop_step(&view, 17000));
+    CHECK(!(view.progress.flags & GRAVEYARD_QUEST));
+    game->grave_boss_defeated = false;
+    lose_run(&view, game);
+    CHECK(view.progress.flags == FOREST_DESERT_QUEST);
+    tap(&view, SDLK_RETURN);
+    CHECK(game->map == PROGRESS_MAP_DESERT && game->tier == 0);
+    game->player = game->spawner;
+    tap(&view, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&view, game);
+    CHECK(!(view.progress.flags & FOREST_CL4NK_QUEST));
+    lose_run(&view, game);
+    CHECK((view.progress.flags & DESERT_TIER_1_CLEAR) && !(view.progress.flags & FOREST_TIER_1_CLEAR));
+    CombatView cleared = {0};
+    combat_view_load_progress(&cleared);
+    CHECK(cleared.progress.flags == (FOREST_DESERT_QUEST | DESERT_TIER_1_CLEAR));
+
+    tap(&cleared, SDLK_RETURN);
+    tap(&cleared, SDLK_r);
+    tap(&cleared, SDLK_DOWN);
+    tap(&cleared, SDLK_RETURN);
+    CHECK(cleared.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 1);
+    game->grave_boss_defeated = true;
+    CHECK(desktop_step(&cleared, 17000));
+    CHECK(cleared.progress.flags & GRAVEYARD_QUEST);
+    CombatView quest = {0};
+    combat_view_load_progress(&quest);
+    CHECK(quest.progress.flags & GRAVEYARD_QUEST);
+}
+#endif
+
 int main(int argc, char **argv)
 {
 #ifdef COMBAT_OFFLINE
@@ -253,8 +464,17 @@ int main(int argc, char **argv)
     CHECK(view.character == 1);
     tap(&view, SDLK_RIGHT);
     CHECK(view.character == 2);
+#ifdef COMBAT_HARNESS
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_RUN && game->character == &COMBAT_CL4NK);
+    tap(&view, SDLK_ESCAPE);
+    CHECK(view.screen == SCREEN_TITLE);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_CHARACTER);
+#else
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
+#endif
     tap(&view, SDLK_e);
     CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
     tap(&view, SDLK_LEFT);
@@ -265,8 +485,10 @@ int main(int argc, char **argv)
     CHECK(view.tier == 0);
     tap(&view, SDLK_DOWN);
     CHECK(view.tier == 1);
+#ifndef COMBAT_HARNESS
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_CHARACTER && !game->forest_active);
+#endif
     tap(&view, SDLK_UP);
     CHECK(view.tier == 0);
 #endif
@@ -406,7 +628,14 @@ int main(int argc, char **argv)
     tap(&reloaded, SDLK_DOWN);
     tap(&reloaded, SDLK_e);
     tap(&reloaded, SDLK_RETURN);
+#ifdef COMBAT_HARNESS
+    CHECK(reloaded.screen == SCREEN_RUN && !(reloaded.progress.flags & FOREST_CL4NK_OWNED));
+    tap(&reloaded, SDLK_ESCAPE);
+    tap(&reloaded, SDLK_RETURN);
+    CHECK(reloaded.screen == SCREEN_CHARACTER);
+#else
     CHECK(reloaded.screen == SCREEN_CHARACTER && !(reloaded.progress.flags & FOREST_CL4NK_OWNED));
+#endif
     const unsigned silver = reloaded.progress.silver;
     tap(&reloaded, SDLK_b);
     tap(&reloaded, SDLK_b);
@@ -515,6 +744,13 @@ int main(int argc, char **argv)
     combat_view_load_progress(&winner);
     CHECK((winner.progress.flags & FOREST_TIER_3_CLEAR) && winner.progress.clears == winner_clears &&
           winner.progress.runs == winner_runs);
+    check_desert_route(offline_save, game);
+#endif
+#ifdef COMBAT_OFFLINE
+    check_look_stick_tilts_within_pc_limits();
+    check_run_start_resets_the_camera();
+    check_aim_follows_the_move_direction();
+    check_tilt_never_changes_the_simulation();
 #endif
     desktop_end();
 }

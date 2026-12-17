@@ -10,7 +10,7 @@
 #define FOX_ASPECT 0.289f
 #define NORMAL_HEIGHT_RATIO 1.0f
 #define GHOST_HEIGHT_RATIO 0.55f
-// Lil Bark measures 5.8 on the PC; the preview's fixed 20 degree pitch crops that, so the boss is shorter.
+// Lil Bark measures 5.8 on the PC; the preview's 20 degree start pitch crops that, so the boss is shorter.
 #define BOSS_HEIGHT_RATIO 3.75f
 #define GHOST_LENGTH_RATIO 2.5f
 #define NORMAL_ASPECT 0.326f

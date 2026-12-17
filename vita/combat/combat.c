@@ -157,9 +157,25 @@ static bool spawn_enemy(Combat *game, unsigned hp, CombatEnemyKind kind)
     return false;
 }
 
+#ifdef COMBAT_OFFLINE
+// Desert scorpions join the mummies at each stage's scorpion swarm (7:00, 6:00 and 4:00).
+CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsigned spawn_index)
+{
+    static const unsigned SCORPION_SECONDS[] = {7 * 60, 6 * 60, 4 * 60};
+    if (seconds < SCORPION_SECONDS[stage < 3 ? stage : 2])
+        return COMBAT_ENEMY_MUMMY;
+    return spawn_index % 3 == 2 ? COMBAT_ENEMY_SCORPION : COMBAT_ENEMY_MUMMY;
+}
+#endif
+
 static void spawn(Combat *game)
 {
-    spawn_enemy(game, game->spawn_index % 4 == 3 ? 2 : 1, COMBAT_ENEMY_NORMAL);
+    CombatEnemyKind kind = COMBAT_ENEMY_NORMAL;
+#ifdef COMBAT_OFFLINE
+    if (game->map == PROGRESS_MAP_DESERT)
+        kind = combat_desert_pool_kind(game->stage, game->ticks / COMBAT_HZ, game->spawn_index);
+#endif
+    spawn_enemy(game, game->spawn_index % 4 == 3 ? 2 : 1, kind);
 }
 
 static CombatEnemyKind ghost_kind(unsigned seconds)
@@ -169,6 +185,17 @@ static CombatEnemyKind ghost_kind(unsigned seconds)
     if (seconds > 360)
         return COMBAT_ENEMY_GHOST_PURPLE;
     return seconds > 60 ? COMBAT_ENEMY_GREATER_GHOST : COMBAT_ENEMY_GHOST;
+}
+
+static CombatEnemyKind swarm_kind(const Combat *game, unsigned seconds)
+{
+#ifdef COMBAT_OFFLINE
+    if (game->map == PROGRESS_MAP_DESERT)
+        return combat_desert_pool_kind(game->stage, UINT32_MAX, game->spawn_index);
+#else
+    (void)game;
+#endif
+    return ghost_kind(seconds);
 }
 
 static unsigned ghost_hp(unsigned seconds)
@@ -188,7 +215,7 @@ static void swarm_spawn(Combat *game)
 {
     const unsigned seconds = game->swarm_ticks / COMBAT_HZ;
     const unsigned target = swarm_target(seconds);
-    while (game->live < target && spawn_enemy(game, ghost_hp(seconds), ghost_kind(seconds)))
+    while (game->live < target && spawn_enemy(game, ghost_hp(seconds), swarm_kind(game, seconds)))
         ;
 }
 
@@ -247,8 +274,14 @@ static void start_forest_map(Combat *game, uint32_t seed)
 #ifdef COMBAT_OFFLINE
 void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter *character, unsigned tier)
 {
+    combat_start_slice(game, seed, character, PROGRESS_MAP_FOREST, tier);
+}
+
+void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *character, ProgressMap map, unsigned tier)
+{
     combat_seed(game, seed);
     initialize(game);
+    game->map = map;
     game->tier = tier < 2 ? tier : 2;
     game->character = character;
     game->shield = (unsigned)lroundf(game->health * character->shield / 100);
@@ -418,10 +451,35 @@ static void hit_enemy(Combat *game, unsigned target, unsigned damage)
     }
 }
 
+#ifdef COMBAT_OFFLINE
+// Points the aim at the nearest live enemy within reach, the lowest slot on a tie; otherwise the aim is unchanged.
+static void aim_at_nearest(Combat *game, float reach)
+{
+    float nearest = INFINITY;
+    CombatVec best = {0};
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!game->enemies[i].hp)
+            continue;
+        const CombatVec delta = subtract(game->enemies[i].position, game->player);
+        const float distance = length_squared(delta);
+        if (distance > 0 && distance < nearest) {
+            nearest = distance;
+            best = delta;
+        }
+    }
+    if (nearest <= reach * reach)
+        game->aim = scale(best, 1 / sqrtf(nearest));
+}
+#endif
+
 static void fire(Combat *game)
 {
     unsigned target = COMBAT_CAPACITY;
     float distance = 13;
+#ifdef COMBAT_OFFLINE
+    if (!game->benchmark)
+        aim_at_nearest(game, distance);
+#endif
     game->cooldown = game->interval;
     game->shot_ticks = 4;
     game->shot_end = game->player;
@@ -462,6 +520,7 @@ static void swing_sword(Combat *game)
                          upgrades_stat(&game->upgrades, game->character, STAT_DAMAGE);
     game->shot_ticks = (unsigned)ceilf(game->character->weapon.attack_duration * COMBAT_HZ);
     game->shot_end = game->player;
+    aim_at_nearest(game, 2.5f * DAGGER_WORLD_SCALE * size + radius);
     advance(&game->shot_end, game->aim, 2.5f * DAGGER_WORLD_SCALE * size);
     game->sword_radius = radius;
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {

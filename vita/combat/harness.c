@@ -142,6 +142,9 @@ static const char *handle_teleport(const HarnessHost *host, const Args *args, Ou
         return error;
     }
     game->harness.assisted = true;
+#ifdef COMBAT_OFFLINE
+    host->view->pitch_offset = 0;
+#endif
     const int cell = forest_cell(game->player.x, game->player.z);
     out_format(out, "{\"position\":[%.2f,%.2f],\"cell\":[%d,%d],", game->player.x, game->player.z, cell / FOREST_SIDE,
                cell % FOREST_SIDE);

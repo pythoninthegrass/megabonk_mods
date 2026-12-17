@@ -3,6 +3,7 @@
 #include "sweep.h"
 
 #ifdef COMBAT_FOREST_RUN
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #define COMBAT_RUNTIME_NAME FOREST_APP_NAME
@@ -81,8 +82,13 @@ void combat_view_load_progress(CombatView *view)
 #ifdef COMBAT_OFFLINE
 bool combat_view_can_enter(const CombatView *view)
 {
-    return forest_progress_tier_unlocked(&view->progress, view->tier) &&
+#ifdef COMBAT_HARNESS
+    (void)view;
+    return true;
+#else
+    return forest_progress_slice_unlocked(&view->progress, view->map, view->tier) &&
            (view->character != COMBAT_CHARACTER_CL4NK || (view->progress.flags & FOREST_CL4NK_OWNED));
+#endif
 }
 
 static bool store_offline_progress(CombatView *view, const ForestProgress *progress)
@@ -104,7 +110,7 @@ static void remember_quest(CombatView *view, uint32_t quest)
 static void start_forest_run_seeded(const CombatView *view, uint32_t seed)
 {
 #ifdef COMBAT_OFFLINE
-    combat_start_forest_tier(&game, seed, COMBAT_CHARACTERS[view->character], view->tier);
+    combat_start_slice(&game, seed, COMBAT_CHARACTERS[view->character], view->map, view->tier);
 #else
     (void)view;
     combat_start_forest(&game, seed);
@@ -123,12 +129,7 @@ static void save_run(CombatView *view)
 {
 #ifdef COMBAT_OFFLINE
     const bool cleared = game.boss_defeated && game.stage == game.tier;
-    if (cleared && game.tier == 0)
-        view->progress.flags |= FOREST_TIER_1_CLEAR;
-    if (cleared && game.tier == 1)
-        view->progress.flags |= FOREST_TIER_2_CLEAR;
-    if (cleared && game.tier == 2)
-        view->progress.flags |= FOREST_TIER_3_CLEAR;
+    view->progress.flags |= forest_progress_run_clear_flag(game.map, game.tier, game.stage, game.boss_defeated);
     forest_progress_add_silver(&view->progress, game.silver);
 #else
     const bool cleared = game.phase == COMBAT_EXITED;
@@ -171,7 +172,8 @@ static void press_interact(CombatView *view)
     if (combat_interact(&game))
         return;
 #ifdef COMBAT_OFFLINE
-    if (combat_exit(&game) && game.tier == 1 && game.stage == 1 && game.character == &COMBAT_CL4NK)
+    if (combat_exit(&game) &&
+        forest_progress_desert_quest_met(game.character == &COMBAT_CL4NK, game.map, game.tier, game.stage))
         remember_quest(view, FOREST_DESERT_QUEST);
 #else
     (void)view;
@@ -222,6 +224,14 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             --view->tier;
         if ((pressed & BUTTON(DOWN)) && view->tier < 2)
             ++view->tier;
+        if ((pressed & BUTTON_TURN_LEFT) && view->map > PROGRESS_MAP_FOREST)
+            --view->map;
+#ifdef COMBAT_HARNESS
+        if ((pressed & BUTTON_TURN_RIGHT) && view->map < PROGRESS_MAP_GRAVEYARD)
+#else
+        if ((pressed & BUTTON_TURN_RIGHT) && view->map < PROGRESS_MAP_DESERT)
+#endif
+            ++view->map;
         if (pressed & BUTTON(TRIANGLE)) {
             ForestProgress updated = view->progress;
             if (forest_progress_claim_cl4nk(&updated) && store_offline_progress(view, &updated))
@@ -317,16 +327,22 @@ static void harness_frame(CombatView *view)
 #endif
 
 #ifdef COMBAT_OFFLINE
+// The right stick is the look stick, so aim follows the last move direction and the sim never sees look input.
 static CombatInput camera_relative_input(CombatView *view, uint32_t held, CombatInput input, uint64_t elapsed)
 {
-    if (game.run_ticks == 0)
+    const CombatVec look = input.aim;
+    if (game.run_ticks == 0) {
         view->yaw = 0;
+        view->pitch_offset = 0;
+    }
     if (view->screen == SCREEN_RUN && game.phase == COMBAT_PLAY && !game.benchmark) {
-        const int turn = !!(held & BUTTON_TURN_RIGHT) - !!(held & BUTTON_TURN_LEFT);
-        view->yaw = camera_turn(view->yaw, turn, (elapsed > 100000 ? 100000 : (unsigned)elapsed) / 1e6f);
+        const float seconds = (elapsed > 100000 ? 100000 : (unsigned)elapsed) / 1e6f;
+        const float turn = !!(held & BUTTON_TURN_RIGHT) - !!(held & BUTTON_TURN_LEFT) + look.x;
+        view->yaw = camera_turn(view->yaw, fmaxf(-1.0f, fminf(1.0f, turn)), seconds);
+        view->pitch_offset = camera_tilt(view->pitch_offset, look.z, seconds);
     }
     camera_rotate_input(view->yaw, input.move.x, input.move.z, &input.move.x, &input.move.z);
-    camera_rotate_input(view->yaw, input.aim.x, input.aim.z, &input.aim.x, &input.aim.z);
+    input.aim = input.move;
     return input;
 }
 #endif
@@ -369,8 +385,11 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
         accumulator = 0;
 #ifdef COMBAT_FOREST_RUN
 #ifdef COMBAT_OFFLINE
-    if (was_running && game.forest_active && game.stage == 0 && game.boss_defeated)
+    if (was_running && game.forest_active && game.map == PROGRESS_MAP_FOREST && game.stage == 0 && game.boss_defeated)
         remember_quest(view, FOREST_CL4NK_QUEST);
+    if (was_running && game.forest_active &&
+        forest_progress_graveyard_quest_met(game.map, game.tier, game.grave_boss_defeated))
+        remember_quest(view, GRAVEYARD_QUEST);
 #endif
     if (was_running && game.forest_active && (game.phase == COMBAT_DEFEAT || game.phase == COMBAT_EXITED)) {
 #ifndef COMBAT_DESKTOP

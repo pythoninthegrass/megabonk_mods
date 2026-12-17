@@ -57,8 +57,18 @@ void camera_rotate_input(float yaw_degrees, float x, float z, float *world_x, fl
     *world_z = x * s + z * c;
 }
 
-float camera_turn(float yaw_degrees, int direction, float seconds)
+float camera_turn(float yaw_degrees, float direction, float seconds)
 {
     const float yaw = fmodf(yaw_degrees + direction * CAMERA_TURN_DEGREES_PER_SECOND * seconds, 360.0f);
     return yaw < 0 ? yaw + 360.0f : yaw;
+}
+
+float camera_pitch(float offset_degrees)
+{
+    return clampf(CAMERA_PITCH_DEFAULT + offset_degrees, CAMERA_PITCH_MIN, CAMERA_PITCH_MAX);
+}
+
+float camera_tilt(float offset_degrees, float axis, float seconds)
+{
+    return camera_pitch(offset_degrees + axis * CAMERA_TILT_DEGREES_PER_SECOND * seconds) - CAMERA_PITCH_DEFAULT;
 }

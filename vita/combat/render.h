@@ -21,7 +21,10 @@ typedef struct {
     unsigned count, choice;
 #ifdef COMBAT_OFFLINE
     unsigned character, tier;
+    ProgressMap map;
     float yaw;
+    // Degrees away from CAMERA_PITCH_DEFAULT, so a zeroed view has the start pitch.
+    float pitch_offset;
 #endif
     bool scattered;
 #ifdef COMBAT_FOREST_RUN
