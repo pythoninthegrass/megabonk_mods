@@ -204,6 +204,142 @@ def test_compat_source_defines_the_clock_service_only_when_clock_gettime_is_plan
     assert "lift_clock_gettime" not in li.compat_source(atexit_only.compat)
 
 
+def test_guest_setlocale_plans_as_compat_with_the_guest_prototype(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "setlocale"})
+    assert [row["disposition"] for row in plan.rows] == ["compat"]
+    assert plan.imports == [abi.Binding(0x4000, "import_setlocale", abi.Signature(("i32", "ptr"), "ptr"))]
+
+
+def test_compat_source_defines_the_locale_service_only_when_setlocale_is_planned(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "setlocale"})
+    source = li.compat_source(plan.compat)
+    assert "static const char *lift_setlocale(int32_t category, const char *locale)" in source
+    assert "void *import_setlocale(int32_t a0, void *a1) { return (void *)lift_setlocale(a0, a1); }" in source
+    assert "lift_setlocale" not in li.compat_source(li.plan_stubs(view(tmp_path), {0x4000: "clock_gettime"}).compat)
+
+
+def test_guest_pthread_self_plans_as_compat_with_no_arguments(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "pthread_self"})
+    assert [row["disposition"] for row in plan.rows] == ["compat"]
+    assert plan.imports == [abi.Binding(0x4000, "import_pthread_self", abi.Signature((), "ptr"))]
+    assert "void *import_pthread_self(void)" in li.compat_source(plan.compat)
+
+
+def test_guest_locale_objects_plan_as_compat_with_the_guest_prototypes(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "newlocale", 0x4010: "freelocale"})
+    assert [row["disposition"] for row in plan.rows] == ["compat", "compat"]
+    assert plan.imports == [
+        abi.Binding(0x4000, "import_newlocale", abi.Signature(("i32", "ptr", "ptr"), "ptr")),
+        abi.Binding(0x4010, "import_freelocale", abi.Signature(("ptr",), "void")),
+    ]
+    assert "static void *lift_newlocale(int32_t mask" in li.compat_source(plan.compat)
+
+
+def test_guest_open64_and_errno_plan_as_compat_with_the_guest_prototypes(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "open64", 0x4010: "__errno_location"})
+    assert [row["disposition"] for row in plan.rows] == ["compat", "compat"]
+    assert plan.imports == [
+        abi.Binding(0x4000, "import_open64", abi.Signature(("ptr", "i32", "i32"), "i32")),
+        abi.Binding(0x4010, "import___errno_location", abi.Signature((), "ptr")),
+    ]
+    source = li.compat_source(plan.compat)
+    assert "static int32_t lift_errno_from_host(int host)" in source
+    assert "static int32_t lift_open64(const char *path, int32_t flags, int32_t mode)" in source
+
+
+def test_guest_fxstat64_plans_as_compat_with_the_guest_prototype(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "__fxstat64"})
+    assert [row["disposition"] for row in plan.rows] == ["compat"]
+    assert plan.imports == [abi.Binding(0x4000, "import___fxstat64", abi.Signature(("i32", "i32", "ptr"), "i32"))]
+    source = li.compat_source(plan.compat)
+    assert "static void lift_write_stat(void *guest, const struct stat *host)" in source
+    assert "static __thread int32_t lift_errno" in source
+
+
+def test_guest_descriptor_calls_plan_as_compat_with_the_guest_prototypes(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "dup", 0x4010: "read", 0x4020: "lseek64"})
+    assert [row["disposition"] for row in plan.rows] == ["compat"] * 3
+    assert plan.imports == [
+        abi.Binding(0x4000, "import_dup", abi.Signature(("i32",), "i32")),
+        abi.Binding(0x4010, "import_read", abi.Signature(("i32", "ptr", "i64"), "i64")),
+        abi.Binding(0x4020, "import_lseek64", abi.Signature(("i32", "i64", "i32"), "i64")),
+    ]
+
+
+def test_guest_getpagesize_plans_as_compat_returning_the_host_page_size(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "getpagesize"})
+    assert [row["disposition"] for row in plan.rows] == ["compat"]
+    assert plan.imports == [abi.Binding(0x4000, "import_getpagesize", abi.Signature((), "i32"))]
+    assert "int32_t import_getpagesize(void) { return lift_getpagesize(); }" in li.compat_source(plan.compat)
+
+
+def test_guest_mmap64_plans_as_compat_with_the_guest_prototype(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "mmap64"})
+    assert [row["disposition"] for row in plan.rows] == ["compat"]
+    signature = abi.Signature(("ptr", "i64", "i32", "i32", "i32", "i64"), "ptr")
+    assert plan.imports == [abi.Binding(0x4000, "import_mmap64", signature)]
+
+
+def test_guest_close_plans_as_compat_with_the_guest_prototype(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "close"})
+    assert [row["disposition"] for row in plan.rows] == ["compat"]
+    assert plan.imports == [abi.Binding(0x4000, "import_close", abi.Signature(("i32",), "i32"))]
+
+
+def test_guest_pthread_setcancelstate_plans_as_compat_with_the_guest_prototype(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "pthread_setcancelstate"})
+    assert [row["disposition"] for row in plan.rows] == ["compat"]
+    assert plan.imports == [abi.Binding(0x4000, "import_pthread_setcancelstate", abi.Signature(("i32", "ptr"), "i32"))]
+
+
+def test_guest_clock_plans_as_compat_with_the_guest_prototype(tmp_path):
+    plan = li.plan_stubs(view(tmp_path), {0x4000: "clock"})
+    assert [row["disposition"] for row in plan.rows] == ["compat"]
+    assert plan.imports == [abi.Binding(0x4000, "import_clock", abi.Signature((), "i64"))]
+
+
+def test_guest_thread_attributes_plan_as_compat_with_the_guest_prototypes(tmp_path):
+    names = {
+        0x4000: "pthread_attr_init",
+        0x4010: "pthread_attr_destroy",
+        0x4020: "pthread_getattr_np",
+        0x4030: "pthread_attr_getstack",
+    }
+    plan = li.plan_stubs(view(tmp_path), names)
+    assert [row["disposition"] for row in plan.rows] == ["compat"] * 4
+    assert plan.imports == [
+        abi.Binding(0x4000, "import_pthread_attr_init", abi.Signature(("ptr",), "i32")),
+        abi.Binding(0x4010, "import_pthread_attr_destroy", abi.Signature(("ptr",), "i32")),
+        abi.Binding(0x4020, "import_pthread_getattr_np", abi.Signature(("ptr", "ptr"), "i32")),
+        abi.Binding(0x4030, "import_pthread_attr_getstack", abi.Signature(("ptr", "ptr", "ptr"), "i32")),
+    ]
+
+
+def test_guest_semaphores_plan_as_compat_with_the_guest_prototypes(tmp_path):
+    names = {0x4000: "sem_init", 0x4010: "sem_wait", 0x4020: "sem_post", 0x4030: "sem_timedwait", 0x4040: "sem_getvalue"}
+    plan = li.plan_stubs(view(tmp_path), names)
+    assert [row["disposition"] for row in plan.rows] == ["compat"] * 5
+    assert plan.imports == [
+        abi.Binding(0x4000, "import_sem_init", abi.Signature(("ptr", "i32", "i32"), "i32")),
+        abi.Binding(0x4010, "import_sem_wait", abi.Signature(("ptr",), "i32")),
+        abi.Binding(0x4020, "import_sem_post", abi.Signature(("ptr",), "i32")),
+        abi.Binding(0x4030, "import_sem_timedwait", abi.Signature(("ptr", "ptr"), "i32")),
+        abi.Binding(0x4040, "import_sem_getvalue", abi.Signature(("ptr", "ptr"), "i32")),
+    ]
+
+
+def test_guest_signal_sets_plan_as_compat_with_the_guest_prototypes(tmp_path):
+    names = {0x4000: "sigemptyset", 0x4010: "sigfillset", 0x4020: "sigaddset", 0x4030: "sigdelset"}
+    plan = li.plan_stubs(view(tmp_path), names)
+    assert [row["disposition"] for row in plan.rows] == ["compat"] * 4
+    assert plan.imports == [
+        abi.Binding(0x4000, "import_sigemptyset", abi.Signature(("ptr",), "i32")),
+        abi.Binding(0x4010, "import_sigfillset", abi.Signature(("ptr",), "i32")),
+        abi.Binding(0x4020, "import_sigaddset", abi.Signature(("ptr", "i32"), "i32")),
+        abi.Binding(0x4030, "import_sigdelset", abi.Signature(("ptr", "i32"), "i32")),
+    ]
+
+
 def test_the_measured_sdk_binds_a_pure_function_and_refuses_one_with_a_layout_the_host_disagrees_on():
     measured = sdk.load()
     plan = li.plan_stubs(measured, {0x10: "strlen", 0x20: "pthread_cond_wait", 0x30: "__ctype_b_loc"}, {})
