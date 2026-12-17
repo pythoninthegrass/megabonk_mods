@@ -21,6 +21,7 @@ typedef struct {
     unsigned count, choice;
 #ifdef COMBAT_OFFLINE
     unsigned character, tier;
+    ProgressMap map;
     float yaw;
 #endif
     bool scattered;

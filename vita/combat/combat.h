@@ -60,6 +60,7 @@ typedef struct {
     unsigned level, kills, spawn_index;
     bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm, final_boss;
 #ifdef COMBAT_OFFLINE
+    bool grave_boss_defeated;
     float sword_radius;
     ProgressMap map;
     unsigned tier, stage, shield, silver, run_ticks, next_silver_tick;

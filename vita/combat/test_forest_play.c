@@ -201,6 +201,87 @@ static void defeat_boss(CombatView *view, Combat *game)
     CHECK(game->boss_defeated);
 }
 
+#ifdef COMBAT_OFFLINE
+static void store_flags(const char *save, uint32_t flags)
+{
+    ForestProgress progress = {.runs = 1, .best_level = 1, .flags = flags};
+    CHECK(forest_progress_store_offline(save, &progress));
+}
+
+static void lose_run(CombatView *view, Combat *game)
+{
+    game->health = 1;
+    game->shield = 0;
+    game->hit_cooldown = 0;
+    game->enemies[free_enemy_slot(game)] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_MUMMY};
+    CHECK(desktop_step(view, 17000));
+    CHECK(game->phase == COMBAT_DEFEAT);
+}
+
+static void check_desert_route(const char *save, Combat *game)
+{
+    store_flags(save, 0);
+    CombatView locked = {0};
+    combat_view_load_progress(&locked);
+    tap(&locked, SDLK_RETURN);
+    CHECK(locked.map == PROGRESS_MAP_FOREST);
+    tap(&locked, SDLK_r);
+    CHECK(locked.map == PROGRESS_MAP_DESERT);
+    tap(&locked, SDLK_RETURN);
+    CHECK(locked.screen == SCREEN_CHARACTER);
+    tap(&locked, SDLK_r);
+    CHECK(locked.map == PROGRESS_MAP_DESERT);
+    tap(&locked, SDLK_q);
+    CHECK(locked.map == PROGRESS_MAP_FOREST);
+    tap(&locked, SDLK_q);
+    CHECK(locked.map == PROGRESS_MAP_FOREST);
+
+    store_flags(save, FOREST_DESERT_QUEST);
+    CombatView view = {0};
+    combat_view_load_progress(&view);
+    tap(&view, SDLK_RETURN);
+    tap(&view, SDLK_r);
+    tap(&view, SDLK_DOWN);
+    CHECK(view.tier == 1);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_CHARACTER);
+    tap(&view, SDLK_UP);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 0 && game->stage == 0);
+
+    game->grave_boss_defeated = true;
+    CHECK(desktop_step(&view, 17000));
+    CHECK(!(view.progress.flags & GRAVEYARD_QUEST));
+    game->grave_boss_defeated = false;
+    lose_run(&view, game);
+    CHECK(view.progress.flags == FOREST_DESERT_QUEST);
+    tap(&view, SDLK_RETURN);
+    CHECK(game->map == PROGRESS_MAP_DESERT && game->tier == 0);
+    game->player = game->spawner;
+    tap(&view, SDLK_e);
+    CHECK(game->boss_spawned);
+    defeat_boss(&view, game);
+    CHECK(!(view.progress.flags & FOREST_CL4NK_QUEST));
+    lose_run(&view, game);
+    CHECK((view.progress.flags & DESERT_TIER_1_CLEAR) && !(view.progress.flags & FOREST_TIER_1_CLEAR));
+    CombatView cleared = {0};
+    combat_view_load_progress(&cleared);
+    CHECK(cleared.progress.flags == (FOREST_DESERT_QUEST | DESERT_TIER_1_CLEAR));
+
+    tap(&cleared, SDLK_RETURN);
+    tap(&cleared, SDLK_r);
+    tap(&cleared, SDLK_DOWN);
+    tap(&cleared, SDLK_RETURN);
+    CHECK(cleared.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 1);
+    game->grave_boss_defeated = true;
+    CHECK(desktop_step(&cleared, 17000));
+    CHECK(cleared.progress.flags & GRAVEYARD_QUEST);
+    CombatView quest = {0};
+    combat_view_load_progress(&quest);
+    CHECK(quest.progress.flags & GRAVEYARD_QUEST);
+}
+#endif
+
 int main(int argc, char **argv)
 {
 #ifdef COMBAT_OFFLINE
@@ -515,6 +596,7 @@ int main(int argc, char **argv)
     combat_view_load_progress(&winner);
     CHECK((winner.progress.flags & FOREST_TIER_3_CLEAR) && winner.progress.clears == winner_clears &&
           winner.progress.runs == winner_runs);
+    check_desert_route(offline_save, game);
 #endif
     desktop_end();
 }

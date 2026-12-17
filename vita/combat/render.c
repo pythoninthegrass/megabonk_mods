@@ -238,6 +238,18 @@ static SpriteSlot character_slot(const CombatCharacter *character, bool weapon)
     return SPRITE_COUNT;
 }
 
+#ifdef COMBAT_OFFLINE
+static const char *map_name(ProgressMap map)
+{
+    return map == PROGRESS_MAP_DESERT ? "Desert" : map == PROGRESS_MAP_GRAVEYARD ? "Graveyard" : "Forest";
+}
+
+static const char *map_tag(ProgressMap map)
+{
+    return map == PROGRESS_MAP_DESERT ? "D " : map == PROGRESS_MAP_GRAVEYARD ? "G " : "";
+}
+#endif
+
 static float terrain_height(const Scene *scene, CombatVec p)
 {
 #ifdef COMBAT_FOREST_RUN
@@ -781,10 +793,10 @@ static void draw_ui(const Combat *game, const CombatView *view)
         panel("CHOOSE CHARACTER");
 #ifdef COMBAT_OFFLINE
         const CombatCharacter *character = COMBAT_CHARACTERS[view->character];
-        const bool tier_unlocked = forest_progress_tier_unlocked(&view->progress, view->tier);
+        const bool tier_unlocked = forest_progress_slice_unlocked(&view->progress, view->map, view->tier);
         vita2d_pgf_draw_textf(font, 228, 235, accent, 1, "< %s >  /  %s", character->name, character->weapon.name);
-        vita2d_pgf_draw_textf(font, 228, 261, paper, 0.86f, "Forest Tier %u%s (Up/Down)     Silver %u",
-                             view->tier + 1, tier_unlocked ? "" : " locked", view->progress.silver);
+        vita2d_pgf_draw_textf(font, 228, 261, paper, 0.86f, "%s Tier %u%s (L/R map, Up/Down)   Silver %u",
+                             map_name(view->map), view->tier + 1, tier_unlocked ? "" : " locked", view->progress.silver);
         if (view->character == COMBAT_CHARACTER_CL4NK) {
             if (view->progress.flags & FOREST_CL4NK_OWNED)
                 vita2d_pgf_draw_text(font, 228, 286, paper, 0.86f, "CL4NK owned");
@@ -846,7 +858,7 @@ static void draw_ui(const Combat *game, const CombatView *view)
 #ifdef COMBAT_OFFLINE
         if (game->boss_defeated && game->stage == game->tier) {
             char title[32];
-            snprintf(title, sizeof title, "FOREST TIER %u CLEAR", game->tier + 1);
+            snprintf(title, sizeof title, "%s TIER %u CLEAR", map_name(game->map), game->tier + 1);
             panel(title);
         } else {
             panel("RUN OVER");
@@ -877,9 +889,10 @@ static void draw_ui(const Combat *game, const CombatView *view)
             if (weapon < SPRITE_COUNT && sprites[weapon].texture)
                 draw_sprite(&sprites[weapon], 550, 26, 24, 24);
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.86f,
-                                 "HP %u  SH %u   XP %d/%d   LV %u   %s   T%u-%u%s   Silver %u",
+                                 "HP %u  SH %u   XP %d/%d   LV %u   %s   %sT%u-%u%s   Silver %u",
                                  game->health, game->shield, game->xp, COMBAT_XP_PER_LEVEL, game->level,
-                                 game->character->weapon.name, game->tier + 1, game->stage + 1,
+                                 game->character->weapon.name,
+                                 game->map == PROGRESS_MAP_FOREST ? "" : map_tag(game->map), game->tier + 1, game->stage + 1,
                                  game->final_boss ? " FINAL" : "", game->silver);
         }
 #else
