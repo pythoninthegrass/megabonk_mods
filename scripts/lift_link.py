@@ -12,6 +12,7 @@ import hashlib
 import json
 import lift_abi
 import lift_bind
+import lift_exports
 import lift_image as li
 import lift_imports
 import lift_probe as lp
@@ -231,8 +232,13 @@ def link_image(ctx: dict, parts: list[list], plan: rl.ImagePlan, load_images, jo
     }
 
 
-def import_stubs(names: dict[int, str], image: rl.Image, entries, aborts=(), tls_image: bytes | None = None) -> dict:
-    """The host source defining every PLT stub (`names` maps its address to its import), with the report it was built from.
+def il2cpp_exports(image: rl.Image) -> dict[str, int]:
+    """The image's own `il2cpp_*` export table: each defined name and the address of its body."""
+    return {s.name: s.value for s in image.symbols if s.defined and s.name.startswith("il2cpp_")}
+
+
+def import_stubs(names: dict[int, str], image: rl.Image, entries, aborts=(), tls_image: bytes | None = None, exports=()) -> dict:
+    """The host source defining every PLT stub (`names` maps its address to its import) and typed `exports`, with its report.
 
     `aborts` are further entries a relocated word names that no stub defines, such as the PLT resolver.
     """
@@ -241,8 +247,9 @@ def import_stubs(names: dict[int, str], image: rl.Image, entries, aborts=(), tls
     tls_entry = min((a for a, n in names.items() if n == "__tls_get_addr" and n not in defined), default=None)
     tls = lift_abi.Tls(tls_entry, tls_image, per_thread=True) if tls_entry is not None and tls_image else None
     plan = lift_imports.plan_stubs(view, names, defined, entries, tls=tls)
-    aliased = sorted(set(plan.aliases.values()) & set(entries))
-    source = lift_abi.generate([], plan.imports, callable_bodies=aliased, aliases=plan.aliases, tls=tls)
+    exported = {b.address for b in exports}
+    aliased = sorted((set(plan.aliases.values()) & set(entries)) - exported)
+    source = lift_abi.generate(list(exports), plan.imports, callable_bodies=aliased, aliases=plan.aliases, tls=tls)
     refused = plan.rows + list(aborts)
     source += "\n" + lift_imports.abort_source(refused) + "\n" + lift_imports.abort_stubs(refused) + "\n"
     source += lift_imports.compat_source(plan.compat)
@@ -269,6 +276,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--shard-size", type=int, default=4000)
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--tool-timeout", type=int, default=3600)
+    ap.add_argument(
+        "--unity-version",
+        default=lift_exports.UNITY_VERSION,
+        help="installed Unity editor whose il2cpp API header types the exports",
+    )
+    ap.add_argument("--unity-editor", type=Path, help="Unity editor install directory; overrides the --unity-version search")
     args = ap.parse_args(argv)
     if args.out.resolve() == args.baseline.resolve():
         ap.error("--out must be separate from --baseline")
@@ -296,7 +309,9 @@ def main(argv: list[str] | None = None) -> int:
     plan = rl.plan_image(image, entries)
     names = lift_runtime.plt_names(args.so)
     bound = lift_bind.bind_words(plan, image, names)
-    stubs = import_stubs(names, image, entries, bound.aborts, tls_image=lift_abi.tls_image(elf, raw))
+    editor = args.unity_editor or lift_exports.find_editor(args.unity_version)
+    exports, exports_manifest = lift_exports.load(editor, il2cpp_exports(image))
+    stubs = import_stubs(names, image, entries, bound.aborts, tls_image=lift_abi.tls_image(elf, raw), exports=exports)
     ctx["host_source"] = stubs["source"] + bound.source
     summary = link_image(ctx, parts, plan, lambda wanted: section_images(elf, raw, sections, wanted), args.jobs)
     written = write_relocation_report(
@@ -308,7 +323,9 @@ def main(argv: list[str] | None = None) -> int:
         | {"function": sum(p.function is not None for p in plan.patches), "bound": len(bound.rows)},
     }
     summary["stubs"] = stubs["counts"]
+    summary["exports"] = len(exports)
     (args.out / "link-imports.json").write_text(json.dumps(stubs["report"], indent=2) + "\n")
+    (args.out / "link-exports.json").write_text(json.dumps(exports_manifest | {"binary_sha256": inv["sha"]}, indent=2) + "\n")
     (args.out / "link-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps({k: (len(v) if k in ("holes", "failed") else v) for k, v in summary.items() if k != "undefined"}, indent=2))
     print({k: len(v) for k, v in summary["undefined"].items()}, "undefined symbols")

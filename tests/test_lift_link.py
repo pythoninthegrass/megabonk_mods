@@ -342,3 +342,47 @@ def test_the_relocation_report_refuses_a_relocation_with_no_patch(tmp_path):
     image = rl.Image(SECTIONS, {0x4008: rl.Reloc(rl.R_X86_64_RELATIVE, 0, 0x2000)}, [])
     with pytest.raises(rl.RelocError, match="UNACCOUNTED"):
         ll.write_relocation_report(tmp_path, image, rl.ImagePlan(), {}, bind.Bound(), "abc")
+
+
+def image_with_symbols(*symbols):
+    return rl.Image(SECTIONS, {}, [rl.Sym(name, value, 8, defined, False, False) for name, value, defined in symbols])
+
+
+def test_the_exports_of_an_image_are_its_defined_il2cpp_symbols():
+    image = image_with_symbols(("il2cpp_init", 0x1000, True), ("il2cpp_alloc", 0, False), ("other", 0x2000, True))
+    assert ll.il2cpp_exports(image) == {"il2cpp_init": 0x1000}
+
+
+def returns_seven_and_pops_its_return_address():
+    return {
+        **t.body(
+            t.insn(0x1000, 2, t.op("COPY", "register,0,8", "const,7,8")),
+            t.insn(
+                0x1002, 1, t.op("INT_ADD", "register,20,8", "register,20,8", "const,8,8"), t.op("RETURN", None, "register,288,8")
+            ),
+        ),
+        "undecoded": 0,
+    }
+
+
+def test_a_generated_export_runs_the_lifted_body_natively_and_returns_its_value(tmp_path, monkeypatch):
+    monkeypatch.setattr(ll.lift_sdk, "load", lambda: sdk.Sdk([]))
+    parts = write_baseline(tmp_path, [[returns_seven_and_pops_its_return_address()]])
+    image = rl.Image(SECTIONS, {}, [])
+    plan = rl.plan_image(image, frozenset({0x1000}))
+    exports = [abi.Binding(0x1000, "il2cpp_seven", abi.Signature((), "i32"))]
+    stubs = ll.import_stubs({}, image, {0x1000}, exports=exports)
+    summary = ll.link_image(context(tmp_path, host_source=stubs["source"]), parts, plan, lambda names: {})
+    assert summary["undefined"]["bodies"] == []
+    lib = ctypes.CDLL(summary["dylib"])
+    lib.il2cpp_seven.restype = ctypes.c_int32
+    assert lib.il2cpp_seven() == 7
+
+
+def test_an_export_that_a_plt_stub_also_forwards_to_is_defined_once(monkeypatch):
+    monkeypatch.setattr(ll.lift_sdk, "load", lambda: sdk.Sdk([]))
+    image = image_with_symbols(("il2cpp_seven", 0x1000, True))
+    exports = [abi.Binding(0x1000, "il2cpp_seven", abi.Signature((), "i32"))]
+    result = ll.import_stubs({0x5000: "il2cpp_seven"}, image, {0x1000}, exports=exports)
+    assert result["source"].count("il2cpp_seven(void) {") == 1
+    assert "void sub_5000(unsigned char *reg) {\n  sub_1000(reg);" in result["source"]
