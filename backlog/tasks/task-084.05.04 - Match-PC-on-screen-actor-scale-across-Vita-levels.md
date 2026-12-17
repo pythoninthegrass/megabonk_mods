@@ -4,7 +4,7 @@ title: Match PC on-screen actor scale across Vita levels
 status: In Progress
 assignee: []
 created_date: '2026-12-16T15:48:22Z'
-updated_date: '2026-12-17 01:58'
+updated_date: '2026-12-17 02:03'
 labels:
   - ps-vita
   - vita-delivery
@@ -54,6 +54,8 @@ The offline preview draws user art at graybox actor sizes, so actors can appear 
 2026-12-16 Decisions applied: ghost length 2.5x the player (sprite stretched sideways, not drawn in flight orientation) and boss shrunk from 5.8x to 3.75x because a 5.8x boss crops at the preview's fixed pitch 20 at the PC separation (model top y -24; 4.0x left the top at the HUD edge in Vita3K, 3.75x leaves it at y 84). Fixtures now check ghost length and that the boss lies between the golem (3.3) and Lil Bark (5.8) heights with its top 80 px below the frame top; red first on the ghost length (0.36 vs 2.5) and on the 4.0 boss (head 71 < 80). Ghost graybox box depth is capped at its height so the wide box does not reach the near plane; the test_forest_play fixture probe for ghost kinds moved to height 0.2 (front face). task check passes with the KF1 export files (KF-MountainPass.t3d, Terrain_Main.bmp, mesh_coverage.py, t3d_refs.py) copied into ignored .tools/kf1/export/ from the other Mac. The shrunk boss and the wide ghost were not re-captured in Vita3K after the final 3.75 value; the 4.0 boss was captured. Ghosts appear only in the final swarm and were never captured in Vita3K.
 
 2026-12-16 Lil Bark art: Mesh Ent (path id 1900) and Texture2D Ent1 (546) read from sharedassets1.assets with UnityPy, rendered as an orthographic front billboard (face on the -Y side) at 256 px tall into .tools/lilbark/LilBark.png and staged as enemy.boss in the local art manifest; boss sprite aspect set to 0.80 to match. Mesh is 13.8 tall x 11.1 wide, 22 units at rendererScale 1.6, matching the PC overlay estimate. Vita3K recapture (harness-assisted): feet y 230, horn tips y 68 (about 0.30 of the frame) at the PC-style separation, grounded and uncropped; at about 3.5 units it stays below the HUD bar. Evidence in .tools/vita-offline-scale-evidence/lilbark/. Still open: played route, ghost capture, other levels.
+
+2026-12-16 Fox: PC comparison first. Added a dev-only fox name to DevCharacter (ECharacter.Fox 0, test first) and loaded Forest as Fox on the PC build, frozen at run start: 293 px (0.203 of the 1440 px frame) hat tip to boots, about 4.4 PC units, 1.17x Tony; frame .tools/evidence/pc-scale/fox-02.png shows the dark skin and a held staff. The old Vita Fox (Fox.png icon) was 85 px of 544 (0.156) and a different look. Rendered the game's FoxWizard mesh (sharedassets1 path id 1831, 4.4 tall) with Fox_Default (sharedassets0 path id 77) front-on at 256 px into .tools/fox/FoxWizard.png and staged it as character.fox. actor_scale.c now sizes Fox at 1.13x the default player (fixture red on the 1.0 value first). Vita3K (harness-assisted): hat tip y 225, boots y 323, 98 px of 544 (0.180) vs 0.203 PC, about 11 percent under, inside the 20 percent tolerance (PC frame at pitch 0, Vita at 20). Side-by-side in .tools/vita-offline-scale-evidence/fox/pc-vs-vita.png. Differences: default blue skin vs the dark skin in the PC frame, bind pose with arms out, no staff. Other characters unmeasured. task check passes.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
