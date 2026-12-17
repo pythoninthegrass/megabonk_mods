@@ -3,10 +3,10 @@ id: TASK-084.05.08
 title: >-
   Let the player fall off ridges and cliffs and handle the map edge in the Vita
   offline preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-17 05:14'
-updated_date: '2026-12-17 17:16'
+updated_date: '2026-12-17 17:22'
 labels:
   - ps-vita
   - vita-delivery
@@ -70,6 +70,8 @@ SUPERSEDED: the earlier MAP BOUNDARY block (undetermined) is replaced by MAP EDG
 JUMP RETUNE (maintainer decision: the preview follows the shipped code). GetJumpForce (RVA 0x33D2F0) is rigidbody mass x JumpHeight stat x 1.0 (1.4 only while isUnderwater, +0xE0), with no character-specific branch; Jump (0x33EB10) applies the 1.5x and 0.5x impulses already recorded. Tony's total is 7 + 3 = 10, so a 20 m/s launch, 0.11494 per tick in the preview, apex about 2.25 world units; the earlier 22 m/s came from one live run where items can raise the stat. The preview still uses this one jump for every character; per-character launch (twice 7 + the character's JumpHeight bonus: Sir Oofie 14, Fox 16, CL4NK 18 m/s) is the shipped behavior and is not implemented.
 
 PER-CHARACTER JUMP (maintainer decision). The preview launch speed is now combat_jump_speed: twice (7 + the character's JumpHeight bonus) PC units per second, so Sir Oofie 14, Fox 16, CL4NK 18 and Tony 20 m/s (apex 1.1, 1.44, 1.82 and 2.25 world units); this supersedes the single-jump remark in JUMP RETUNE. Fixture: launch_speed_follows_each_characters_jump_height in test_offline_jump.c, red first (undeclared function). Re-run after the change: pytest -k vita 65 passed, task vita:offline:desktop clean. The Vita3K played check predates this change; its jump run (w4) used the shared 22/20 m/s speed.
+
+AC4 NOT PROVEN. Closed with AC4 unchecked on purpose: no stock out-of-bounds outcome was observed or recorded for a player who leaves the playable area, so the measured-rule, defeat-not-clear and run-record clauses were never exercised. What exists instead is a fixture that walking, jumping and falling cannot cross the preview's grid boundary on any side, and a teleport outside the map is refused. The stock side rests on a delegated read of one stock Forest (the player stops at the boundary walls; a body placed outside by teleport is returned to its last grounded position with no damage); the blocking collider, wall height, corners and the return height were not determined (see MAP EDGE). If a later build lets the player reach the outside, or the maintainer wants a Vita-only fall-out rule, AC4 needs its own work.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
