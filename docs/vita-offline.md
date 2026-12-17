@@ -176,7 +176,16 @@ The table drives sprites in the offline preview only; the forest, combat and pro
 - Mummy, Scorpion, Calcium's Dad, Ghostham and the ghosts have no art in the export, so they are graybox boxes.
 - The final-arena boss was measured only through its origin offset; whether the final boss changes with the map or tier is not observed.
 - Desert on the PC is not a reliable measuring arena: seeds differ in fog and in how the player's height wobbles, which is why the Scorpion rows are estimates.
-- The Vita3K checks used harness-assisted loads and teleports, which show framing only; they are not a played route.
+- The earlier Fox, Lil Bark and boss framing checks in Vita3K used harness-assisted loads and teleports, which show framing only.
+
+#### Vita3K checks of the calibrated table
+
+Run in the isolated patched profile with a `COMBAT_HARNESS=ON` offline build, real controller input through the control socket, and the harness `state` read after each step.
+
+- **Played, unassisted (`assisted` false at every sample, no art staged, so graybox):** Forest Tier 1 as Sir Oofie (defeated at 0:23) and as CL4NK (alive at 0:34, the end of the scripted route), Desert Tier 1 and Graveyard Tier 1 as CL4NK (alive at the end of about 20 seconds each). Forest and Desert enemies draw as player-height boxes with the player a 1.35-unit box, so the player reads about 0.20 of the frame at pitch 20 against 0.17 on the PC (inside the 20 percent band). Graveyard ghosts draw as flat slabs about two player heights long. Level-ups were confirmed with a single Cross press each. Every enemy box sat on the ground and none was cropped.
+- **Played with art staged (Graveyard, Sir Oofie, ghost sprites):** the ghost sprites draw grounded as wide, flat shapes, which is the sideways stretch of upright ghost art described above.
+- **Assisted, Forest Tier 3 through the harness:** each stage's shrine, boss kill and portal, then the final-arena entrance, reached the final arena with its boss. The graybox boss is the old 1.1 by 3.2 box, which fills the view once the boss reaches the player; its walk speed meant the 6-unit PC separation lasted under a second, so no clean separation frame exists without art.
+- **Not checked in Vita3K:** Calcium's Dad and Ghostham (the coffin fights start only through play, and the harness has no verb for them), the Desert stage boss (the map is chosen on the character screen and `load-level` has no map argument), and any per-level Vita-to-PC ratio at a documented distance. Sir Oofie's and CL4NK's PC heights were not measured, so their sprite height is the Tony-sized default.
 
 ## User-supplied presentation assets
 
