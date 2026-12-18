@@ -1,4 +1,4 @@
-"""Render the Vita preview's Lil Bark, Fox, Calcium's Dad and Ghostham sprites from the shipped game's meshes and textures."""
+"""Render the Vita preview's Lil Bark, Fox, Calcium's Dad, Ghostham, Mummy, Scorpion and Greater Ghost sprites from the shipped game's meshes and textures."""
 
 import argparse
 import numpy as np
@@ -28,6 +28,10 @@ SPRITES = {
     # Calcium's Dad is the Skeleton King's first baked animation frame; Ghostham is the Monke mesh with the ghost texture.
     "calciumdad": SpriteSpec(1793, "sharedassets1.assets", 1308, "sharedassets1.assets", "CalciumDad.png"),
     "ghostham": SpriteSpec(1488, "sharedassets1.assets", 521, "sharedassets1.assets", "Ghostham.png"),
+    # The Mummy and Scorpion are baked-animation frame meshes; the Greater Ghost is the ghost mesh with the black ghost texture.
+    "mummy": SpriteSpec(1534, "sharedassets1.assets", 751, "sharedassets1.assets", "Mummy.png"),
+    "scorpion": SpriteSpec(1713, "sharedassets1.assets", 1373, "sharedassets1.assets", "Scorpion.png"),
+    "ghostgreater": SpriteSpec(1843, "sharedassets1.assets", 687, "sharedassets1.assets", "GhostGreater.png"),
 }
 
 

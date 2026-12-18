@@ -22,7 +22,8 @@ enum { PC_FRAME_HEIGHT = 1440 };
 // Matched-depth frames (1152x720, Forest start and Desert dune), player and skateboard 125 to 143 px; see docs/vita-offline.md.
 #define PC_MUMMY_TO_PLAYER 1.05f
 #define PC_SCORPION_TO_PLAYER 1.0f
-#define PC_SCORPION_WIDTH_TO_PLAYER 1.7f
+// The Scorpion's width comes from its mesh (201 by 256 in the front view), not from a frame.
+#define PC_SCORPION_WIDTH_TO_PLAYER 0.79f
 #define PC_GHOST_LENGTH_TO_PLAYER 1.25f
 #define PC_GREATER_GHOST_VERTICAL 0.78f
 #define PC_PURPLE_GHOST_VERTICAL 0.88f

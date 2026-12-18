@@ -139,21 +139,21 @@ static void check_manifest(const char *directory)
         check_world_color(game, &view, target, kind == COMBAT_ENEMY_BOSS ? 1.6f : kind == COMBAT_ENEMY_NORMAL ? 0.47f : 0.2f,
                           fallback && enemy_fallback[kind] ? front_shade(enemy_fallback[kind]) : sprite_color(5 + kind));
     }
-    // Minibosses own the last two fixture slots (the fallback set drops Calcium's Dad's); Mummy and Scorpion have no art.
+    // The last four fixture slots are art for the Mummy, Scorpion and the two minibosses; the fallback set drops the
+    // Mummy's and Calcium's Dad's so the graybox fallback is exercised for a plain enemy and a miniboss.
     static const struct {
         CombatEnemyKind kind;
         unsigned sprite, box;
+        bool dropped_in_fallback;
     } extra[] = {
-        {COMBAT_ENEMY_MUMMY, 0, 0xff6137d8}, {COMBAT_ENEMY_SCORPION, 0, 0xff6137d8},
-        {COMBAT_ENEMY_SKELETON_KING, 19, 0xffa0a0a8}, {COMBAT_ENEMY_GHOSTHAM, 20, 0xff70d0a0},
+        {COMBAT_ENEMY_MUMMY, 21, 0xff6137d8, true}, {COMBAT_ENEMY_SCORPION, 22, 0xff6137d8, false},
+        {COMBAT_ENEMY_SKELETON_KING, 19, 0xffa0a0a8, true}, {COMBAT_ENEMY_GHOSTHAM, 20, 0xff70d0a0, false},
     };
     for (unsigned i = 0; i < SDL_arraysize(extra); ++i) {
         game->enemies[0] = (CombatEnemy){target, 2, extra[i].kind};
         CHECK(render_frame(game, &view));
         check_world_color(game, &view, target, 0.6f,
-                          !extra[i].sprite || (fallback && extra[i].kind == COMBAT_ENEMY_SKELETON_KING)
-                              ? front_shade(extra[i].box)
-                              : sprite_color(extra[i].sprite));
+                          fallback && extra[i].dropped_in_fallback ? front_shade(extra[i].box) : sprite_color(extra[i].sprite));
     }
     game->enemies[0] = (CombatEnemy){target, 1, COMBAT_ENEMY_BOSS};
     game->final_boss = true;

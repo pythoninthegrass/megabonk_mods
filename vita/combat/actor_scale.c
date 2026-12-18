@@ -11,9 +11,10 @@
 #define FOX_ASPECT 0.289f
 #define NORMAL_HEIGHT_RATIO 1.0f
 #define MUMMY_HEIGHT_RATIO 1.05f
-// Scorpions crawl: as tall as the player and 1.7 player heights across.
+#define MUMMY_ASPECT 0.227f
+// Scorpions are as tall as the player; the width follows the art (201 by 256, tail raised).
 #define SCORPION_HEIGHT_RATIO 1.0f
-#define SCORPION_ASPECT 0.85f
+#define SCORPION_ASPECT 0.393f
 // Ghost heights and lengths scale with the family's rendererScale (1.0, 1.15, 1.3, 1.5) from the plain ghost's 0.68 and 1.25.
 #define GHOST_HEIGHT_RATIO 0.68f
 // Lil Bark measures 5.8 on the PC; the preview's 20 degree start pitch crops that, so the boss is shorter.
@@ -61,7 +62,7 @@ ActorSpriteSize actor_sprite_size_enemy(CombatEnemyKind kind)
     case COMBAT_ENEMY_GHOST_RED:
         return ghost(1.5f);
     case COMBAT_ENEMY_MUMMY:
-        return sized(MUMMY_HEIGHT_RATIO, NORMAL_ASPECT);
+        return sized(MUMMY_HEIGHT_RATIO, MUMMY_ASPECT);
     case COMBAT_ENEMY_SCORPION:
         return sized(SCORPION_HEIGHT_RATIO, SCORPION_ASPECT);
     case COMBAT_ENEMY_SKELETON_KING:
