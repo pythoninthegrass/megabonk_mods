@@ -23,9 +23,9 @@
 #define BOSS_ASPECT 0.399f
 // Calcium's Dad measures 4.5 and Ghostham 3.0 player heights; both take the boss's 0.83 framing factor (3.75 over 4.5).
 #define SKELETON_KING_HEIGHT_RATIO 3.74f
-#define SKELETON_KING_ASPECT 0.25f
+#define SKELETON_KING_ASPECT 0.207f
 #define GHOSTHAM_HEIGHT_RATIO 2.5f
-#define GHOSTHAM_ASPECT 0.5f
+#define GHOSTHAM_ASPECT 0.688f
 // A graybox box as tall as a boss disappears whole at the near plane, so boxes stop at the old boss box's extent.
 #define GRAYBOX_MAX_HEIGHT 3.2f
 #define GRAYBOX_MAX_HALF_WIDTH 1.1f

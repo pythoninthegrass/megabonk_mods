@@ -23,7 +23,9 @@ SLOT_CANDIDATES = {
     "enemy.ghost_greater": None,
     "enemy.ghost_purple": "GhostPurple.png",
     "enemy.ghost_red": "GhostRed.png",
+    "enemy.ghostham": None,
     "enemy.normal": None,
+    "enemy.skeleton_king": None,
     "portal.final": "BossPortalFinal.png",
     "portal.normal": "BossPortalNormal.png",
     "projectile.dagger": None,
@@ -39,6 +41,8 @@ FALLBACK_REASONS = {
     "enemy.boss": "Forest stage 0 spawns Lil Bark (Ent1); Ent1.png through Ent3.png are model textures, not standalone sprites",
     "enemy.ghost_greater": "no standalone greater-ghost sprite; _Ghost.png is an ambiguous variant and stays a fallback",
     "enemy.normal": "the normalized Forest pool sprites (goblin, slime, golem) are not present as standalone files and one sprite cannot represent every kind",
+    "enemy.ghostham": "the Ghostham model is not a standalone sprite; task vita:offline:sprites renders it from the game install",
+    "enemy.skeleton_king": "Calcium's Dad is a baked animation frame, not a standalone sprite; task vita:offline:sprites renders it from the game install",
     "projectile.dagger": "the Wireless Dagger projectile has no standalone sprite; JoesDagger.png is a weapon icon, not a projectile",
 }
 

@@ -41,6 +41,8 @@ def main(root):
         "weapon.sword",
         "weapon.revolver",
         "weapon.firestaff",
+        "enemy.skeleton_king",
+        "enemy.ghostham",
     )
     for mode in ("mapped", "fallback"):
         directory = root / mode
@@ -48,7 +50,7 @@ def main(root):
         entries = []
         for index, slot in enumerate(slots, 1):
             file = f"{index}.png"
-            if mode == "fallback" and slot in {"character.cl4nk", "enemy.boss", "drop.xp"}:
+            if mode == "fallback" and slot in {"character.cl4nk", "enemy.boss", "drop.xp", "enemy.skeleton_king"}:
                 continue
             if mode != "fallback" or slot not in {"portal.final", "projectile.dagger"}:
                 (directory / file).write_bytes(

@@ -173,7 +173,7 @@ The table drives sprites in the offline preview only; the forest, combat and pro
 - Ghosts fly horizontally on the PC. The preview draws a camera-facing quad at the table's height and length (0.68 tall and 1.25 long for the plain ghost, the middle of the spawn and flight bounding boxes), so upright ghost art is stretched sideways and ghosts are not drawn in flight orientation. An earlier 2.0 to 2.5 length came from a frame at unknown depth and is superseded.
 - The bosses are 3.75 times the player instead of the measured 4.5 (Lil Bark), 5.7 (Pharaoh) and 4.7 (Ghost King); see above. With the rendered Lil Bark sprite in Vita3K (harness-assisted framing), the boss stands grounded with feet at y 230 and horn tips at y 68, about 0.30 of the frame, and stays below the HUD bar as it closes to about 3.5 units. Without a Lil Bark sprite the boss is graybox at the old size, and the boss kind is shared by every stage boss and the final arena.
 - Fox is drawn from a render of the game's `FoxWizard` model, 0.18 of the frame tall at run start in Vita3K against 0.203 on the PC (about 10 percent under; the PC frame is at pitch 0 and the preview at 20). The PC frame shows a dark skin and a held staff; the render is the default blue skin in the model's bind pose with arms out and no staff. Sir Oofie and CL4NK keep the Tony-sized quad and their existing art, since their PC heights are unmeasured.
-- Mummy, Scorpion, Calcium's Dad, Ghostham and the ghosts have no art in the export, so they are graybox boxes.
+- Mummy, Scorpion and the Greater Ghost have no art in the export, so they are graybox boxes. Calcium's Dad and Ghostham have rendered art (see the asset table), and without it they are boxes capped at 3.2 by 1.1 units.
 - The final-arena boss was measured only through its origin offset; whether the final boss changes with the map or tier is not observed.
 - Desert on the PC is not a reliable measuring arena: seeds differ in fog and in how the player's height wobbles, which is why the Scorpion rows are estimates.
 - The earlier Fox, Lil Bark and boss framing checks in Vita3K used harness-assisted loads and teleports, which show framing only.
@@ -187,6 +187,7 @@ Run in the isolated patched profile with a `COMBAT_HARNESS=ON` offline build, re
 - **Assisted, Forest Tier 3 through the harness:** each stage's shrine, boss kill and portal, then the final-arena entrance, reached the final arena with its boss. The graybox boss is the old 1.1 by 3.2 box, which fills the view once the boss reaches the player; its walk speed meant the 6-unit PC separation lasted under a second, so no clean separation frame exists without art.
 - **Assisted with the harness's `load-level` `map` argument and `interact` `type` `encounter` (isolated profile, no art unless noted):** the Desert boss shrine, all four Graveyard coffin fights (Calcium's Dad as the grey box, Ghostham as the olive box), and the Graveyard boss all start and render. Minibosses draw as graybox boxes capped at 3.2 units tall and 1.1 half-width, so Calcium's Dad's box is about 2.4 player heights against the table's 2.8 and the PC's 4.5, and both minibosses fill much of the view once they reach the player.
 - **Assisted with art staged:** the Desert Tier 1 boss draws the Lil Bark sprite grounded and uncropped at the 6-unit separation and reaches the HUD bar as it closes. The Desert grave chain draws the plain ghost and the Red ghost sprites as small flat ellipses at the new 1.25 length, the Greater ghost as a graybox box (no art in the export), and the statue boss as a grey box.
+- **Assisted with the miniboss art staged:** Ghostham draws grounded and uncropped at its table size with the arms out. Calcium's Dad draws at the right aspect, but the fight walks it up beside the player within a second and its 5-unit sprite crops at the top of the frame at pitch 20 once it is adjacent, the same effect as the boss; a clean far frame of it was not obtained.
 - **Not checked in Vita3K:** per-level Vita-to-PC ratios at documented distances, the final-arena boss at a clean separation (the boss reaches the player within a second), and Pharaoh's or the Ghost King's own look: the preview draws every stage boss with one sprite and one size.
 
 ## User-supplied presentation assets
@@ -211,11 +212,13 @@ jq -er '.slots[].file' "$manifest" > "$files" &&
 
 The manifest is a JSON object with a `slots` array. Each entry needs a `slot` string from the table below and a `file` string giving the case-sensitive path to a standalone PNG relative to `art/`. Use one entry per slot. Slot names and file paths must fit in 63 bytes each, and the loader reads up to 32 entries. Use PNGs with visible pixels; RGBA with a transparent background works for cutout sprites. The loader uses `slots`; `fallbacks` is audit metadata.
 
-Lil Bark and Fox are rendered from the installed game's models, not from the art export. `task vita:offline:sprites` runs `scripts/render_vita_sprites.py`, which reads the pinned build's `Megabonk_Data` (the game install `scripts/game_paths.py` resolves, or `--data-dir`) with UnityPy and writes `LilBark.png` and `FoxWizard.png`, 256 pixels tall, into `.tools/vita-offline/sprites/`. Copy them into the staging directory, then replace the `character.fox` entry in the staged manifest and add the boss entry:
+Lil Bark, Fox, Calcium's Dad and Ghostham are rendered from the installed game's models, not from the art export. `task vita:offline:sprites` runs `scripts/render_vita_sprites.py`, which reads the pinned build's `Megabonk_Data` (the game install `scripts/game_paths.py` resolves, or `--data-dir`) with UnityPy and writes `LilBark.png`, `FoxWizard.png`, `CalciumDad.png` and `Ghostham.png`, 256 pixels tall, into `.tools/vita-offline/sprites/`. Copy them into the staging directory, then replace the `character.fox` entry in the staged manifest and add the boss and miniboss entries:
 
 ```json
 {"slot": "enemy.boss", "file": "LilBark.png"}
 {"slot": "character.fox", "file": "FoxWizard.png"}
+{"slot": "enemy.skeleton_king", "file": "CalciumDad.png"}
+{"slot": "enemy.ghostham", "file": "Ghostham.png"}
 ```
 
 Each sprite is an upright, orthographic billboard on a transparent background, with a z-buffer and nearest-neighbor texture sampling, seen from the -Y side of the model, which is its front. UnityPy negates x on export, so +X is on the viewer's right; without that the sprite comes out mirrored. The pinned build's assets are:
@@ -224,8 +227,10 @@ Each sprite is an upright, orthographic billboard on a transparent background, w
 | --- | --- | --- | --- | --- |
 | Lil Bark | `Ent`, `sharedassets1.assets` path id 1900, 2010 vertices | `Ent1`, `sharedassets1.assets` path id 546, 128 by 128, used by `m_ent1` | 13.8 tall, 11.1 wide; 22 units at the stage boss's `rendererScale` of 1.6 | 0.80 |
 | Fox | `FoxWizard`, `sharedassets1.assets` path id 1831, 2577 vertices | `Fox_Default`, `sharedassets0.assets` path id 77, 256 by 256, used by `m_fox_default` | 4.4 tall | 0.58 |
+| Calcium's Dad (Skeleton King) | the unnamed baked-animation frame mesh `sharedassets1.assets` path id 1793, 1699 vertices (enemies are drawn from baked frames named by their time, so it was found by grouping the frames by vertex count and rendering one per group) | `FBX_SkeletonKing_Color`, `sharedassets1.assets` path id 1308 | 4.5 tall, 1.8 wide; 17.9 units at `rendererScale` 4 | 0.41 |
+| Ghostham | `Monke`, `sharedassets1.assets` path id 1488, 1538 vertices | `t_monka_ghost`, `sharedassets1.assets` path id 521 | 4.1 tall, 5.6 wide with the arms out | 1.38 |
 
-The raw `Ent1.png` texture sheet and `psd_boss.png` skull icon are unsuitable as actor sprites. The current preview shares `enemy.boss` across the stage and final bosses, so a Lil Bark override also appears in the final arena. `tests/test_vita_render_sprites.py` covers the rasterizer on synthetic meshes, and renders both sprites when the game is installed.
+The raw `Ent1.png` texture sheet and `psd_boss.png` skull icon are unsuitable as actor sprites. The current preview shares `enemy.boss` across the stage and final bosses, so a Lil Bark override also appears in the final arena. `tests/test_vita_render_sprites.py` covers the rasterizer on synthetic meshes, and renders the sprites when the game is installed. Calcium's Dad's and Ghostham's art fills the `enemy.skeleton_king` and `enemy.ghostham` slots, which draw at the table's miniboss sizes (the sprite keeps its own aspect). The Mummy, Scorpion and Greater Ghost have no art and stay graybox boxes.
 
 ### Install the preview and art
 

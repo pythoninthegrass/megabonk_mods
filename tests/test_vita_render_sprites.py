@@ -99,3 +99,13 @@ def test_real_sprites_are_grounded_and_fill_the_frame_height(name, shape):
     assert image.shape[:2] == shape
     # The extreme vertices sit on the edge rows, which a pixel-center fill can leave empty.
     assert image[:2, :, 3].any() and image[-2:, :, 3].any()
+
+
+@pytest.mark.skipif(GAME_DATA is None or not (GAME_DATA / "sharedassets1.assets").exists(), reason="game data not installed")
+@pytest.mark.parametrize("name,low,high", [("calciumdad", 0.35, 0.5), ("ghostham", 1.2, 1.5)])
+def test_miniboss_sprites_are_grounded_and_in_their_aspect_range(name, low, high):
+    image = sprites.render_sprite(GAME_DATA, sprites.SPRITES[name], 256)
+    assert image.shape[0] == 256
+    assert low <= image.shape[1] / image.shape[0] <= high
+    # Thin bone and crown tips can leave the extreme rows empty, so the sprite must reach within 6 rows of both edges.
+    assert image[:6, :, 3].any() and image[-6:, :, 3].any()

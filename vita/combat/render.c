@@ -56,7 +56,7 @@ typedef enum {
     SPRITE_TONY, SPRITE_OOFIE, SPRITE_FOX, SPRITE_CL4NK,
     SPRITE_NORMAL, SPRITE_BOSS, SPRITE_GHOST, SPRITE_GREATER_GHOST, SPRITE_PURPLE_GHOST, SPRITE_RED_GHOST,
     SPRITE_XP, SPRITE_DAGGER, SPRITE_PORTAL, SPRITE_FINAL_PORTAL, SPRITE_TREE,
-    SPRITE_SWORD, SPRITE_REVOLVER, SPRITE_FIRESTAFF, SPRITE_COUNT,
+    SPRITE_SWORD, SPRITE_REVOLVER, SPRITE_FIRESTAFF, SPRITE_SKELETON_KING, SPRITE_GHOSTHAM, SPRITE_COUNT,
 } SpriteSlot;
 
 static const char *const sprite_names[SPRITE_COUNT] = {
@@ -78,6 +78,8 @@ static const char *const sprite_names[SPRITE_COUNT] = {
     [SPRITE_SWORD] = "weapon.sword",
     [SPRITE_REVOLVER] = "weapon.revolver",
     [SPRITE_FIRESTAFF] = "weapon.firestaff",
+    [SPRITE_SKELETON_KING] = "enemy.skeleton_king",
+    [SPRITE_GHOSTHAM] = "enemy.ghostham",
 };
 
 static const SpriteSlot enemy_sprites[] = {
@@ -87,6 +89,10 @@ static const SpriteSlot enemy_sprites[] = {
     [COMBAT_ENEMY_GREATER_GHOST] = SPRITE_GREATER_GHOST,
     [COMBAT_ENEMY_GHOST_PURPLE] = SPRITE_PURPLE_GHOST,
     [COMBAT_ENEMY_GHOST_RED] = SPRITE_RED_GHOST,
+    [COMBAT_ENEMY_MUMMY] = SPRITE_COUNT,
+    [COMBAT_ENEMY_SCORPION] = SPRITE_COUNT,
+    [COMBAT_ENEMY_SKELETON_KING] = SPRITE_SKELETON_KING,
+    [COMBAT_ENEMY_GHOSTHAM] = SPRITE_GHOSTHAM,
 };
 
 static const struct {
@@ -663,7 +669,7 @@ static bool draw_world(const Combat *game, const CombatView *view)
 #else
         const ActorSpriteSize sprite_size = legacy, box_size = legacy;
 #endif
-        if (kind >= sizeof enemy_sprites / sizeof enemy_sprites[0] ||
+        if (kind >= sizeof enemy_sprites / sizeof enemy_sprites[0] || enemy_sprites[kind] >= SPRITE_COUNT ||
             !queue_sprite(&scene, &sprites[enemy_sprites[kind]], game->enemies[i].position, 0, sprite_size.half_width,
                 sprite_size.height))
             box(&scene, game->enemies[i].position, 0, box_size.half_width, box_size.height,
