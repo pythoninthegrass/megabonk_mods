@@ -48,7 +48,7 @@ typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } Combat
 typedef struct { CombatVec position; bool active; } CombatDrop;
 typedef enum { COMBAT_PLAY, COMBAT_UPGRADE, COMBAT_DEFEAT, COMBAT_EXITED } CombatPhase;
 #ifdef COMBAT_HARNESS
-typedef struct { bool invulnerable, spawns_off, assisted; } CombatHarness;
+typedef struct { bool invulnerable, spawns_off, frozen, assisted; } CombatHarness;
 #endif
 
 typedef struct {

@@ -103,8 +103,8 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
     out_format(out, "\"finalSwarm\":%s,\"finalArena\":%s,\"shrine\":[%.2f,%.2f],", bool_text(game->final_swarm),
                bool_text(game->final_boss), game->spawner.x, game->spawner.z);
     write_encounter(out, game);
-    out_format(out, "\"invulnerable\":%s,\"spawns\":%s,", bool_text(game->harness.invulnerable),
-               bool_text(!game->harness.spawns_off));
+    out_format(out, "\"invulnerable\":%s,\"spawns\":%s,\"frozen\":%s,", bool_text(game->harness.invulnerable),
+               bool_text(!game->harness.spawns_off), bool_text(game->harness.frozen));
     write_assisted(out, game);
     out_format(out, "}");
 }
@@ -200,6 +200,32 @@ static const char *handle_vulnerable(const HarnessHost *host, const Args *args, 
     (void)args;
     (void)error;
     return set_invulnerable(host, out, false);
+}
+
+// Stops the simulation clock so a staged frame holds still; rendering, teleports and the other commands keep working.
+static const char *set_frozen(const HarnessHost *host, Out *out, bool frozen)
+{
+    const char *refusal = require_run(host);
+    if (refusal)
+        return refusal;
+    host->game->harness.frozen = frozen;
+    host->game->harness.assisted |= frozen;
+    write_flag_result(out, host->game, "frozen", frozen);
+    return NULL;
+}
+
+static const char *handle_freeze(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    (void)args;
+    (void)error;
+    return set_frozen(host, out, true);
+}
+
+static const char *handle_resume(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    (void)args;
+    (void)error;
+    return set_frozen(host, out, false);
 }
 
 static const char *handle_spawns(const HarnessHost *host, const Args *args, Out *out, char *error)
@@ -617,6 +643,8 @@ static const struct {
     {"invulnerable", handle_invulnerable},
     {"vulnerable", handle_vulnerable},
     {"spawns", handle_spawns},
+    {"freeze", handle_freeze},
+    {"resume", handle_resume},
     {"kill-enemies", handle_kill_enemies},
     {"interact", handle_interact},
     {"dismiss-levelup", handle_dismiss_levelup},

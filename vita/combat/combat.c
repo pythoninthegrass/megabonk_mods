@@ -867,6 +867,10 @@ void combat_tick(Combat *game, CombatInput input)
 {
     if (game->phase != COMBAT_PLAY)
         return;
+#ifdef COMBAT_HARNESS
+    if (game->harness.frozen)
+        return;
+#endif
     ++game->ticks;
 #ifdef COMBAT_OFFLINE
     ++game->run_ticks;

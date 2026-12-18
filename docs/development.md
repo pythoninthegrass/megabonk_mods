@@ -365,6 +365,7 @@ Every command is named and shaped as on PC unless the notes column says otherwis
 | `teleport` | works | `position` is two numbers or `cell` is the 15 by 15 Forest grid index; a three-number position is an error. |
 | `invulnerable`, `vulnerable` | works | Cleared by the next run start. |
 | `spawns` | works | `enabled` boolean; the next run start turns spawns back on. |
+| `freeze`, `resume` | works | Stops and restarts the simulation clock; rendering, `teleport` and `state` still work. Cleared by the next run start. |
 | `kill-enemies` | works | Normal defeat rules apply; lists at most 8 entries. |
 | `interact` | works | `type` is one of `shrine`, `final-arena`, `portal`, `victory-exit`, `encounter`; `force` is an error. |
 | `dismiss-levelup` | works | `choice` out of range is an error and leaves the panel open. |

@@ -265,6 +265,7 @@ static void commands_need_a_run(void)
     assert_error("{\"command\":\"teleport\",\"position\":[20,20]}", "no run");
     assert_error("{\"command\":\"kill-enemies\",\"target\":\"all\"}", "no run");
     assert_error("{\"command\":\"interact\"}", "no run");
+    assert_error("{\"command\":\"freeze\"}", "no run");
     assert_error("{\"command\":\"dismiss-levelup\"}", "no run");
     assert(!game.harness.assisted);
 }
@@ -357,6 +358,25 @@ static void spawns_off_stops_new_enemies_and_on_restores_them(void)
     assert_ok("{\"command\":\"spawns\",\"enabled\":true}", "\"spawns\":true");
     tick(COMBAT_HZ * 5);
     assert(game.spawn_index > spawned);
+}
+
+static void freeze_stops_the_simulation_until_resume(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    assert_ok("{\"command\":\"state\"}", "\"frozen\":false");
+    assert_ok("{\"command\":\"freeze\"}", "\"frozen\":true");
+    assert(strstr(result, "\"assisted\":true"));
+    const unsigned ticks = game.ticks, spawned = game.spawn_index;
+    tick(COMBAT_HZ * 5);
+    assert(game.ticks == ticks && game.spawn_index == spawned);
+    assert_ok("{\"command\":\"state\"}", "\"frozen\":true");
+    assert_ok("{\"command\":\"teleport\",\"cell\":[3,3]}", "\"cell\":[3,3]");
+    assert_ok("{\"command\":\"resume\"}", "\"frozen\":false");
+    tick(10);
+    assert(game.ticks == ticks + 10);
+    assert_ok("{\"command\":\"freeze\"}", "\"frozen\":true");
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    assert(!game.harness.frozen);
 }
 
 static void spawns_off_also_stops_the_final_swarm(void)
@@ -576,6 +596,8 @@ static void survives_every_truncation_of_every_command(void)
         "{\"command\":\"load-level\",\"map\":8,\"tier\":1}",
         "{\"command\":\"dismiss-levelup\",\"choice\":2}",
         "{\"command\":\"spawns\",\"enabled\":true}",
+        "{\"command\":\"freeze\"}",
+        "{\"command\":\"resume\"}",
         "{\"command\":\"load-level\",\"character\":\"fox\",\"tier\":1,\"stageIndex\":1,\"seed\":-7}",
     };
     for (unsigned c = 0; c < sizeof COMMANDS / sizeof *COMMANDS; ++c) {
@@ -631,6 +653,7 @@ int main(int argc, char **argv)
     invulnerable_survives_a_lethal_hit_and_a_new_run_clears_it();
     spawns_off_stops_new_enemies_and_on_restores_them();
     spawns_off_also_stops_the_final_swarm();
+    freeze_stops_the_simulation_until_resume();
     unsent_commands_leave_the_simulation_identical();
     kill_enemies_uses_the_game_kill_rules();
     kill_enemies_bosses_runs_the_boss_defeat_rules();
