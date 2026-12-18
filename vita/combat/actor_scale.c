@@ -14,11 +14,11 @@
 // Scorpions crawl: as tall as the player and 1.7 player heights across.
 #define SCORPION_HEIGHT_RATIO 1.0f
 #define SCORPION_ASPECT 0.85f
-// Ghost heights and lengths scale with the family's rendererScale (1.0, 1.15, 1.3, 1.5) from the plain ghost's 0.58 and 2.0.
-#define GHOST_HEIGHT_RATIO 0.58f
+// Ghost heights and lengths scale with the family's rendererScale (1.0, 1.15, 1.3, 1.5) from the plain ghost's 0.68 and 1.25.
+#define GHOST_HEIGHT_RATIO 0.68f
 // Lil Bark measures 5.8 on the PC; the preview's 20 degree start pitch crops that, so the boss is shorter.
 #define BOSS_HEIGHT_RATIO 3.75f
-#define GHOST_LENGTH_RATIO 2.0f
+#define GHOST_LENGTH_RATIO 1.25f
 #define NORMAL_ASPECT 0.326f
 #define BOSS_ASPECT 0.399f
 // Calcium's Dad measures 4.5 and Ghostham 3.0 player heights; both take the boss's 0.83 framing factor (3.75 over 4.5).

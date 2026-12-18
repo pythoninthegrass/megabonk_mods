@@ -12,7 +12,8 @@ enum { PC_FRAME_HEIGHT = 1440 };
 // Fox with the default skin, hat tip to boots, at run start: 293 px (0.203 of the frame); the staff is not counted.
 #define PC_FOX_PIXELS_AT_START_FOLLOW 293.0f
 #define PC_GOBLIN_TO_PLAYER 1.0f
-#define PC_GHOST_VERTICAL_TO_PLAYER 0.55f
+// Ghost bounding box at matched depth: 0.58 tall and 1.15 long at spawn, 0.79 tall and 1.27 long in flight; the table takes the middle height.
+#define PC_GHOST_VERTICAL_TO_PLAYER 0.68f
 // Lil Bark frame at run clock 4:54: follow distance 15.34, boss origin 17.5 PC units ahead of the player.
 #define PC_LIL_BARK_RUN_SECONDS 294.0f
 #define PC_LIL_BARK_DISTANCE 17.5f
@@ -22,10 +23,10 @@ enum { PC_FRAME_HEIGHT = 1440 };
 #define PC_MUMMY_TO_PLAYER 1.05f
 #define PC_SCORPION_TO_PLAYER 1.0f
 #define PC_SCORPION_WIDTH_TO_PLAYER 1.7f
-#define PC_GHOST_LENGTH_TO_PLAYER 2.0f
-#define PC_GREATER_GHOST_VERTICAL 0.67f
-#define PC_PURPLE_GHOST_VERTICAL 0.78f
-#define PC_RED_GHOST_VERTICAL 0.87f
+#define PC_GHOST_LENGTH_TO_PLAYER 1.25f
+#define PC_GREATER_GHOST_VERTICAL 0.78f
+#define PC_PURPLE_GHOST_VERTICAL 0.88f
+#define PC_RED_GHOST_VERTICAL 1.02f
 // Depth-corrected PC heights of the stage and miniboss kinds, in player heights; the Lil Bark control frames read 4.2 to 4.9.
 #define PC_LIL_BARK_RESTING 4.5f
 #define PC_PHARAOH 5.7f
