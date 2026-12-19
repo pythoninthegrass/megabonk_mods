@@ -12,13 +12,33 @@ enum { PC_FRAME_HEIGHT = 1440 };
 // Fox with the default skin, hat tip to boots, at run start: 293 px (0.203 of the frame); the staff is not counted.
 #define PC_FOX_PIXELS_AT_START_FOLLOW 293.0f
 #define PC_GOBLIN_TO_PLAYER 1.0f
-#define PC_GHOST_VERTICAL_TO_PLAYER 0.55f
+// Ghost bounding box at matched depth: 0.58 tall and 1.15 long at spawn, 0.79 tall and 1.27 long in flight; the table takes the middle height.
+#define PC_GHOST_VERTICAL_TO_PLAYER 0.68f
 // Lil Bark frame at run clock 4:54: follow distance 15.34, boss origin 17.5 PC units ahead of the player.
 #define PC_LIL_BARK_RUN_SECONDS 294.0f
 #define PC_LIL_BARK_DISTANCE 17.5f
 #define PC_GOLEM_TO_PLAYER 3.3f
 #define PC_LIL_BARK_TO_PLAYER 5.8f
-#define PC_GHOST_LENGTH_TO_PLAYER 2.5f
+// Matched-depth frames (1152x720, Forest start and Desert dune), player and skateboard 125 to 143 px; see docs/vita-offline.md.
+#define PC_MUMMY_TO_PLAYER 1.05f
+#define PC_SCORPION_TO_PLAYER 1.0f
+// The Scorpion's width comes from its mesh (201 by 256 in the front view), not from a frame.
+#define PC_SCORPION_WIDTH_TO_PLAYER 0.79f
+#define PC_GHOST_LENGTH_TO_PLAYER 1.25f
+#define PC_GREATER_GHOST_VERTICAL 0.78f
+#define PC_PURPLE_GHOST_VERTICAL 0.88f
+#define PC_RED_GHOST_VERTICAL 1.02f
+// Depth-corrected PC heights of the stage and miniboss kinds, in player heights; the Lil Bark control frames read 4.2 to 4.9.
+#define PC_LIL_BARK_RESTING 4.5f
+#define PC_PHARAOH 5.7f
+#define PC_GHOST_KING 4.7f
+#define PC_CALCIUM_DAD 4.5f
+#define PC_GHOSTHAM 3.0f
+// The preview draws Lil Bark at 3.75 against 4.5 measured so the top clears the HUD at pitch 20; minibosses take the same factor.
+#define BOSS_FRAMING_FACTOR 0.83f
+#define BOSS_MIN_FRACTION_OF_PC 0.65f
+#define GRAYBOX_MAX_HEIGHT 3.2f
+#define GRAYBOX_MAX_HALF_WIDTH 1.1f
 // The boss top must clear the HUD bar (bottom at 60) by a margin; the preview pitch is fixed at 20 degrees.
 #define HUD_BOTTOM 80.0f
 
@@ -102,9 +122,63 @@ static void test_boss_is_between_golem_and_lil_bark_and_uncropped(void)
     }
 }
 
+static float height_to_player(CombatEnemyKind kind)
+{
+    return actor_sprite_size_enemy(kind).height / actor_sprite_size_player().height;
+}
+
+static void test_mummy_and_scorpion_match_pc(void)
+{
+    expect_near(height_to_player(COMBAT_ENEMY_MUMMY), PC_MUMMY_TO_PLAYER, PC_MUMMY_TO_PLAYER * PC_TOLERANCE, "mummy to player");
+    expect_near(height_to_player(COMBAT_ENEMY_SCORPION), PC_SCORPION_TO_PLAYER, PC_SCORPION_TO_PLAYER * PC_TOLERANCE,
+        "scorpion height to player");
+    const float width = 2 * actor_sprite_size_enemy(COMBAT_ENEMY_SCORPION).half_width / actor_sprite_size_player().height;
+    expect_near(width, PC_SCORPION_WIDTH_TO_PLAYER, PC_SCORPION_WIDTH_TO_PLAYER * PC_TOLERANCE, "scorpion width to player");
+}
+
+static void test_ghost_family_scales_with_renderer_scale(void)
+{
+    expect_near(height_to_player(COMBAT_ENEMY_GREATER_GHOST), PC_GREATER_GHOST_VERTICAL, PC_GREATER_GHOST_VERTICAL * PC_TOLERANCE,
+        "greater ghost height");
+    expect_near(height_to_player(COMBAT_ENEMY_GHOST_PURPLE), PC_PURPLE_GHOST_VERTICAL, PC_PURPLE_GHOST_VERTICAL * PC_TOLERANCE,
+        "purple ghost height");
+    expect_near(height_to_player(COMBAT_ENEMY_GHOST_RED), PC_RED_GHOST_VERTICAL, PC_RED_GHOST_VERTICAL * PC_TOLERANCE,
+        "red ghost height");
+}
+
+static void test_minibosses_match_pc_with_the_boss_framing_factor(void)
+{
+    expect_near(height_to_player(COMBAT_ENEMY_SKELETON_KING), PC_CALCIUM_DAD * BOSS_FRAMING_FACTOR,
+        PC_CALCIUM_DAD * BOSS_FRAMING_FACTOR * PC_TOLERANCE, "calcium's dad to player");
+    expect_near(height_to_player(COMBAT_ENEMY_GHOSTHAM), PC_GHOSTHAM * BOSS_FRAMING_FACTOR,
+        PC_GHOSTHAM * BOSS_FRAMING_FACTOR * PC_TOLERANCE, "ghostham to player");
+}
+
+static void test_stage_boss_keeps_at_least_the_minimum_fraction_of_every_pc_boss(void)
+{
+    const float boss = height_to_player(COMBAT_ENEMY_BOSS);
+    const float pc[] = {PC_LIL_BARK_RESTING, PC_PHARAOH, PC_GHOST_KING};
+    for (unsigned i = 0; i < sizeof pc / sizeof pc[0]; ++i)
+        if (boss < pc[i] * BOSS_MIN_FRACTION_OF_PC) {
+            fprintf(stderr, "FAIL: boss %f is under %f of PC boss %f\n", boss, BOSS_MIN_FRACTION_OF_PC, pc[i]);
+            exit(1);
+        }
+}
+
+static void test_graybox_boxes_stay_below_the_near_plane_limit(void)
+{
+    for (unsigned kind = COMBAT_ENEMY_NORMAL; kind <= COMBAT_ENEMY_GHOSTHAM; ++kind) {
+        const ActorSpriteSize box = actor_graybox_size_enemy((CombatEnemyKind)kind);
+        if (box.height > GRAYBOX_MAX_HEIGHT || box.half_width > GRAYBOX_MAX_HALF_WIDTH || box.height <= 0 || box.half_width <= 0) {
+            fprintf(stderr, "FAIL: graybox box for kind %u is %f by %f\n", kind, box.half_width, box.height);
+            exit(1);
+        }
+    }
+}
+
 static void test_every_enemy_kind_has_a_size(void)
 {
-    for (unsigned kind = COMBAT_ENEMY_NORMAL; kind <= COMBAT_ENEMY_GHOST_RED; ++kind) {
+    for (unsigned kind = COMBAT_ENEMY_NORMAL; kind <= COMBAT_ENEMY_GHOSTHAM; ++kind) {
         const ActorSpriteSize size = actor_sprite_size_enemy((CombatEnemyKind)kind);
         if (!(size.height > 0 && size.half_width > 0)) {
             fprintf(stderr, "FAIL: enemy kind %u has no sprite size\n", kind);
@@ -120,6 +194,11 @@ int main(void)
     test_enemies_match_pc_ratios();
     test_ghost_length_matches_pc();
     test_boss_is_between_golem_and_lil_bark_and_uncropped();
+    test_mummy_and_scorpion_match_pc();
+    test_ghost_family_scales_with_renderer_scale();
+    test_minibosses_match_pc_with_the_boss_framing_factor();
+    test_stage_boss_keeps_at_least_the_minimum_fraction_of_every_pc_boss();
+    test_graybox_boxes_stay_below_the_near_plane_limit();
     test_every_enemy_kind_has_a_size();
     printf("test_actor_scale: ok\n");
     return 0;

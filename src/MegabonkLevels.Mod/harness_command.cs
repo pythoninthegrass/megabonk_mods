@@ -59,6 +59,8 @@ public enum HarnessCommandKind
     MusicProbe,
     Perf,
     KillEnemies,
+    SpawnEnemy,
+    FinalStage,
     Coordinates,
     Music,
     EditorLoad,
@@ -124,6 +126,21 @@ public sealed class SilverArgs
     public int? Amount { get; init; }
 }
 
+// One enemy kind by EnemyData name, placed Distance units ahead of the player; Boss sets the game's Boss flag.
+public sealed class SpawnEnemyArgs
+{
+    public string Name { get; init; }
+
+    public float Distance { get; init; } = HarnessCommand.DefaultSpawnDistance;
+
+    public int Count { get; init; } = 1;
+
+    // Sideways shift of the whole group, negative to the camera's left.
+    public float Lateral { get; init; }
+
+    public bool Boss { get; init; }
+}
+
 // Which interactable to activate: null Type means nearest, null MaxDistance means unbounded, Force bypasses CanInteract.
 public sealed class InteractArgs
 {
@@ -180,9 +197,15 @@ public sealed class Kf1LightArgs
 }
 
 // A parsed dev-harness command file; see docs/development.md for the wire format.
-public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Path, CameraPose Pose = default, bool Enabled = false, string Name = null, InputArgs Input = null, TeleportArgs Teleport = null, int Choice = 0, QueryArgs Query = null, LoadOverrides Overrides = default, ItemArgs Item = null, GoldArgs Gold = null, SilverArgs Silver = null, bool? Held = null, DamageArgs Damage = null, PerfArgs Perf = null, int? Offer = null, bool Skip = false, InteractArgs Interact = null, NewLevelArgs? NewLevel = null, string KillTarget = null, MusicArgs Music = null, string Line = null, Kf1LightArgs Kf1Light = null)
+public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Path, CameraPose Pose = default, bool Enabled = false, string Name = null, InputArgs Input = null, TeleportArgs Teleport = null, int Choice = 0, QueryArgs Query = null, LoadOverrides Overrides = default, ItemArgs Item = null, GoldArgs Gold = null, SilverArgs Silver = null, bool? Held = null, DamageArgs Damage = null, PerfArgs Perf = null, int? Offer = null, bool Skip = false, InteractArgs Interact = null, NewLevelArgs? NewLevel = null, string KillTarget = null, SpawnEnemyArgs Spawn = null, MusicArgs Music = null, string Line = null, Kf1LightArgs Kf1Light = null)
 {
     public const int MaxTypeLength = 200;
+
+    public const float DefaultSpawnDistance = 10f;
+
+    public const float MaxSpawnDistance = 200f;
+
+    public const int MaxSpawnCount = 20;
 
     public const int MaxItemAmount = 999;
 
@@ -238,6 +261,12 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
                 return TryParseDamage(root, out command, out error);
             case "kill-enemies":
                 return TryParseKillEnemies(root, out command, out error);
+            case "spawn-enemy":
+                return TryParseSpawnEnemy(root, out command, out error);
+            case "final-stage":
+                command = new HarnessCommand(HarnessCommandKind.FinalStage, null);
+                error = null;
+                return true;
             case "music":
                 return TryParseMusic(root, out command, out error);
             case "quit":
@@ -420,6 +449,62 @@ public readonly record struct HarnessCommand(HarnessCommandKind Kind, string Pat
         }
 
         command = new HarnessCommand(HarnessCommandKind.Music, null, Music: new MusicArgs { Action = action, Track = track });
+        error = null;
+        return true;
+    }
+
+    private static bool TryParseSpawnEnemy(JsonObject root, out HarnessCommand command, out string error)
+    {
+        command = default;
+        if (!TryGetString(root, "name", out var name) || string.IsNullOrWhiteSpace(name))
+        {
+            error = "field 'name' must be a non-empty EnemyData name";
+            return false;
+        }
+
+        if (!TryGetOptionalFloat(root, "distance", out var distance, out error))
+        {
+            return false;
+        }
+
+        if (distance is <= 0 or > MaxSpawnDistance || distance is float d && (float.IsNaN(d) || float.IsInfinity(d)))
+        {
+            error = $"field 'distance' must be a number above 0 and at most {MaxSpawnDistance}";
+            return false;
+        }
+
+        if (!TryGetOptionalInt(root, "count", out var count, out error))
+        {
+            return false;
+        }
+
+        if (count is < 1 or > MaxSpawnCount)
+        {
+            error = $"field 'count' must be an integer from 1 to {MaxSpawnCount}";
+            return false;
+        }
+
+        if (!TryGetOptionalFloat(root, "lateral", out var lateral, out error))
+        {
+            return false;
+        }
+
+        if (lateral is float l && (float.IsNaN(l) || float.IsInfinity(l) || Math.Abs(l) > MaxSpawnDistance))
+        {
+            error = $"field 'lateral' must be a number within {MaxSpawnDistance} of zero";
+            return false;
+        }
+
+        var boss = root.TryGetPropertyValue("boss", out var bossNode) && bossNode is JsonValue bossValue
+            && bossValue.TryGetValue(out bool parsedBoss) && parsedBoss;
+        command = new HarnessCommand(HarnessCommandKind.SpawnEnemy, null, Spawn: new SpawnEnemyArgs
+        {
+            Name = name,
+            Distance = distance ?? DefaultSpawnDistance,
+            Count = count ?? 1,
+            Lateral = lateral ?? 0f,
+            Boss = boss,
+        });
         error = null;
         return true;
     }

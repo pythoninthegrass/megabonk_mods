@@ -483,6 +483,23 @@ CombatVec combat_encounter_position(const Combat *game, unsigned index)
     return count ? tile_center(cells[(index + 1) * count / (COMBAT_GRAVE_STEPS + 1)]) : game->spawner;
 }
 
+bool combat_next_encounter(const Combat *game, CombatVec *at)
+{
+    if (game->fight_active)
+        return false;
+    if (game->map == PROGRESS_MAP_GRAVEYARD) {
+        for (unsigned i = 0; i < COMBAT_COFFINS; ++i)
+            if (!(game->coffins_done & (1u << i))) {
+                *at = combat_encounter_position(game, i);
+                return true;
+            }
+    } else if (game->map == PROGRESS_MAP_DESERT && game->tier == 1 && game->stage == 0 && game->grave_step < COMBAT_GRAVE_STEPS) {
+        *at = combat_encounter_position(game, game->grave_step);
+        return true;
+    }
+    return false;
+}
+
 static bool start_fight(Combat *game, unsigned index, CombatVec at, unsigned hp, CombatEnemyKind kind)
 {
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -850,6 +867,10 @@ void combat_tick(Combat *game, CombatInput input)
 {
     if (game->phase != COMBAT_PLAY)
         return;
+#ifdef COMBAT_HARNESS
+    if (game->harness.frozen)
+        return;
+#endif
     ++game->ticks;
 #ifdef COMBAT_OFFLINE
     ++game->run_ticks;

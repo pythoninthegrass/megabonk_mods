@@ -58,6 +58,55 @@ public class HarnessCommandTests
         Assert.NotNull(error);
     }
 
+    [Fact]
+    public void TryParse_SpawnEnemy_DefaultsToOneEnemyTenUnitsAhead()
+    {
+        Assert.True(HarnessCommand.TryParse("""{"command":"spawn-enemy","name":"Mummy"}""", out var command, out var error), error);
+        Assert.Equal(HarnessCommandKind.SpawnEnemy, command.Kind);
+        Assert.Equal("Mummy", command.Spawn.Name);
+        Assert.Equal(10f, command.Spawn.Distance);
+        Assert.Equal(1, command.Spawn.Count);
+        Assert.False(command.Spawn.Boss);
+        Assert.Equal(0f, command.Spawn.Lateral);
+    }
+
+    [Fact]
+    public void TryParse_SpawnEnemy_CarriesLateralOffset()
+    {
+        Assert.True(HarnessCommand.TryParse("""{"command":"spawn-enemy","name":"Mummy","lateral":-8.5}""", out var command, out var error), error);
+        Assert.Equal(-8.5f, command.Spawn.Lateral);
+        Assert.False(HarnessCommand.TryParse("""{"command":"spawn-enemy","name":"Mummy","lateral":500}""", out _, out _));
+    }
+
+    [Fact]
+    public void TryParse_SpawnEnemy_CarriesDistanceCountAndBoss()
+    {
+        Assert.True(HarnessCommand.TryParse("""{"command":"spawn-enemy","name":"Pharaoh1","distance":17.5,"count":3,"boss":true}""", out var command, out var error), error);
+        Assert.Equal(17.5f, command.Spawn.Distance);
+        Assert.Equal(3, command.Spawn.Count);
+        Assert.True(command.Spawn.Boss);
+    }
+
+    [Theory]
+    [InlineData("""{"command":"spawn-enemy"}""")]
+    [InlineData("""{"command":"spawn-enemy","name":""}""")]
+    [InlineData("""{"command":"spawn-enemy","name":"Mummy","distance":0}""")]
+    [InlineData("""{"command":"spawn-enemy","name":"Mummy","distance":500}""")]
+    [InlineData("""{"command":"spawn-enemy","name":"Mummy","count":0}""")]
+    [InlineData("""{"command":"spawn-enemy","name":"Mummy","count":21}""")]
+    public void TryParse_SpawnEnemy_RejectsBadFields(string json)
+    {
+        Assert.False(HarnessCommand.TryParse(json, out _, out var error));
+        Assert.NotNull(error);
+    }
+
+    [Fact]
+    public void TryParse_FinalStage_NeedsNoFields()
+    {
+        Assert.True(HarnessCommand.TryParse("""{"command":"final-stage"}""", out var command, out var error), error);
+        Assert.Equal(HarnessCommandKind.FinalStage, command.Kind);
+    }
+
     [Theory]
     [InlineData("play")]
     [InlineData("pause")]

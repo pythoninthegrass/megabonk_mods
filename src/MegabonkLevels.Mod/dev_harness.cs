@@ -191,6 +191,11 @@ public static class DevHarness
                 return PlayerDamage.Apply(command.Damage);
             case HarnessCommandKind.KillEnemies:
                 return EnemyKiller.Kill(command.KillTarget);
+            case HarnessCommandKind.SpawnEnemy:
+                return EnemySpawner.Spawn(command.Spawn);
+            case HarnessCommandKind.FinalStage:
+                MapController.LoadFinalStage();
+                break;
             case HarnessCommandKind.Invulnerable:
                 PlayerInvulnerability.Set(true, _logger);
                 break;
