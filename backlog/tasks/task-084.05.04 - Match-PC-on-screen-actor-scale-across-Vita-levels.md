@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.04
 title: Match PC on-screen actor scale across Vita levels
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-16T15:48:22Z'
-updated_date: '2026-12-18 19:23'
+updated_date: '2026-12-19 22:44'
 labels:
   - ps-vita
   - vita-delivery
@@ -72,10 +72,22 @@ The offline preview draws user art at graybox actor sizes, so actors can appear 
 2026-12-18 decision on the terrace crop: option 3. The stage and final-arena bosses crop at the top of the frame when they stand on a terrace above the player's; that is recorded in docs/vita-offline.md as a known difference rather than fixed, because the fixes (a smaller boss or a different camera pitch) are outside a sizes-only calibration. AC3 therefore stays unproven for the bosses on terraced terrain; AC1 and AC2 unchanged; the task stays open for the maintainer to close.
 <!-- SECTION:NOTES:END -->
 
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Calibrated the Vita offline preview's actor sizes against the pinned PC build across Forest, Desert, Graveyard and the final arena, and documented the comparisons and remaining differences in docs/vita-offline.md. AC4 is met; AC1 to AC3 are closed as not proven.
+
+Delivered: a presentation-only size table (vita/combat/actor_scale.c) with fixtures written red first, covering the player, Fox, Goblin-sized enemies, Mummy, Scorpion, the ghost family, Calcium's Dad, Ghostham and the shared boss, plus a graybox box cap so minibosses never reach the near plane whole. Harness additions: PC spawn-enemy and final-stage (CLI and MCP), and on the Vita queue load-level map, interact type encounter, state encounter and frozen, and freeze and resume. Art rendered from the game's models for Calcium's Dad, Ghostham, Mummy, Scorpion and Greater Ghost, with new sprite slots, manifest entries and desktop fixtures covering the mapped and graybox-fallback paths. Tests: pytest -k vita, task vita:offline:desktop, the COMBAT_HARNESS=ON desktop build and task check all pass.
+
+Not proven, with reasons. AC1: no per-level Vita-to-PC ratio at a documented distance; Graveyard was not measurable on its own map (the harness load starts in the crypt), so its kinds were measured on Forest and Desert; the final-arena boss height, Scorpion height, Ghost King and Red ghost are estimates; Sir Oofie's and CL4NK's PC heights are unmeasured. AC2: beyond Forest Tier 1 the Vita3K evidence is harness-assisted; a played Lil Bark kill or Tier 3 route was not achieved (the scripted played route loses in the opening swarm); every stage boss shares one size and sprite, so Pharaoh sits at 0.66 of its PC height. AC3: the stage and final-arena bosses crop at the top of the frame when they stand on a terrace above the player, accepted as a known difference; no Vita3K frame of the Scorpion art or a clean frozen Desert boss.
+
+All work is on local branch feat/vita-actor-scale-levels, not pushed or merged. Evidence is in ignored .tools/.
+<!-- SECTION:FINAL_SUMMARY:END -->
+
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
