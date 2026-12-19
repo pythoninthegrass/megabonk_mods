@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.05
 title: Add Desert and Graveyard as playable slices in the Vita offline preview
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-12-17 02:32'
-updated_date: '2026-12-17 20:22'
+updated_date: '2026-12-17 20:30'
 labels:
   - ps-vita
   - vita-delivery
@@ -60,6 +60,8 @@ Undetermined, to bring to the maintainer: (a) the TryUnlock literal and whether 
 2026-12-17 implemented (commit b3b4537 on feat/vita-desert-graveyard). Red fixtures first (test_offline_grave.c, test_offline_graveyard.c, a Graveyard and grave-chain route in test_forest_play.c driven by key taps, GRAVEYARD_CLEAR and DESERT_TIER_3_CLEAR added to the save cross-load fixture), then combat.c: PROGRESS_MAP_GRAVEYARD slice (960 s clock, ghost pool joining at minutes 8/11/14, four coffin minibosses from the Graveyard pool each dropping one key, four keys open the boss shrine, boss at the 2.5x stage scale, no portal, GRAVEYARD_CLEAR on a boss kill and none on defeat), and the Desert Tier 2 Stage 1 grave chain (Ghost, GhostGreater, GhostPurple, GhostRed, then the statue boss; grave_boss_defeated set on the statue kill for any character). Graveyard is in the character-screen selector on every build. Results: uv run pytest tests -k vita 67 passed; task vita:offline:desktop passes; COMBAT_HARNESS=ON desktop build passes; task check passes (3289 passed, 278 skipped, 1 xfailed). Modeled by estimate, not by shipped values: encounter hp (2/3/4/6/8 for the chain, 3 for coffin minibosses, boss hp scale 2.5), encounter placement (reachable tiles spread over the Forest-grid layout), the chain living on Desert Tier 2 Stage 1 only, and coffin miniboss kinds alternating Calcium's Dad and Ghostham. Not modeled: the crypt dungeon and its timer, the boss room lamps/shields/lava, miniboss timeline events on both maps, Desert terrain (Forest tile graybox, maintainer option B). AC3 is left unchecked: Desert tiers 1-3 play with their own pool, clock, carry-over and boss, but 'own geometry' remains the Forest graybox by decision. AC6 (Vita3K route with relaunch save evidence) and DoD 5 (PC actor scale) are not done.
 
 2026-12-17 maintainer decision: ship AC6 as not proven. The Vita3K played route (real controller input through Forest Tier 1, the CL4NK purchase, Forest Tier 2 Stage 2, the Desert Tier 2 grave chain and Graveyard, with relaunch save evidence) was not attempted; it needs a long played session in the emulator, and the host fixtures and the desktop key-tap fixtures cover the same transitions and saves instead. AC3 stays unchecked (Desert geometry is the Forest tile graybox by decision) and DoD 5 (PC actor scale for Desert and Graveyard under the actor-scale task's method) was not measured. The task stays In Progress for the maintainer to close.
+
+2026-12-17 moved back to To Do by the maintainer. State: the Graveyard slice, the Desert Tier 2 grave chain, the Graveyard selector entry, fixtures and docs are on branch feat/vita-desert-graveyard (commits b3b4537, 51d4f5f, ef5bcb0), not merged or pushed. Remaining: AC3 (Desert own geometry beyond the Forest tile graybox), AC6 (Vita3K played route with relaunch save evidence), DoD 5 (PC actor scale for Desert and Graveyard). Open measurements: the TryUnlock literal behind the statue kill, the crypt dungeon entry and boss-room lamp/shield rules, and Desert edge behavior.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
