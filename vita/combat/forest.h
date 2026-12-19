@@ -24,7 +24,11 @@ typedef struct {
     int16_t start, first;
 } ForestMap;
 
+typedef enum { FOREST_STYLE_FOREST, FOREST_STYLE_DESERT } ForestStyle;
+
 void forest_generate(ForestMap *map, uint32_t seed);
+// Same maze as forest_generate; the desert style rolls more straight corridors into ramps.
+void forest_generate_style(ForestMap *map, uint32_t seed, ForestStyle style);
 int forest_cell(float x, float z);
 int forest_neighbor(int cell, unsigned direction);
 float forest_center_x(int cell);

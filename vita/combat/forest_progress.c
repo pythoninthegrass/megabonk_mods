@@ -232,3 +232,12 @@ bool forest_progress_buy_cl4nk(ForestProgress *progress)
     return true;
 }
 #endif
+
+#ifdef COMBAT_OFFLINE
+const MapPalette *map_palette(ProgressMap map)
+{
+    static const MapPalette forest = {0xff506844, 0xff4c6240, 0xff454932, 0xff343529};
+    static const MapPalette desert = {0xff78b4d2, 0xff6fa9c8, 0xff3f6c96, 0xff9bcbe6};
+    return map == PROGRESS_MAP_DESERT ? &desert : &forest;
+}
+#endif

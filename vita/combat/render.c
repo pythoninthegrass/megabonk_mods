@@ -36,6 +36,24 @@ typedef vita2d_color_vertex Vertex;
 #endif
 
 typedef struct { float x, y, z; } Point;
+#ifdef COMBAT_OFFLINE
+static const MapPalette *game_palette(const Combat *game)
+{
+    return map_palette(game->map);
+}
+#else
+typedef struct {
+    unsigned ground_a, ground_b, wall, sky;
+} MapPalette;
+
+static const MapPalette *game_palette(const Combat *game)
+{
+    static const MapPalette forest = {0xff506844, 0xff4c6240, 0xff454932, 0xff343529};
+    (void)game;
+    return &forest;
+}
+#endif
+
 typedef struct {
     Vertex *vertices;
     unsigned count;
@@ -49,6 +67,7 @@ typedef struct {
 #endif
 #ifdef COMBAT_FOREST_RUN
     const ForestMap *forest;
+    const MapPalette *palette;
 #endif
 } Scene;
 
@@ -518,7 +537,7 @@ static void forest_wall(Scene *scene, Point a, Point b, int adjacent)
     Point c = forest_corner(scene->forest, adjacent, b.x, b.z);
     Point d = forest_corner(scene->forest, adjacent, a.x, a.z);
     if (a.y != d.y || b.y != c.y)
-        quad(scene, a, b, c, d, 0xff454932);
+        quad(scene, a, b, c, d, scene->palette->wall);
 }
 
 static void forest_ground(Scene *scene)
@@ -531,7 +550,7 @@ static void forest_ground(Scene *scene)
         Point b = forest_corner(scene->forest, cell, right, top);
         Point c = forest_corner(scene->forest, cell, right, bottom);
         Point d = forest_corner(scene->forest, cell, left, bottom);
-        quad(scene, a, b, c, d, (x + z) % 2 ? 0xff4c6240 : 0xff506844);
+        quad(scene, a, b, c, d, (x + z) % 2 ? scene->palette->ground_b : scene->palette->ground_a);
         if (x < FOREST_SIDE - 1)
             forest_wall(scene, b, c, cell + FOREST_SIDE);
         if (z < FOREST_SIDE - 1)
@@ -639,6 +658,7 @@ static bool draw_world(const Combat *game, const CombatView *view)
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
         scene.forest = &game->forest;
+        scene.palette = game_palette(game);
         forest_ground(&scene);
     } else
 #endif
@@ -948,7 +968,7 @@ bool render_frame(const Combat *game, const CombatView *view)
     profile_timing.submission_start = vr_time_us();
 #endif
 #ifdef COMBAT_DESKTOP
-    desktop_clear();
+    desktop_clear(game_palette(game)->sky);
     bool rendered = draw_world(game, view);
     if (rendered)
         draw_billboards();
@@ -968,6 +988,7 @@ void render_end(void)
     vita2d_start_drawing();
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_ALWAYS);
     sceGxmSetFrontDepthWriteEnable(ctx, SCE_GXM_DEPTH_WRITE_ENABLED);
+    vita2d_set_clear_color(game_palette(game)->sky);
     vita2d_clear_screen();
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
     bool rendered = draw_world(game, view);

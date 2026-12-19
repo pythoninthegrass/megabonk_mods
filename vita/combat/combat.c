@@ -346,7 +346,12 @@ void combat_start(Combat *game)
 static void start_forest_map_with(Combat *game, uint32_t seed, unsigned initial_enemies)
 {
     game->forest_seed = seed & INT32_MAX;
+#ifdef COMBAT_OFFLINE
+    forest_generate_style(&game->forest, game->forest_seed,
+                          game->map == PROGRESS_MAP_DESERT ? FOREST_STYLE_DESERT : FOREST_STYLE_FOREST);
+#else
     forest_generate(&game->forest, game->forest_seed);
+#endif
     game->forest_active = true;
     game->player = tile_center(game->forest.start);
 #ifdef COMBAT_OFFLINE

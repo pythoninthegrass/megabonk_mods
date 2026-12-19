@@ -109,10 +109,10 @@ bool desktop_keyboard(vr_input_state *pad)
     return true;
 }
 
-void desktop_clear(void)
+void desktop_clear(unsigned color)
 {
     label_count = 0;
-    SDL_SetRenderDrawColor(desktop_renderer, 0x29, 0x35, 0x34, 255);
+    SDL_SetRenderDrawColor(desktop_renderer, color, color >> 8, color >> 16, 255);
     SDL_RenderClear(desktop_renderer);
 }
 

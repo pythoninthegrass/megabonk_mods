@@ -25,6 +25,11 @@ enum {
 
 typedef enum { PROGRESS_MAP_FOREST, PROGRESS_MAP_DESERT, PROGRESS_MAP_GRAVEYARD } ProgressMap;
 
+typedef struct {
+    unsigned ground_a, ground_b, wall, sky;
+} MapPalette;
+
+const MapPalette *map_palette(ProgressMap map);
 bool forest_progress_tier_unlocked(const ForestProgress *progress, unsigned tier);
 bool forest_progress_slice_unlocked(const ForestProgress *progress, ProgressMap map, unsigned tier);
 uint32_t forest_progress_clear_flag(ProgressMap map, unsigned tier);
