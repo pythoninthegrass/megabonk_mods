@@ -1,7 +1,7 @@
 ---
-id: DRAFT-004
+id: TASK-092
 title: Port the stock Desert heightmap terrain to the Vita offline preview
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-20 01:13'
 labels:

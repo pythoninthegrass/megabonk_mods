@@ -1,7 +1,7 @@
 ---
-id: DRAFT-006
+id: TASK-094
 title: Replace preview encounter and boss tuning with shipped values
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-20 01:13'
 labels:

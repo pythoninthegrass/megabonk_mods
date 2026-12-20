@@ -1,7 +1,7 @@
 ---
-id: DRAFT-007
+id: TASK-095
 title: Measure the remaining PC values for Desert and Graveyard fidelity
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-20 01:13'
 labels:
