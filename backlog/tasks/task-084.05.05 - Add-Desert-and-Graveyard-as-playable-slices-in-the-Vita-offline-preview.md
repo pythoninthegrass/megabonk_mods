@@ -4,7 +4,7 @@ title: Add Desert and Graveyard as playable slices in the Vita offline preview
 status: To Do
 assignee: []
 created_date: '2026-12-17 02:32'
-updated_date: '2026-12-19 23:17'
+updated_date: '2026-12-20 00:14'
 labels:
   - ps-vita
   - vita-delivery
@@ -80,6 +80,12 @@ Game handling: the game was launched offline on the Linux player box from a sepa
 AC3 recommendation (decision needed before any geometry work). The stock Desert is MapGenerator.GenerateMap (0x509EA0) over GeneratePerlinNoiseMap (0x50A1F0): noise scale 40, 2 octaves, persistence 0.5, lacunarity 3.0, per-stage scale 1.0/1.1/1.2, a 960-unit-square terrain mesh with relief up to about 50 units. (1) Keep the graybox: no cost, AC3's 'own geometry' stays unmet by decision. (2) Tune it toward Desert: roughly a day, a sand palette, larger cell counts and softer height profile on the Forest grid with the layout sweep re-run; still not Desert's own geometry. (3) Port the heightmap: the largest cost. The generator's height curve, multiplier and falloff are not yet read (needs a Ghidra read of 0x509EA0 and 0x50A1F0), and the preview's movement, camera, enemy pathing and grid-cell edge rule all assume tiles, so a heightfield needs a new collision and render path on the Vita's CPU projection budget. Recommendation: option 2 now, and treat option 3 as a separate task only if AC3 must be checked as written, because only the port satisfies it.
 
 AC6 is not proven. The cause is that an unassisted run cannot be driven blind: every harness verb that exposes position or encounter location (load-level, interact, freeze, resume, teleport, kill-enemies, state) marks the run assisted, so a route to four graves, a statue, four coffins and a boss would have to be navigated from screenshots alone, across Forest Tier 1, the CL4NK purchase, Forest Tier 2 Stage 1 and 2, Desert Tier 2 and Graveyard, each stage 8 to 16 minutes of play. That session was not attempted; no staged frames are offered in its place.
+
+2026-12-19 maintainer decisions: Desert geometry goes with option 2 (tune the graybox toward Desert; proof of concept, not a heightmap port) and an assisted Vita3K route is acceptable for AC6.
+
+Desert tuning (commit 4fe0f8b, tests red first): forest_generate_style gives Desert the same maze with a 0.97 ramp chance instead of 0.8 (fixtures: Forest layouts unchanged, Desert keeps the maze and traversability over 200 seeds, more ramp tiles), map_palette gives each map ground, wall and sky colors (sand, dune brown and haze for Desert; Forest values unchanged), and the Desert slice generates with the Desert style. Still the Forest tile grid, so AC3's 'own geometry' is met only as a tuned graybox, left unchecked for the maintainer. task check 3305 passed, 278 skipped, 1 xfailed (baseline); uv run pytest tests -k vita 72 passed; task vita:offline:desktop and the COMBAT_HARNESS=ON desktop build pass.
+
+AC6 assisted route (evidence in .tools/vita-route-evidence/, frames/ and the two save files from before the relaunch): isolated profile, fresh save, harness build. Real pad input for menus, the CL4NK claim and purchase, pickers and run starts; harness-assisted stage encounters. Saved flags in order: CL4NK quest at the Forest Tier 1 boss, F1 after dying post-boss, owned after the 14 silver purchase (17 to 3), Desert quest on arrival at Forest Tier 2 Stage 2 as CL4NK, Graveyard quest on the Desert Tier 2 statue kill, Graveyard clear after the four coffins and boss. After SIGTERM and relaunch the save was intact (4 runs, 2 clears), a Graveyard run started from the pad, and state reported assisted false. Caveats: the harness build unlocks every map and tier, so the gates were not exercised in play and Desert Tier 1 was not cleared first; Tier 1 clear was recorded by dying after the boss. AC6 is therefore met as an assisted route; the checkbox is left for the maintainer.
 <!-- SECTION:NOTES:END -->
 
 ## Definition of Done
