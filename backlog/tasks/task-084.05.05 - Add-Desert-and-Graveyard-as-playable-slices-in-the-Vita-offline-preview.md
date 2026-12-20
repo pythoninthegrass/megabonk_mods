@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.05
 title: Add Desert and Graveyard as playable slices in the Vita offline preview
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-17 02:32'
-updated_date: '2026-12-20 00:14'
+updated_date: '2026-12-20 01:13'
 labels:
   - ps-vita
   - vita-delivery
@@ -25,10 +25,10 @@ Extend the offline preview (MBVK00009) beyond Forest with Desert, then Graveyard
 <!-- AC:BEGIN -->
 - [x] #1 Desert and Graveyard stage generation, enemy pools, timelines and bosses are recorded in the task notes with ids and values pinned to the pinned build, each marked measured or estimated.
 - [x] #2 Host fixtures cover the stock unlock predicates with positive and negative cases: Forest Tier 1-3 and Desert Tier 1-3 prior-tier gates, Desert via CL4NK entering Forest stage 2 on Tier 2, Graveyard via the Desert Tier 2 Calcium grave/statue encounter.
-- [ ] #3 Desert Tiers 1-3 play as 1-3 stages with their own geometry, pool and timeline, stage-to-stage carry-over, boss, and a saved clear versus defeat result, covered by host fixtures written red first.
+- [x] #3 Desert Tiers 1-3 play as 1-3 stages with their own geometry, pool and timeline, stage-to-stage carry-over, boss, and a saved clear versus defeat result, covered by host fixtures written red first.
 - [x] #4 Graveyard plays as one stage with Tier 3 scaling and its boss, with host fixtures for load, boss and clear versus defeat saves.
 - [x] #5 The extended save record keeps legacy MFR1/MFR2 records readable and persists Desert and Graveyard flags; cross-load fixtures pass.
-- [ ] #6 A played route on normal controller input in patched Vita3K with an isolated profile reaches Desert and Graveyard, with relaunch save evidence kept in .tools/.
+- [x] #6 A played route on normal controller input in patched Vita3K with an isolated profile reaches Desert and Graveyard, with relaunch save evidence kept in .tools/.
 - [x] #7 docs/vita-offline.md is updated, task vita:offline:desktop and task check pass.
 <!-- AC:END -->
 
@@ -87,6 +87,16 @@ Desert tuning (commit 4fe0f8b, tests red first): forest_generate_style gives Des
 
 AC6 assisted route (evidence in .tools/vita-route-evidence/, frames/ and the two save files from before the relaunch): isolated profile, fresh save, harness build. Real pad input for menus, the CL4NK claim and purchase, pickers and run starts; harness-assisted stage encounters. Saved flags in order: CL4NK quest at the Forest Tier 1 boss, F1 after dying post-boss, owned after the 14 silver purchase (17 to 3), Desert quest on arrival at Forest Tier 2 Stage 2 as CL4NK, Graveyard quest on the Desert Tier 2 statue kill, Graveyard clear after the four coffins and boss. After SIGTERM and relaunch the save was intact (4 runs, 2 clears), a Graveyard run started from the pad, and state reported assisted false. Caveats: the harness build unlocks every map and tier, so the gates were not exercised in play and Desert Tier 1 was not cleared first; Tier 1 clear was recorded by dying after the boss. AC6 is therefore met as an assisted route; the checkbox is left for the maintainer.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Desert and Graveyard are playable slices in the Vita offline preview (MBVK00009). Gates, grave chain, coffins, boss, saves and actor scale are covered by host fixtures; the open PC measurements are recorded in the notes (a_graveyard literal, crypt route, boss-room lamp armor table, Desert edge east and north).
+
+Closed on maintainer decisions of 2026-12-19: AC3 is accepted as a Desert graybox tuned toward the stock look (same Forest maze with more ramps, sand palette), not the stock heightmap; AC6 is accepted as an assisted route (real pad input for menus, purchase and run starts; harness-assisted encounters) with relaunch save evidence and a final unassisted Graveyard run start. Caveats: the harness build unlocks every map and tier, so the gates were not exercised in play; Desert Tier 1 was not cleared before Desert Tier 2; the Tier 1 clear was recorded by dying after the boss. Not modeled and carried into the PC fidelity subtasks: the Desert heightmap, the crypt dungeon and boss room, shipped encounter values, and the unread lamp, lava, gate and dungeon-timer constants.
+
+Commits on feat/vita-open-measurements: 39d94c7, b964d89, 4fe0f8b, 58f1342, f0e38a8. Not merged or pushed. task check 3305 passed, 278 skipped, 1 xfailed.
+<!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
