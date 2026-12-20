@@ -113,7 +113,7 @@ static void carve(ForestMap *map, MazeNode nodes[FOREST_CELLS], uint32_t seed)
     map->first = nodes[map->start].child;
 }
 
-static void terraces(ForestMap *map, MazeNode nodes[FOREST_CELLS], uint32_t seed)
+static void terraces(ForestMap *map, MazeNode nodes[FOREST_CELLS], uint32_t seed, float ramp_chance)
 {
     MazeRandom rng;
     random_seed(&rng, seed);
@@ -127,7 +127,7 @@ static void terraces(ForestMap *map, MazeNode nodes[FOREST_CELLS], uint32_t seed
         tile->height = (int16_t)height;
         int slope = 0;
         if (next >= 0 && nodes[next].sibling < 0 && node->parent >= 0 &&
-            next - cell == cell - node->parent && random_sample(&rng) < 0.8f) {
+            next - cell == cell - node->parent && random_sample(&rng) < ramp_chance) {
             slope = node->slope;
             if (!slope) {
                 // Forest tier 1 uses zero flat-map bias; the reference still draws for the comparison.
@@ -156,12 +156,17 @@ static void terraces(ForestMap *map, MazeNode nodes[FOREST_CELLS], uint32_t seed
 
 void forest_generate(ForestMap *map, uint32_t seed)
 {
+    forest_generate_style(map, seed, FOREST_STYLE_FOREST);
+}
+
+void forest_generate_style(ForestMap *map, uint32_t seed, ForestStyle style)
+{
     *map = (ForestMap){0};
     MazeNode nodes[FOREST_CELLS];
     for (int cell = 0; cell < FOREST_CELLS; ++cell)
         nodes[cell] = (MazeNode){.parent = -2, .child = -1, .sibling = -1};
     carve(map, nodes, seed);
-    terraces(map, nodes, seed);
+    terraces(map, nodes, seed, style == FOREST_STYLE_DESERT ? 0.97f : 0.8f);
 }
 
 int forest_cell(float x, float z)

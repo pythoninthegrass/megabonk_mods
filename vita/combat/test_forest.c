@@ -57,8 +57,57 @@ static void surfaces_and_bounds(void)
     assert(forest_can_move(&map, FOREST_TILE_WIDTH - 0.1f, half, FOREST_TILE_WIDTH + 0.1f, half));
 }
 
+static unsigned ramp_tiles(const ForestMap *map)
+{
+    unsigned count = 0;
+    for (int cell = 0; cell < FOREST_CELLS; ++cell)
+        count += map->tiles[cell].ramp_x || map->tiles[cell].ramp_z;
+    return count;
+}
+
+static void the_forest_style_is_the_default_generator(void)
+{
+    for (uint32_t seed = 1; seed <= 20; ++seed) {
+        ForestMap plain, styled;
+        forest_generate(&plain, seed);
+        forest_generate_style(&styled, seed, FOREST_STYLE_FOREST);
+        for (int cell = 0; cell < FOREST_CELLS; ++cell)
+            assert(plain.tiles[cell].height == styled.tiles[cell].height &&
+                   plain.tiles[cell].ramp_x == styled.tiles[cell].ramp_x &&
+                   plain.tiles[cell].ramp_z == styled.tiles[cell].ramp_z);
+    }
+}
+
+static void the_desert_style_keeps_the_maze_and_rolls_more_ramps(void)
+{
+    unsigned forest_ramps = 0, desert_ramps = 0;
+    for (uint32_t seed = 1; seed <= 200; ++seed) {
+        ForestMap forest, desert;
+        forest_generate(&forest, seed);
+        forest_generate_style(&desert, seed, FOREST_STYLE_DESERT);
+        assert(forest.start == desert.start && forest.first == desert.first);
+        int16_t routes[FOREST_CELLS];
+        forest_routes(&desert, desert.start, routes);
+        for (int cell = 0; cell < FOREST_CELLS; ++cell) {
+            assert(forest.tiles[cell].passages == desert.tiles[cell].passages);
+            int next = routes[cell];
+            assert(next >= 0 && next < FOREST_CELLS);
+            if (cell == desert.start)
+                continue;
+            float x = forest_center_x(cell), z = forest_center_z(cell);
+            float dx = forest_center_x(next) - x, dz = forest_center_z(next) - z;
+            assert(forest_can_move(&desert, x + dx * 0.49f, z + dz * 0.49f, x + dx * 0.51f, z + dz * 0.51f));
+        }
+        forest_ramps += ramp_tiles(&forest);
+        desert_ramps += ramp_tiles(&desert);
+    }
+    assert(desert_ramps > forest_ramps + forest_ramps / 10);
+}
+
 int main(void)
 {
     reference_layouts();
     surfaces_and_bounds();
+    the_forest_style_is_the_default_generator();
+    the_desert_style_keeps_the_maze_and_rolls_more_ramps();
 }

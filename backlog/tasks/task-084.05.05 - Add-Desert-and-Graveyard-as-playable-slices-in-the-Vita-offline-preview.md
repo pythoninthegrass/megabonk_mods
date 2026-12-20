@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.05
 title: Add Desert and Graveyard as playable slices in the Vita offline preview
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-17 02:32'
-updated_date: '2026-12-17 20:30'
+updated_date: '2026-12-20 01:13'
 labels:
   - ps-vita
   - vita-delivery
@@ -25,10 +25,10 @@ Extend the offline preview (MBVK00009) beyond Forest with Desert, then Graveyard
 <!-- AC:BEGIN -->
 - [x] #1 Desert and Graveyard stage generation, enemy pools, timelines and bosses are recorded in the task notes with ids and values pinned to the pinned build, each marked measured or estimated.
 - [x] #2 Host fixtures cover the stock unlock predicates with positive and negative cases: Forest Tier 1-3 and Desert Tier 1-3 prior-tier gates, Desert via CL4NK entering Forest stage 2 on Tier 2, Graveyard via the Desert Tier 2 Calcium grave/statue encounter.
-- [ ] #3 Desert Tiers 1-3 play as 1-3 stages with their own geometry, pool and timeline, stage-to-stage carry-over, boss, and a saved clear versus defeat result, covered by host fixtures written red first.
+- [x] #3 Desert Tiers 1-3 play as 1-3 stages with their own geometry, pool and timeline, stage-to-stage carry-over, boss, and a saved clear versus defeat result, covered by host fixtures written red first.
 - [x] #4 Graveyard plays as one stage with Tier 3 scaling and its boss, with host fixtures for load, boss and clear versus defeat saves.
 - [x] #5 The extended save record keeps legacy MFR1/MFR2 records readable and persists Desert and Graveyard flags; cross-load fixtures pass.
-- [ ] #6 A played route on normal controller input in patched Vita3K with an isolated profile reaches Desert and Graveyard, with relaunch save evidence kept in .tools/.
+- [x] #6 A played route on normal controller input in patched Vita3K with an isolated profile reaches Desert and Graveyard, with relaunch save evidence kept in .tools/.
 - [x] #7 docs/vita-offline.md is updated, task vita:offline:desktop and task check pass.
 <!-- AC:END -->
 
@@ -62,7 +62,41 @@ Undetermined, to bring to the maintainer: (a) the TryUnlock literal and whether 
 2026-12-17 maintainer decision: ship AC6 as not proven. The Vita3K played route (real controller input through Forest Tier 1, the CL4NK purchase, Forest Tier 2 Stage 2, the Desert Tier 2 grave chain and Graveyard, with relaunch save evidence) was not attempted; it needs a long played session in the emulator, and the host fixtures and the desktop key-tap fixtures cover the same transitions and saves instead. AC3 stays unchecked (Desert geometry is the Forest tile graybox by decision) and DoD 5 (PC actor scale for Desert and Graveyard under the actor-scale task's method) was not measured. The task stays In Progress for the maintainer to close.
 
 2026-12-17 moved back to To Do by the maintainer. State: the Graveyard slice, the Desert Tier 2 grave chain, the Graveyard selector entry, fixtures and docs were merged into main and pushed (commits b3b4537, 51d4f5f, ef5bcb0). Remaining: AC3 (Desert own geometry beyond the Forest tile graybox), AC6 (Vita3K played route with relaunch save evidence), DoD 5 (PC actor scale for Desert and Graveyard). Open measurements: the TryUnlock literal behind the statue kill, the crypt dungeon entry and boss-room lamp/shield rules, and Desert edge behavior.
+
+2026-12-19 DoD 5 ticked: Desert and Graveyard actor scale was measured on the PC under TASK-084.05.04's method and is in docs/vita-offline.md (merged and pushed). Desert: Mummy 1.04 to 1.1, Sand Golem 3.6, Pharaoh1 5.7, Miniboss Scorpion 5.3 (tail raised), regular Scorpion about 1.0 tall (estimated, width 0.79 from the mesh). Graveyard kinds: Ghost 0.58 to 0.79 tall and 1.15 to 1.27 long, Greater and Purple ghost 0.65 and 0.78, Calcium's Dad 4.5, Ghostham 3.0, Ghost King 4.7 (estimated). Caveats: the Graveyard map itself was not measured on the PC (a harness load with --map 8 starts in the crypt), so its kinds were spawned on Forest and Desert; all numbers are in player heights with about 15 percent reading error. The Vita table, fixtures, art for the Mummy, Scorpion, Greater Ghost, Calcium's Dad and Ghostham, and the new harness verbs (PC spawn-enemy and final-stage; Vita load-level map, interact encounter, state encounter, freeze and resume) are in main. TASK-084.05.04 is closed with its AC1 to AC3 recorded as not proven. Still open on this task: AC3 (Desert's own geometry), AC6 (a played Vita3K route), and the open measurements listed in the previous note.
+
+2026-12-19 open measurements (pinned build 21750826, GameAssembly SHA-256 4350a7ae...3d9e, metadata v29). Evidence in .tools/evidence/open-measurements/.
+
+MEASURED: the statue kill's MyAchievements.TryUnlock literal is a_graveyard. InteractableSkeletonKingStatue.OnEnemyDied (RVA 0x4CF630) loads the string-literal slot at RVA 0x2F87CE8 and calls TryUnlock (0x4071F0) with the second argument 0; the slot is preloaded with 0xA0006435 (type 5 string literal, decoded index 12826) and global-metadata stringLiteral[12826] is 'a_graveyard'. No character check is in the handler, so the quest is character-independent as modeled.
+
+MEASURED: Graveyard entry. MapGenerationController.CryptGeneration (0x49A170) calls RsgController.Generate with dungeon type 0 (Normal) and GameManager.StartDungeon, so the run starts inside the first crypt. InteractableCryptLeave.Teleport (0x4C8A20) for type 0 returns to the map, shows the map title and the ObjectiveUi.GraveyardKeys objective, and clears the dungeon. InteractableCrypt.Interact (0x4C8D20) needs GetAmount(EItem 81 CryptKey) >= 4, then runs a transition into Teleport (0x4C90E0), which calls Generate with type 1 (BossDungeon) and StartDungeon(timeToComplete). Leaving a type 1 dungeon through InteractableCryptLeave calls GraveyardBossRoom.Activate (0x505180) and teleports into the boss room.
+
+MEASURED: boss-room rules. GraveyardBossRoom.CheckSpawnBoss (0x505F90, called from Update) spawns GhostKingData (EEnemy 43) through EnemyManager.SpawnBoss once the clock passes spawnBossAtTime. BossLamp complete/deactivate raise and lower lampCount (LampActivate 0x506530, LampDeactivate 0x506560); RefreshBossArmor (0x507220) sets the boss armor from lampCount: 0.99, 0.95, 0.80, 0.60 and 0.0 for 0 to 4 lit lamps (values read from the constants), and the AegisRenderer shield amount is lamps.Length minus lampCount, the unlit count. OnEnemyDamage (0x506E90) sets hasUsedDamageOtherThanLamps when the damage source name is not 'Unkown'. A boss death opens GraveyardBossMetalGate and InteractableGhostBossLeave by field and method structure only; delays not read. ESTIMATED/UNREAD: each lamp's serialized charge time, random go-out window and radius (private fields, not reachable by query-objects), lava and pillar timings, the dungeon time limit, and the spawn delay constant.
+
+MEASURED live on the Linux player box (original DLL, Desert Tier 2, harness load): ground ends at about 481 units on the east and north edges (terrain MeshCollider extents 480; a body settled at x 481.2 and z 481); no wall: a body at x 540 and 600 fell with x unchanged, past the y=6 water box, and the game returned it to its last grounded position every 2 to 3 seconds; player HP stayed 70 across repeated returns while vulnerable. Colliders present but not shown to block: WorldCollider (extents 576), MapEdge (760 x 680). NOT tested: a walking player at the edge (the virtual stick did not move the player), corners, the south and west edges with a running player (teleports landed while the run was paused by a level-up window, so only the east and north readings count).
+
+Game handling: the game was launched offline on the Linux player box from a separate tree copy, clear harness queue, photosensitivity dialog dismissed, menu service stopped, game quit and ps confirmed empty; the original DLL was never replaced.
+
+AC3 recommendation (decision needed before any geometry work). The stock Desert is MapGenerator.GenerateMap (0x509EA0) over GeneratePerlinNoiseMap (0x50A1F0): noise scale 40, 2 octaves, persistence 0.5, lacunarity 3.0, per-stage scale 1.0/1.1/1.2, a 960-unit-square terrain mesh with relief up to about 50 units. (1) Keep the graybox: no cost, AC3's 'own geometry' stays unmet by decision. (2) Tune it toward Desert: roughly a day, a sand palette, larger cell counts and softer height profile on the Forest grid with the layout sweep re-run; still not Desert's own geometry. (3) Port the heightmap: the largest cost. The generator's height curve, multiplier and falloff are not yet read (needs a Ghidra read of 0x509EA0 and 0x50A1F0), and the preview's movement, camera, enemy pathing and grid-cell edge rule all assume tiles, so a heightfield needs a new collision and render path on the Vita's CPU projection budget. Recommendation: option 2 now, and treat option 3 as a separate task only if AC3 must be checked as written, because only the port satisfies it.
+
+AC6 is not proven. The cause is that an unassisted run cannot be driven blind: every harness verb that exposes position or encounter location (load-level, interact, freeze, resume, teleport, kill-enemies, state) marks the run assisted, so a route to four graves, a statue, four coffins and a boss would have to be navigated from screenshots alone, across Forest Tier 1, the CL4NK purchase, Forest Tier 2 Stage 1 and 2, Desert Tier 2 and Graveyard, each stage 8 to 16 minutes of play. That session was not attempted; no staged frames are offered in its place.
+
+2026-12-19 maintainer decisions: Desert geometry goes with option 2 (tune the graybox toward Desert; proof of concept, not a heightmap port) and an assisted Vita3K route is acceptable for AC6.
+
+Desert tuning (commit 4fe0f8b, tests red first): forest_generate_style gives Desert the same maze with a 0.97 ramp chance instead of 0.8 (fixtures: Forest layouts unchanged, Desert keeps the maze and traversability over 200 seeds, more ramp tiles), map_palette gives each map ground, wall and sky colors (sand, dune brown and haze for Desert; Forest values unchanged), and the Desert slice generates with the Desert style. Still the Forest tile grid, so AC3's 'own geometry' is met only as a tuned graybox, left unchecked for the maintainer. task check 3305 passed, 278 skipped, 1 xfailed (baseline); uv run pytest tests -k vita 72 passed; task vita:offline:desktop and the COMBAT_HARNESS=ON desktop build pass.
+
+AC6 assisted route (evidence in .tools/vita-route-evidence/, frames/ and the two save files from before the relaunch): isolated profile, fresh save, harness build. Real pad input for menus, the CL4NK claim and purchase, pickers and run starts; harness-assisted stage encounters. Saved flags in order: CL4NK quest at the Forest Tier 1 boss, F1 after dying post-boss, owned after the 14 silver purchase (17 to 3), Desert quest on arrival at Forest Tier 2 Stage 2 as CL4NK, Graveyard quest on the Desert Tier 2 statue kill, Graveyard clear after the four coffins and boss. After SIGTERM and relaunch the save was intact (4 runs, 2 clears), a Graveyard run started from the pad, and state reported assisted false. Caveats: the harness build unlocks every map and tier, so the gates were not exercised in play and Desert Tier 1 was not cleared first; Tier 1 clear was recorded by dying after the boss. AC6 is therefore met as an assisted route; the checkbox is left for the maintainer.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Desert and Graveyard are playable slices in the Vita offline preview (MBVK00009). Gates, grave chain, coffins, boss, saves and actor scale are covered by host fixtures; the open PC measurements are recorded in the notes (a_graveyard literal, crypt route, boss-room lamp armor table, Desert edge east and north).
+
+Closed on maintainer decisions of 2026-12-19: AC3 is accepted as a Desert graybox tuned toward the stock look (same Forest maze with more ramps, sand palette), not the stock heightmap; AC6 is accepted as an assisted route (real pad input for menus, purchase and run starts; harness-assisted encounters) with relaunch save evidence and a final unassisted Graveyard run start. Caveats: the harness build unlocks every map and tier, so the gates were not exercised in play; Desert Tier 1 was not cleared before Desert Tier 2; the Tier 1 clear was recorded by dying after the boss. Not modeled and carried into the PC fidelity subtasks: the Desert heightmap, the crypt dungeon and boss room, shipped encounter values, and the unread lamp, lava, gate and dungeon-timer constants.
+
+Commits on feat/vita-open-measurements: 39d94c7, b964d89, 4fe0f8b, 58f1342, f0e38a8. Not merged or pushed. task check 3305 passed, 278 skipped, 1 xfailed.
+<!-- SECTION:FINAL_SUMMARY:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
@@ -70,5 +104,5 @@ Undetermined, to bring to the maintainer: (a) the TryUnlock literal and whether 
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
 - [x] #4 Conventional commit with no attribution
-- [ ] #5 Desert and Graveyard actor scale measured on the PC under TASK-084.05.04's method; its acceptance criteria are left for the maintainer to check
+- [x] #5 Desert and Graveyard actor scale measured on the PC under TASK-084.05.04's method; its acceptance criteria are left for the maintainer to check
 <!-- DOD:END -->

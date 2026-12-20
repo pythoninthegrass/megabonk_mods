@@ -113,8 +113,21 @@ static void desert_last_stage_boss_scales_like_the_forest_and_opens_no_portal(vo
     assert(!game.portal_open && game.stage == 1 && game.boss_defeated);
 }
 
+static void desert_runs_use_the_desert_terrain_and_forest_runs_do_not(void)
+{
+    Combat desert = {0}, forest = {0};
+    combat_start_slice(&desert, 495261, &COMBAT_SIR_OOFIE, PROGRESS_MAP_DESERT, 0);
+    combat_start_slice(&forest, 495261, &COMBAT_SIR_OOFIE, PROGRESS_MAP_FOREST, 0);
+    ForestMap expected_desert, expected_forest;
+    forest_generate_style(&expected_desert, desert.forest_seed, FOREST_STYLE_DESERT);
+    forest_generate_style(&expected_forest, forest.forest_seed, FOREST_STYLE_FOREST);
+    assert(!memcmp(desert.forest.tiles, expected_desert.tiles, sizeof desert.forest.tiles));
+    assert(!memcmp(forest.forest.tiles, expected_forest.tiles, sizeof forest.forest.tiles));
+}
+
 int main(void)
 {
+    desert_runs_use_the_desert_terrain_and_forest_runs_do_not();
     forest_runs_stay_on_the_forest_map();
     desert_tier_one_loads_with_a_mummy_pool_and_the_desert_clock();
     desert_scorpions_join_the_pool_at_each_stages_scorpion_swarm();

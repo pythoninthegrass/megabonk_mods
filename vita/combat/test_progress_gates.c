@@ -147,8 +147,21 @@ static void new_flags_survive_a_relaunch_and_legacy_records_unlock_nothing(const
     assert(!forest_progress_slice_unlocked(&from_legacy, PROGRESS_MAP_GRAVEYARD, 0));
 }
 
+static void each_map_has_its_own_ground_wall_and_sky_colors(void)
+{
+    const MapPalette *forest = map_palette(PROGRESS_MAP_FOREST), *desert = map_palette(PROGRESS_MAP_DESERT),
+                     *graveyard = map_palette(PROGRESS_MAP_GRAVEYARD);
+    assert(forest->ground_a == 0xff506844 && forest->ground_b == 0xff4c6240 && forest->wall == 0xff454932 &&
+           forest->sky == 0xff343529);
+    assert(desert->ground_a != forest->ground_a && desert->wall != forest->wall && desert->sky != forest->sky);
+    assert(desert->ground_a != desert->ground_b);
+    assert(graveyard->sky == forest->sky && graveyard->ground_a == forest->ground_a);
+    assert(map_palette((ProgressMap)99) == forest);
+}
+
 int main(int argc, char **argv)
 {
+    each_map_has_its_own_ground_wall_and_sky_colors();
     flags_are_distinct_single_bits();
     forest_tiers_need_the_prior_tier_cleared();
     desert_needs_its_quest_and_then_the_prior_desert_tier();
