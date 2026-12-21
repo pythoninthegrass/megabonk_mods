@@ -292,6 +292,8 @@ Keyboard names are the `KEY_*` constants only: `KEY_ENTER`, `KEY_ESC`, `KEY_UP`,
 Steam Input as a standard Xbox 360 pad, which is what makes it work for both
 Steam's own gamepad UI and the game's Rewired menus.
 
+Walking a character through a run with `drive` has three traps (measured on the Linux player box). Each `menu start` creates a new virtual pad, and the game pauses on the controller-connect event: the pause menu opens and nothing moves until `press-button` presses its Resume button, so start the service once, resume, and keep it running for the whole session. An `axis` command holds its value for 0.12 s and then writes zero, so one command is a short tap; a batch of up to 256 commands with `--settle 0` approximates a held stick (25 taps run about 3 s and cover about 50 units at the default movement speed). The commands run one at a time, so a diagonal needs alternating X and Y taps. `--timeout` is a global option that goes before `menu` (`run.py --timeout 40 menu drive ...`); after `drive` it is rejected. At the camera's start yaw, `ABS_X` positive moves toward +x and `ABS_Y` negative toward +z. A level-up window also pauses the run, and `invulnerable` is a toggle that a fresh load or run restart clears.
+
 `menu` has no `key`, `mouse` or `type` verb. Those are top-level `run.py`
 commands that talk to the editor harness, and outside editor mode the game
 ignores them while the command still reports success. Every OS-level event a
