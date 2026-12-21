@@ -305,6 +305,29 @@ A checkout is mandatory because the server reads `.env`, `levels/`, `.tools/evid
 
 The server resolves the game directory from the environment and the nearest `.env` the same way `run.py` does, so the entry's `env` block only needs `MEGABONK_REPO` (above) unless a setting such as `MEGABONK_MCP_ENCODING` is wanted (see [Result encoding](#result-encoding)). Confirm it with `/mcp`, which lists `megabonk` as connected.
 
+### Running the server on a remote game host
+
+The server drives the game on the machine it runs on: it writes harness command files into that machine's game directory and reads screenshots from there. A server registered on the authoring Mac therefore reaches only the Mac's game (`paths()` names the local CrossOver install), not a Linux player box. To drive a remote box, run `megabonk-mcp` on that box from its own checkout, in one of two ways:
+
+- As the client's server, over SSH stdio. Register a server whose command is `/usr/bin/ssh -T -o BatchMode=yes <host> 'cd <remote checkout> && exec .venv/bin/megabonk-mcp'`. MCP's stdio transport passes straight through SSH, and screenshots still come back inline. `paths()` reports the remote game directory, which confirms the target.
+- As a script on the box. A short Python client using the `mcp` package's `stdio_client` starts `.venv/bin/megabonk-mcp` in the checkout and calls tools in a loop. This suits timed sequences, because each call is a local pipe write instead of a new SSH round trip and a new `run.py` process per command.
+
+Either way, the remote checkout needs `uv sync` so its `.venv` has `megabonk-mcp` and the current `megabonk_harness`, and a `.env` with `MEGABONK_DEV=true`. A shared `.venv` from another checkout imports that checkout's package and can lack newer subcommands; check with `run.py spawn-enemy -h`. Saved screenshots land on the remote box, under the remote checkout's `.tools/evidence`, so copy them back with `scp`.
+
+Measured on the Linux Proton box (Graveyard Tier 1, seed 1), against `run.py` over SSH: each `run.py` call took about 1 s, so a spawn followed by a freeze caught Zombie, Head and Skeleton before their rise-from-ground spawn-in was drawn, and the player's weapons then killed them within about a second. Ghoul and SkeletonArmored drew in time. Through the on-box MCP client, `spawn_enemy`, a 0.35 s wait, `freeze` and `screenshot` caught all five fully drawn and alive in the first frame.
+
+### Repeatable actor-scale frames
+
+Pin the view with `camera` before each spawn. The follow camera otherwise turns with the player and the level-up flow, so an offset of 0.1 units ahead lands at a different screen position from one frame to the next. The sequence that produced matched frames, with `invulnerable` and `spawns off` already sent:
+
+1. `resume`, `kill_enemies(target="all")` repeated until `query_objects("Enemy", fields=["hp","enemyData"], depth=1)` lists no enemy with positive `hp` (a kill submits damage, so one call can leave a survivor), then `dismiss_levelup`.
+2. `teleport(position=[x, y, z])` back to the same spot, then `camera(position, rotation)` with the same pose every time. On Graveyard outside the first crypt, `teleport([-200, 1.925, -280])` with `camera(position=[-216, 3.5, -280], rotation=[0, 90, 0])` frames Tony against the crypt door from 16 units behind with a level horizon.
+3. `spawn_enemy(name, distance=0.1, lateral=±5)`. The offset follows the gameplay camera's heading, not the pinned pose, which here put the enemy 5 units to either side of Tony across the frame at his depth.
+4. Wait about 0.35 s, `freeze`, send `camera` again, confirm with `query_objects` that exactly that enemy is alive, then `screenshot`.
+5. Take one frame of the same pose with no enemy, and one with the player teleported out of view. Subtracting these from an actor frame segments the actor and the player. Measure only inside a column band around each actor and between the ground and the door top, because cloud motion in the sky and the boss light beam also differ between frames.
+
+A freeze right after the spawn renders nothing for the rise-from-ground enemies, and a `screenshot` taken during play is often covered by the level-up dialog, so keep steps 1 and 4 in that order.
+
 ### Result encoding
 
 Structured tool results (every tool that returns the harness result, plus `paths`) pass through one function, `_encode` in `megabonk_harness.mcp_server`. The `MEGABONK_MCP_ENCODING` environment variable, read through python-decouple (process environment, then `.env`; the `megabonk` entry of `.mcp.json` can also set it), selects the format:
@@ -1123,7 +1146,7 @@ The editor's Load decides through `EditorLoadPlan`: a file with an authored play
 
 `run.py spawn-enemy <name>` (MCP `spawn_enemy`; `run.py final-stage` is MCP `final_stage`) places one `EnemyData` (matched by asset name, case-insensitive: `Mummy`, `Pharaoh1`, `GhostKingData`, `Miniboss_SkeletonKing`; list them with `query-objects EnemyData --fields name`) through `EnemyManager.SpawnEnemy`. `--distance` (default 10, above 0 and at most 200) is horizontal units ahead along the gameplay camera's heading, `--count` (1 to 20) spreads that many 4 units apart, `--lateral` shifts the whole group sideways (negative is the camera's left), and `--boss` sets the game's Boss flag so the health bar and boss rules apply. Each spawn is at the player's height; the reply lists the ids and positions. A spawn at `--distance 0.1` with a `--lateral` offset sits at the player's camera depth, which is what makes pixel heights comparable at matched depth.
 
-Measuring actor sizes this way works best like this: load the map, `editor off`, `invulnerable`, `spawns off`, `freeze` at once (a stationary frame; a free player slides on slopes), spawn, wait about two seconds, `screenshot`. Spawning while frozen renders ordinary enemies; bosses and ghosts need about a second of `resume` before `freeze` to finish their spawn-in. Desert is a flat plane with heavy fog on some seeds and a wobbling player height on others; `--seed 1` gave an open dune that framed four bosses at once. Forest's start valley is too narrow for bosses beyond about 15 units. Enemy sizes do not depend on the map, so the Forest start is fine for ordinary enemies.
+Measuring actor sizes this way works best like this: load the map, `editor off`, `invulnerable`, `spawns off`, `freeze` at once (a stationary frame; a free player slides on slopes), spawn, wait about two seconds, `screenshot`. Spawning while frozen renders ordinary enemies; bosses and ghosts need about a second of `resume` before `freeze` to finish their spawn-in. On Graveyard, Zombie, Head and Skeleton rise from the ground and drew nothing when spawned while frozen; about 0.35 s of play before `freeze` drew them (see [Repeatable actor-scale frames](#repeatable-actor-scale-frames)). Desert is a flat plane with heavy fog on some seeds and a wobbling player height on others; `--seed 1` gave an open dune that framed four bosses at once. Forest's start valley is too narrow for bosses beyond about 15 units. Enemy sizes do not depend on the map, so the Forest start is fine for ordinary enemies.
 
 `run.py final-stage` calls `MapController.LoadFinalStage` on a live run, which loads the `FinalBossMap` scene with the intro cinematic. The harness's `invulnerable` is cleared by the stage change and the final boss kills the player within seconds, so send `invulnerable` again after the stage loads and keep repeating it until the state reports `invulnerable: true`. On a Forest run the final boss is the `Ent` model with `EntStage1` stats; its origin sits 10 units above the player's ground, the offset Lil Bark shows.
 
