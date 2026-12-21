@@ -1,10 +1,10 @@
 ---
 id: TASK-084.08
 title: Prove a portable C vita-runtime scene in Vita3K
-status: In Progress
+status: Done
 assignee: []
-created_date: '2026-12-12 10:18'
-updated_date: '2026-12-12 22:16'
+created_date: '2026-12-12T10:18:00Z'
+updated_date: '2026-12-21T05:32:01Z'
 labels: []
 dependencies: []
 parent_task_id: TASK-084
@@ -23,6 +23,14 @@ Isolated original homebrew demo with reproducible host and emulator evidence.
 - [x] #2 Launch the VPK in Vita3K and verify rendered output and progression
 - [x] #3 Document reproduction, results and limits
 <!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
+<!-- DOD:END -->
 
 ## Implementation Plan
 
@@ -46,12 +54,6 @@ Commit prepared for main: e82aab7.
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 Build an isolated portable C scene and automate its Vita3K framebuffer check. Use the runtime reference rasterizer with native Vita platform and input services and a double-buffered display bridge. See docs/vita-runtime.md.
-<!-- SECTION:FINAL_SUMMARY:END -->
 
-## Definition of Done
-<!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [x] #2 Tests written first for testable logic
-- [x] #3 Docs updated
-- [x] #4 Conventional commit with no attribution
-<!-- DOD:END -->
+Verified on merged main at `9b8a7b29`. Full `task check` passed with zero test exclusions after selecting the pinned .NET 10 runtime and regenerating the local offline catalog with `task vita:offline:content`. The run passed 3,090 .NET tests, 3,582 Python tests, Go tests and lint. The separate Vita suite passed all 72 tests.
+<!-- SECTION:FINAL_SUMMARY:END -->

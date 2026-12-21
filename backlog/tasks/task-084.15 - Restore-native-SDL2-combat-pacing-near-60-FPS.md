@@ -1,10 +1,10 @@
 ---
 id: TASK-084.15
 title: Restore native SDL2 combat pacing near 60 FPS
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-12T22:15:00Z'
-updated_date: '2026-12-13T00:40:43Z'
+updated_date: '2026-12-21T05:32:02Z'
 labels:
   - vita
   - performance
@@ -32,7 +32,7 @@ The M4 baseline is 51.44–51.71 FPS across both layouts. Use the phase measurem
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
+- [x] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
 - [x] #4 Conventional commit with no attribution
@@ -68,3 +68,11 @@ Pushed the unmerged review branch at ad4cee6 and fetched it into a dedicated Min
 
 Same-host Mini comparison passed with confirmed 960×544 Metal and phases enabled in both release builds. All 12 candidate trials were 59.85–60.08 FPS; pooled workload FPS was 59.94–59.99 versus baseline 46.06–46.34. Neither Mini sweep had an interval over 33.3 ms. p95 and p99 improved in each workload but p99 remained 23.840–24.251 ms. Whole-process CPU rose from 6.62% to 8.20% of one logical core. Process snapshots show brief Spotlight/browser activity, with no security scan observed. Raw reports, CSVs and snapshots were retained on both machines under .tools/mini-pacing-20261212-183658. The cadence evidence supports moving to the capacity measurements. Leave this task In Progress with the unrelated task check Definition of Done open.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Validated monotonic deadline pacing in a matched Mac mini comparison. Candidate workload averages were 59.94–59.99 FPS.
+
+Verified on merged main at `9b8a7b29`. Full `task check` passed with zero test exclusions after selecting the pinned .NET 10 runtime and regenerating the local offline catalog with `task vita:offline:content`. The run passed 3,090 .NET tests, 3,582 Python tests, Go tests and lint. The separate Vita suite passed all 72 tests.
+<!-- SECTION:FINAL_SUMMARY:END -->

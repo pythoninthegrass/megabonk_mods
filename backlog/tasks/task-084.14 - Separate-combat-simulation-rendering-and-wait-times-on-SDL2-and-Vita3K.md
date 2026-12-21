@@ -1,10 +1,10 @@
 ---
 id: TASK-084.14
 title: Separate combat simulation, rendering and wait times on SDL2 and Vita3K
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-12T22:15:00Z'
-updated_date: '2026-12-13T00:16:54Z'
+updated_date: '2026-12-21T05:32:02Z'
 labels:
   - vita
   - performance
@@ -31,7 +31,7 @@ The paired 96/240 profiles include intentional waiting. Break down elapsed time 
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
+- [x] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
 - [x] #4 Conventional commit with no attribution
@@ -69,3 +69,11 @@ The 960×544 rerun finished all four sequential sweeps after quiet preflights, w
 
 Native sleep overshot its request by a mean of 2.836–3.131 ms, accounting for the full mean frame-budget deficit to the shown precision. The phase-enabled mean differed from control by −0.111 to +0.181 ms on native and −0.039 to −0.006 ms in Vita3K; no consistent timing penalty was demonstrated. Docs include the phase and frame distributions, CPU/RSS, and reproduction commands. Acceptance criteria are verified; task check remains red on the pre-existing KF1 authored-spots failure, so the task remains In Progress with that Definition of Done item open.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Verified separate simulation, submission, presentation and wait samples in matched macOS and Vita3K sweeps. Documented sample reconciliation and instrumentation overhead.
+
+Verified on merged main at `9b8a7b29`. Full `task check` passed with zero test exclusions after selecting the pinned .NET 10 runtime and regenerating the local offline catalog with `task vita:offline:content`. The run passed 3,090 .NET tests, 3,582 Python tests, Go tests and lint. The separate Vita suite passed all 72 tests.
+<!-- SECTION:FINAL_SUMMARY:END -->

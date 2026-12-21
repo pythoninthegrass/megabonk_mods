@@ -1,10 +1,10 @@
 ---
 id: TASK-084.13
 title: Measure paced combat at 96 and 240 enemies on macOS and Vita3K
-status: In Progress
+status: Done
 assignee: []
-created_date: '2026-12-12 20:40'
-updated_date: '2026-12-12 22:16'
+created_date: '2026-12-12T20:40:00Z'
+updated_date: '2026-12-21T05:32:02Z'
 labels: []
 dependencies: []
 parent_task_id: TASK-084
@@ -23,6 +23,14 @@ Compare desktop and emulator frame cadence at matching densities and measure hos
 - [x] #2 Capture interval distributions, workload and process memory
 - [x] #3 Document reproducible procedure and limitations
 <!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
+<!-- DOD:END -->
 
 ## Implementation Plan
 
@@ -44,12 +52,6 @@ Commit prepared for main: a2b84cd.
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 Add release profiling targets and raw CSV validation for paired 96/240 workloads. SDL2 averaged 51.44–51.71 FPS including sleep, Vita3K 59.93–60.00 including swap. Peak host RSS 86.7 and 387.1 MiB respectively. Document the results and timing boundaries in docs/vita-runtime.md.
-<!-- SECTION:FINAL_SUMMARY:END -->
 
-## Definition of Done
-<!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [x] #2 Tests written first for testable logic
-- [x] #3 Docs updated
-- [x] #4 Conventional commit with no attribution
-<!-- DOD:END -->
+Verified on merged main at `9b8a7b29`. Full `task check` passed with zero test exclusions after selecting the pinned .NET 10 runtime and regenerating the local offline catalog with `task vita:offline:content`. The run passed 3,090 .NET tests, 3,582 Python tests, Go tests and lint. The separate Vita suite passed all 72 tests.
+<!-- SECTION:FINAL_SUMMARY:END -->

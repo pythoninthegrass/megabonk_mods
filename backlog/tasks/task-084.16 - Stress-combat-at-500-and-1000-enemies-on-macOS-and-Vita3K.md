@@ -1,10 +1,10 @@
 ---
 id: TASK-084.16
 title: Stress combat at 500 and 1,000 enemies on macOS and Vita3K
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-12T22:15:00Z'
-updated_date: '2026-12-13T00:55:52Z'
+updated_date: '2026-12-21T05:32:02Z'
 labels:
   - vita
   - performance
@@ -32,7 +32,7 @@ Use the corrected native pacing and phase breakdown to find the next performance
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
+- [x] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
 - [x] #4 Conventional commit with no attribution
@@ -61,3 +61,11 @@ Both Mini sweeps passed all 24 trials and every live-count/density comparison, i
 
 Committed the opt-in stress implementation and docs on the Mini as 513985b. Ordinary desktop CTest, stress CTest in software and with native Metal selected, an AddressSanitizer/UndefinedBehaviorSanitizer stress render run, ten focused Python tests, VPK validation for MBVK00002/5/6/7 and task lint all passed. Full task check built the mod and passed Go and the 2,960 .NET tests; Python reported 2,998 passes, 8 failures and 4 errors. An unchanged 81f6908 Mini worktree reproduced the exact failure/error test set (missing KF1 inputs and unavailable x86_64 execution), with 2,995 Python passes. Leave task check open and the task In Progress.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Completed both four-count sweeps through 1,000 enemies with no workload reduction. Results cover native macOS and Vita3K; the physical Vita limit remains unmeasured.
+
+Verified on merged main at `9b8a7b29`. Full `task check` passed with zero test exclusions after selecting the pinned .NET 10 runtime and regenerating the local offline catalog with `task vita:offline:content`. The run passed 3,090 .NET tests, 3,582 Python tests, Go tests and lint. The separate Vita suite passed all 72 tests.
+<!-- SECTION:FINAL_SUMMARY:END -->
