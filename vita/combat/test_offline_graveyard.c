@@ -29,22 +29,95 @@ static void graveyard_loads_with_the_960_second_clock_and_the_ghost_pool(void)
             assert(game.enemies[i].kind == COMBAT_ENEMY_GHOST);
 }
 
-static void ghost_kinds_join_the_pool_at_minutes_8_11_and_14(void)
+static void ordinary_cards_first_change_at_one_minute(void)
 {
-    static const unsigned MINUTES[] = {8, 11, 14};
-    static const CombatEnemyKind JOINING[] = {COMBAT_ENEMY_GREATER_GHOST, COMBAT_ENEMY_GHOST_PURPLE,
-                                              COMBAT_ENEMY_GHOST_RED};
-    for (unsigned index = 0; index < 8; ++index)
-        assert(combat_graveyard_pool_kind(8 * 60 - 1, index) == COMBAT_ENEMY_GHOST);
-    for (unsigned n = 0; n < 3; ++n) {
-        bool seen = false;
-        for (unsigned index = 0; index < 8; ++index) {
-            const CombatEnemyKind before = combat_graveyard_pool_kind(MINUTES[n] * 60 - 1, index);
-            const CombatEnemyKind kind = combat_graveyard_pool_kind(MINUTES[n] * 60, index);
-            assert(before != JOINING[n]);
-            seen |= kind == JOINING[n];
+    bool drew_new_kind = false;
+    for (uint32_t seed = 1; seed <= 32; ++seed) {
+        Combat game = {0};
+        start_graveyard(&game, seed);
+        const uint32_t before = game.graveyard_rng.state;
+        game.ticks = 60 * COMBAT_HZ - 2;
+        combat_tick(&game, (CombatInput){0});
+        assert(game.graveyard_rng.state == before);
+        assert(game.enemies[19].kind == COMBAT_ENEMY_GHOST);
+        for (unsigned second = 60; second < 90; ++second) {
+            game.ticks = second * COMBAT_HZ - 1;
+            const uint32_t prior = game.graveyard_rng.state;
+            combat_tick(&game, (CombatInput){0});
+            assert((game.graveyard_rng.state != prior) == (second == 60));
         }
-        assert(seen);
+        for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+            if (game.enemies[i].hp && game.enemies[i].kind != COMBAT_ENEMY_GHOST)
+                drew_new_kind = true;
+    }
+    assert(drew_new_kind);
+}
+
+static void cards_respect_measured_time_and_cost_gates(void)
+{
+    static const struct {
+        CombatEnemyKind kind;
+        unsigned seconds;
+        float cost, hp, speed;
+    } cards[] = {
+        {COMBAT_ENEMY_GHOST, 0, 1, 10, 6},
+        {COMBAT_ENEMY_ZOMBIE, 0, 1, 12, 6.5f},
+        {COMBAT_ENEMY_HEAD, 0, 1, 12, 7},
+        {COMBAT_ENEMY_SKELETON, 0, 1, 20, 5.5f},
+        {COMBAT_ENEMY_GHOUL, 0, 1, 9, 9},
+        {COMBAT_ENEMY_SKELETON_ARMORED, 90, 1.5f, 30, 4},
+        {COMBAT_ENEMY_GREATER_GHOST, 180, 1.5f, 20, 7},
+        {COMBAT_ENEMY_GHOST_PURPLE, 420, 1.5f, 40, 8},
+        {COMBAT_ENEMY_GHOST_RED, 720, 1.5f, 100, 10},
+    };
+    for (unsigned i = 0; i < sizeof cards / sizeof cards[0]; ++i) {
+        const CombatEnemyKind kind = cards[i].kind;
+        const unsigned seconds = cards[i].seconds;
+        const float cost = cards[i].cost;
+        assert(combat_graveyard_card_eligible(kind, seconds, cost));
+        assert(!combat_graveyard_card_eligible(kind, seconds, cost - 0.25f));
+        if (seconds)
+            assert(!combat_graveyard_card_eligible(kind, seconds - 1, cost));
+
+        Combat game = {0};
+        start_graveyard(&game, 1);
+        game.graveyard_cards = 1u << kind;
+        game.ticks = COMBAT_HZ - 1;
+        combat_tick(&game, (CombatInput){0});
+        assert(game.enemies[20].kind == kind);
+        assert(game.enemies[20].hp == (unsigned)lroundf(cards[i].hp * COMBAT_SIR_OOFIE.weapon.damage / 10));
+
+        game.forest_active = false;
+        game.enemies[20].position = (CombatVec){game.player.x + 5, game.player.z};
+        const float before = game.enemies[20].position.x;
+        combat_tick(&game, (CombatInput){0});
+        assert(fabsf(before - game.enemies[20].position.x -
+                     cards[i].speed / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT)) < 0.00001f);
+    }
+    assert(!combat_graveyard_card_eligible(COMBAT_ENEMY_GHOSTHAM, 960, 1.5f));
+    assert(!combat_graveyard_card_eligible(COMBAT_ENEMY_SKELETON_KING, 960, 1.5f));
+}
+
+static void timed_swarms_spawn_alongside_the_ordinary_card(void)
+{
+    static const unsigned starts[] = {240, 480, 660, 840};
+    static const CombatEnemyKind kinds[] = {
+        COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST, COMBAT_ENEMY_GHOST_PURPLE, COMBAT_ENEMY_GHOST_RED,
+    };
+    for (unsigned i = 0; i < sizeof starts / sizeof starts[0]; ++i) {
+        for (int offset = -1; offset <= 30; ++offset) {
+            Combat game = {0};
+            start_graveyard(&game, 1);
+            game.ticks = (starts[i] + offset) * COMBAT_HZ - 1;
+            combat_tick(&game, (CombatInput){0});
+            assert(game.enemies[20].hp > 0);
+            if (offset >= 0 && offset < 30) {
+                assert(game.enemies[21].hp > 0);
+                assert(game.enemies[21].kind == kinds[i]);
+            } else {
+                assert(!game.enemies[21].hp);
+            }
+        }
     }
 }
 
@@ -122,7 +195,9 @@ static void every_encounter_cell_is_reachable_on_many_seeds(void)
 int main(void)
 {
     graveyard_loads_with_the_960_second_clock_and_the_ghost_pool();
-    ghost_kinds_join_the_pool_at_minutes_8_11_and_14();
+    ordinary_cards_first_change_at_one_minute();
+    cards_respect_measured_time_and_cost_gates();
+    timed_swarms_spawn_alongside_the_ordinary_card();
     four_coffins_each_hold_a_miniboss_fight_that_drops_one_key();
     the_boss_needs_four_keys_then_scales_and_clears_without_a_portal();
     a_defeat_leaves_no_clear_bit();

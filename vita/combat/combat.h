@@ -43,7 +43,8 @@ typedef struct {
 #endif
 typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST,
     COMBAT_ENEMY_GHOST_PURPLE, COMBAT_ENEMY_GHOST_RED, COMBAT_ENEMY_MUMMY, COMBAT_ENEMY_SCORPION,
-    COMBAT_ENEMY_SKELETON_KING, COMBAT_ENEMY_GHOSTHAM } CombatEnemyKind;
+    COMBAT_ENEMY_SKELETON_KING, COMBAT_ENEMY_GHOSTHAM, COMBAT_ENEMY_ZOMBIE, COMBAT_ENEMY_HEAD,
+    COMBAT_ENEMY_SKELETON, COMBAT_ENEMY_GHOUL, COMBAT_ENEMY_SKELETON_ARMORED, COMBAT_ENEMY_KIND_COUNT } CombatEnemyKind;
 typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } CombatEnemy;
 typedef struct { CombatVec position; bool active; } CombatDrop;
 typedef enum { COMBAT_PLAY, COMBAT_UPGRADE, COMBAT_DEFEAT, COMBAT_EXITED } CombatPhase;
@@ -71,6 +72,8 @@ typedef struct {
     unsigned keys, grave_step, coffins_done, fight_slot, fight_index;
     float sword_radius, player_height, player_velocity;
     ProgressMap map;
+    UpgradeRng graveyard_rng;
+    unsigned graveyard_cards, graveyard_spawn_index;
     unsigned tier, stage, shield, silver, run_ticks, next_silver_tick;
 #endif
 #ifdef COMBAT_FOREST_RUN
@@ -97,7 +100,7 @@ void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *
 void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter *character, unsigned tier);
 void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *character, ProgressMap map, unsigned tier);
 CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsigned spawn_index);
-CombatEnemyKind combat_graveyard_pool_kind(unsigned seconds, unsigned spawn_index);
+bool combat_graveyard_card_eligible(CombatEnemyKind kind, unsigned seconds, float budget);
 // Where encounter i stands: a Graveyard coffin (0-3) or a Desert Tier 2 grave-chain step (0-4).
 CombatVec combat_encounter_position(const Combat *game, unsigned index);
 // The encounter interact would start next (the first unfinished coffin or the chain's next step); false when there is none.

@@ -1,9 +1,10 @@
 ---
 id: TASK-084.05.12
 title: Draw the Vita preview's Graveyard ordinary spawns from the measured pool
-status: To Do
+status: Done
 assignee: []
-created_date: '2026-12-21 04:58'
+created_date: '2026-12-21T04:58:00Z'
+updated_date: '2026-12-21T06:19:07Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -23,17 +24,39 @@ The preview's Graveyard ordinary spawns are Ghost only, with Greater Ghost, Purp
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Graveyard ordinary spawns draw one card every 60 s from the measured pool, with each entry's cost and time gate, written as fixtures red first.
-- [ ] #2 The Ghost start card, the four swarms at minutes 4, 8, 11 and 14 and the miniboss events are unchanged by the pool change.
-- [ ] #3 Zombie, Head, Skeleton, Ghoul and SkeletonArmored exist as preview enemy kinds with shipped hp and speed converted through the documented conversion, and their actor-scale entries are added.
-- [ ] #4 The credit budget formula is read from the pinned build or the preview's eligibility rule is documented as an approximation with the cases it covers.
-- [ ] #5 docs/vita-offline.md describes the preview's pool as implemented and lists the remaining differences from the PC.
+- [x] #1 Graveyard ordinary spawns draw one card every 60 s from the measured pool, with each entry's cost and time gate, written as fixtures red first.
+- [x] #2 The Ghost start card, the four swarms at minutes 4, 8, 11 and 14 and the miniboss events are unchanged by the pool change.
+- [x] #3 Zombie, Head, Skeleton, Ghoul and SkeletonArmored exist as preview enemy kinds with shipped hp and speed converted through the documented conversion, and their actor-scale entries are added.
+- [x] #4 The credit budget formula is read from the pinned build or the preview's eligibility rule is documented as an approximation with the cases it covers.
+- [x] #5 docs/vita-offline.md describes the preview's pool as implemented and lists the remaining differences from the PC.
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Write failing host fixtures for Ghost opening, 60-second card changes, cost/time gates, and the measured swarm windows.
+2. Add the measured Graveyard roster, seed-based ordinary draws and a documented fixed budget approximation. Preserve coffin minibosses and final swarm behavior. Give the four measured timed swarms their own schedule since the preview previously represented them as ordinary pool joins.
+3. Wire enemy stats, actor sizes and local art slots into the normal renderer, update the Vita guide, and run the pinned checks.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The new one-minute spawn fixture reproduced the Ghost-only behavior before the implementation. Host fixtures now cover the opening roster, RNG advancement at the 60-second boundary, per-kind cost and time eligibility, spawned HP and chase speed, all four 30-second swarm windows, and the existing coffin keys and boss clear. Desktop rendering fixtures exercised sprite mappings and the graybox fallback. The VitaSDK VPK built and passed package validation. No device playthrough was performed.
+
+The previous preview represented the later swarm times as ordinary joins. The four timed swarms now run alongside ordinary spawns under the shared cap. Coffin minibosses and the final swarm keep their existing behavior. Scripted PC miniboss events were already absent and remain open. The preview uses a fixed 1.5-credit budget, Ghost-relative HP conversion, and provisional display sizes for Head, Ghoul, and SkeletonArmored. The five new kinds have distinct grayboxes and local sprite override slots. No game art was added to the repository. The stock credit algorithm, higher-tier pool behavior, and special skeleton spawns remain unresolved.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Graveyard now starts with Ghost and draws one eligible ordinary card every 60 seconds. Five new enemy kinds use measured HP and speeds with documented conversions, actor scales, distinct grayboxes, and optional local sprite overrides. The four measured swarm windows run independently of ordinary draws, while existing coffin and final-swarm behavior is preserved. The fixed 1.5-credit budget and remaining PC differences are documented. The pinned task check passed (3,090 .NET tests and 3,582 Python tests passed, one Python skip and one expected failure), the desktop renderer fixtures passed, and the Vita VPK passed package validation.
+<!-- SECTION:FINAL_SUMMARY:END -->

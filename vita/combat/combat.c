@@ -199,7 +199,7 @@ static CombatVec forest_spawn_position(const Combat *game, unsigned index, float
 }
 #endif
 
-static void set_run_enemy(Combat *game, unsigned slot, CombatVec position, unsigned hp, CombatEnemyKind kind)
+static void set_run_enemy(Combat *game, unsigned slot, CombatVec position, float hp, CombatEnemyKind kind)
 {
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
@@ -211,7 +211,7 @@ static void set_run_enemy(Combat *game, unsigned slot, CombatVec position, unsig
     ++game->live;
 }
 
-static bool spawn_enemy(Combat *game, unsigned hp, CombatEnemyKind kind)
+static bool spawn_enemy(Combat *game, float hp, CombatEnemyKind kind)
 {
 #ifdef COMBAT_HARNESS
     if (game->harness.spawns_off)
@@ -245,13 +245,74 @@ CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsign
 #endif
 
 #ifdef COMBAT_OFFLINE
-// Graveyard ghost kinds join the pool at the stage timeline's swarm minutes 8, 11 and 14.
-CombatEnemyKind combat_graveyard_pool_kind(unsigned seconds, unsigned spawn_index)
+typedef struct {
+    unsigned seconds;
+    float cost, hp, speed;
+} GraveyardCard;
+
+static const GraveyardCard GRAVEYARD_CARDS[COMBAT_ENEMY_KIND_COUNT] = {
+    [COMBAT_ENEMY_GHOST] = {0, 1, 10, 6},
+    [COMBAT_ENEMY_ZOMBIE] = {0, 1, 12, 6.5f},
+    [COMBAT_ENEMY_HEAD] = {0, 1, 12, 7},
+    [COMBAT_ENEMY_SKELETON] = {0, 1, 20, 5.5f},
+    [COMBAT_ENEMY_GHOUL] = {0, 1, 9, 9},
+    [COMBAT_ENEMY_SKELETON_ARMORED] = {90, 1.5f, 30, 4},
+    [COMBAT_ENEMY_GREATER_GHOST] = {180, 1.5f, 20, 7},
+    [COMBAT_ENEMY_GHOST_PURPLE] = {420, 1.5f, 40, 8},
+    [COMBAT_ENEMY_GHOST_RED] = {720, 1.5f, 100, 10},
+};
+
+bool combat_graveyard_card_eligible(CombatEnemyKind kind, unsigned seconds, float budget)
 {
-    static const CombatEnemyKind KINDS[] = {COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST, COMBAT_ENEMY_GHOST_PURPLE,
-                                            COMBAT_ENEMY_GHOST_RED};
-    const unsigned available = seconds >= 14 * 60 ? 4 : seconds >= 11 * 60 ? 3 : seconds >= 8 * 60 ? 2 : 1;
-    return KINDS[spawn_index % available];
+    if ((unsigned)kind >= COMBAT_ENEMY_KIND_COUNT)
+        return false;
+    const GraveyardCard card = GRAVEYARD_CARDS[kind];
+    return card.cost > 0 && card.cost <= budget && card.seconds <= seconds;
+}
+
+static void draw_graveyard_card(Combat *game)
+{
+    CombatEnemyKind eligible[COMBAT_ENEMY_KIND_COUNT];
+    unsigned count = 0;
+    const unsigned seconds = game->ticks / COMBAT_HZ;
+    for (unsigned kind = 0; kind < COMBAT_ENEMY_KIND_COUNT; ++kind)
+        if (combat_graveyard_card_eligible(kind, seconds, 1.5f))
+            eligible[count++] = kind;
+    game->graveyard_cards |= 1u << eligible[upgrades_rng_below(&game->graveyard_rng, count)];
+}
+
+static bool spawn_graveyard_enemy(Combat *game, CombatEnemyKind kind)
+{
+    return spawn_enemy(game, GRAVEYARD_CARDS[kind].hp / GRAVEYARD_CARDS[COMBAT_ENEMY_GHOST].hp, kind);
+}
+
+static void spawn_graveyard_ordinary(Combat *game)
+{
+    CombatEnemyKind active[COMBAT_ENEMY_KIND_COUNT];
+    unsigned count = 0;
+    for (unsigned kind = 0; kind < COMBAT_ENEMY_KIND_COUNT; ++kind)
+        if (game->graveyard_cards & (1u << kind))
+            active[count++] = kind;
+    if (spawn_graveyard_enemy(game, active[game->graveyard_spawn_index % count]))
+        ++game->graveyard_spawn_index;
+}
+
+static void spawn_graveyard_swarm(Combat *game)
+{
+    static const struct {
+        unsigned start;
+        CombatEnemyKind kind;
+    } swarms[] = {
+        {240, COMBAT_ENEMY_GHOST}, {480, COMBAT_ENEMY_GREATER_GHOST},
+        {660, COMBAT_ENEMY_GHOST_PURPLE}, {840, COMBAT_ENEMY_GHOST_RED},
+    };
+    const unsigned seconds = game->ticks / COMBAT_HZ;
+    for (unsigned i = 0; i < sizeof swarms / sizeof swarms[0]; ++i) {
+        if (seconds >= swarms[i].start && seconds < swarms[i].start + 30 && game->live < 60) {
+            spawn_graveyard_enemy(game, swarms[i].kind);
+            return;
+        }
+    }
 }
 #endif
 
@@ -261,8 +322,10 @@ static void spawn(Combat *game)
 #ifdef COMBAT_OFFLINE
     if (game->map == PROGRESS_MAP_DESERT)
         kind = combat_desert_pool_kind(game->stage, game->ticks / COMBAT_HZ, game->spawn_index);
-    else if (game->map == PROGRESS_MAP_GRAVEYARD)
-        kind = combat_graveyard_pool_kind(game->ticks / COMBAT_HZ, game->spawn_index);
+    else if (game->map == PROGRESS_MAP_GRAVEYARD) {
+        spawn_graveyard_ordinary(game);
+        return;
+    }
 #endif
     spawn_enemy(game, game->spawn_index % 4 == 3 ? 2 : 1, kind);
 }
@@ -381,6 +444,8 @@ void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *char
     combat_seed(game, seed);
     initialize(game);
     game->map = map;
+    game->graveyard_rng.state = seed * 1103515245u + 12345u;
+    game->graveyard_cards = 1u << COMBAT_ENEMY_GHOST;
     game->tier = map == PROGRESS_MAP_GRAVEYARD ? 0 : tier < 2 ? tier : 2;
     game->character = character;
     game->shield = (unsigned)lroundf(game->health * character->shield / 100);
@@ -842,7 +907,15 @@ static void chase(Combat *game)
         CombatVec delta = subtract(target, enemy->position);
         float length = length_squared(delta);
         if (length > 0.36f) {
-            const float step = 0.042f / sqrtf(length);
+            float speed = 0.042f;
+#ifdef COMBAT_OFFLINE
+            if (game->map == PROGRESS_MAP_GRAVEYARD && !game->final_swarm) {
+                const float pc_speed = GRAVEYARD_CARDS[enemy->kind].speed;
+                if (pc_speed > 0)
+                    speed = pc_speed / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
+            }
+#endif
+            const float step = speed / sqrtf(length);
 #ifdef COMBAT_FOREST_RUN
             if (game->forest_active) {
                 advance_on_forest(&game->forest, &enemy->position, delta, step, NULL);
@@ -879,6 +952,9 @@ void combat_tick(Combat *game, CombatInput input)
     ++game->ticks;
 #ifdef COMBAT_OFFLINE
     ++game->run_ticks;
+    if (game->map == PROGRESS_MAP_GRAVEYARD && !game->benchmark && !game->boss_defeated &&
+        game->ticks < combat_stage_ticks(game) && game->ticks % (60 * COMBAT_HZ) == 0)
+        draw_graveyard_card(game);
 #endif
     float speed = length_squared(input.move);
     const float step = PLAYER_SPEED * upgrades_stat(&game->upgrades, game->character, STAT_MOVE_SPEED);
@@ -916,8 +992,13 @@ void combat_tick(Combat *game, CombatInput input)
         if (game->final_swarm) {
             if (game->swarm_ticks % (COMBAT_HZ / 2) == 0)
                 swarm_spawn(game);
-        } else if (!game->boss_defeated && game->ticks % COMBAT_HZ == 0 && game->live < 60 && !game->final_boss) {
-            spawn(game);
+        } else if (!game->boss_defeated && game->ticks % COMBAT_HZ == 0 && !game->final_boss) {
+            if (game->live < 60)
+                spawn(game);
+#ifdef COMBAT_OFFLINE
+            if (game->map == PROGRESS_MAP_GRAVEYARD)
+                spawn_graveyard_swarm(game);
+#endif
         }
     }
     chase(game);

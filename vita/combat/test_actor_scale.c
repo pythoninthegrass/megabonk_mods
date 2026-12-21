@@ -167,7 +167,7 @@ static void test_stage_boss_keeps_at_least_the_minimum_fraction_of_every_pc_boss
 
 static void test_graybox_boxes_stay_below_the_near_plane_limit(void)
 {
-    for (unsigned kind = COMBAT_ENEMY_NORMAL; kind <= COMBAT_ENEMY_GHOSTHAM; ++kind) {
+    for (unsigned kind = COMBAT_ENEMY_NORMAL; kind < COMBAT_ENEMY_KIND_COUNT; ++kind) {
         const ActorSpriteSize box = actor_graybox_size_enemy((CombatEnemyKind)kind);
         if (box.height > GRAYBOX_MAX_HEIGHT || box.half_width > GRAYBOX_MAX_HALF_WIDTH || box.height <= 0 || box.half_width <= 0) {
             fprintf(stderr, "FAIL: graybox box for kind %u is %f by %f\n", kind, box.half_width, box.height);
@@ -178,7 +178,7 @@ static void test_graybox_boxes_stay_below_the_near_plane_limit(void)
 
 static void test_every_enemy_kind_has_a_size(void)
 {
-    for (unsigned kind = COMBAT_ENEMY_NORMAL; kind <= COMBAT_ENEMY_GHOSTHAM; ++kind) {
+    for (unsigned kind = COMBAT_ENEMY_NORMAL; kind < COMBAT_ENEMY_KIND_COUNT; ++kind) {
         const ActorSpriteSize size = actor_sprite_size_enemy((CombatEnemyKind)kind);
         if (!(size.height > 0 && size.half_width > 0)) {
             fprintf(stderr, "FAIL: enemy kind %u has no sprite size\n", kind);

@@ -75,7 +75,8 @@ typedef enum {
     SPRITE_TONY, SPRITE_OOFIE, SPRITE_FOX, SPRITE_CL4NK,
     SPRITE_NORMAL, SPRITE_BOSS, SPRITE_GHOST, SPRITE_GREATER_GHOST, SPRITE_PURPLE_GHOST, SPRITE_RED_GHOST,
     SPRITE_XP, SPRITE_DAGGER, SPRITE_PORTAL, SPRITE_FINAL_PORTAL, SPRITE_TREE,
-    SPRITE_SWORD, SPRITE_REVOLVER, SPRITE_FIRESTAFF, SPRITE_SKELETON_KING, SPRITE_GHOSTHAM, SPRITE_MUMMY, SPRITE_SCORPION, SPRITE_COUNT,
+    SPRITE_SWORD, SPRITE_REVOLVER, SPRITE_FIRESTAFF, SPRITE_SKELETON_KING, SPRITE_GHOSTHAM, SPRITE_MUMMY, SPRITE_SCORPION,
+    SPRITE_ZOMBIE, SPRITE_HEAD, SPRITE_SKELETON, SPRITE_GHOUL, SPRITE_SKELETON_ARMORED, SPRITE_COUNT,
 } SpriteSlot;
 
 static const char *const sprite_names[SPRITE_COUNT] = {
@@ -101,6 +102,11 @@ static const char *const sprite_names[SPRITE_COUNT] = {
     [SPRITE_GHOSTHAM] = "enemy.ghostham",
     [SPRITE_MUMMY] = "enemy.mummy",
     [SPRITE_SCORPION] = "enemy.scorpion",
+    [SPRITE_ZOMBIE] = "enemy.zombie",
+    [SPRITE_HEAD] = "enemy.head",
+    [SPRITE_SKELETON] = "enemy.skeleton",
+    [SPRITE_GHOUL] = "enemy.ghoul",
+    [SPRITE_SKELETON_ARMORED] = "enemy.skeleton_armored",
 };
 
 static const SpriteSlot enemy_sprites[] = {
@@ -114,6 +120,11 @@ static const SpriteSlot enemy_sprites[] = {
     [COMBAT_ENEMY_SCORPION] = SPRITE_SCORPION,
     [COMBAT_ENEMY_SKELETON_KING] = SPRITE_SKELETON_KING,
     [COMBAT_ENEMY_GHOSTHAM] = SPRITE_GHOSTHAM,
+    [COMBAT_ENEMY_ZOMBIE] = SPRITE_ZOMBIE,
+    [COMBAT_ENEMY_HEAD] = SPRITE_HEAD,
+    [COMBAT_ENEMY_SKELETON] = SPRITE_SKELETON,
+    [COMBAT_ENEMY_GHOUL] = SPRITE_GHOUL,
+    [COMBAT_ENEMY_SKELETON_ARMORED] = SPRITE_SKELETON_ARMORED,
 };
 
 static const struct {
@@ -594,6 +605,11 @@ static unsigned enemy_color(const CombatEnemy *enemy)
     case COMBAT_ENEMY_GHOST_RED: return 0xff3030e0;
     case COMBAT_ENEMY_SKELETON_KING: return 0xffa0a0a8;
     case COMBAT_ENEMY_GHOSTHAM: return 0xff70d0a0;
+    case COMBAT_ENEMY_ZOMBIE: return 0xff607c55;
+    case COMBAT_ENEMY_HEAD: return 0xff707ec3;
+    case COMBAT_ENEMY_SKELETON: return 0xffd0dedc;
+    case COMBAT_ENEMY_GHOUL: return 0xff775ca0;
+    case COMBAT_ENEMY_SKELETON_ARMORED: return 0xff9b8a70;
     default: return enemy->hp > 1 ? 0xff6137d8 : 0xff4642f5;
     }
 }
