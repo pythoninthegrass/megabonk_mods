@@ -4,7 +4,7 @@ title: Draw the Vita preview's Graveyard ordinary spawns from the measured pool
 status: Done
 assignee: []
 created_date: '2026-12-21T04:58:00Z'
-updated_date: '2026-12-21T06:19:07Z'
+updated_date: '2026-12-21T06:29:26Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -53,10 +53,16 @@ The preview's Graveyard ordinary spawns are Ghost only, with Greater Ghost, Purp
 The new one-minute spawn fixture reproduced the Ghost-only behavior before the implementation. Host fixtures now cover the opening roster, RNG advancement at the 60-second boundary, per-kind cost and time eligibility, spawned HP and chase speed, all four 30-second swarm windows, and the existing coffin keys and boss clear. Desktop rendering fixtures exercised sprite mappings and the graybox fallback. The VitaSDK VPK built and passed package validation. No device playthrough was performed.
 
 The previous preview represented the later swarm times as ordinary joins. The four timed swarms now run alongside ordinary spawns under the shared cap. Coffin minibosses and the final swarm keep their existing behavior. Scripted PC miniboss events were already absent and remain open. The preview uses a fixed 1.5-credit budget, Ghost-relative HP conversion, and provisional display sizes for Head, Ghoul, and SkeletonArmored. The five new kinds have distinct grayboxes and local sprite override slots. No game art was added to the repository. The stock credit algorithm, higher-tier pool behavior, and special skeleton spawns remain unresolved.
+
+Vita3K verification on the gameplay code from `1504bf4`, using an assisted debug build in an isolated portable profile. Sir Oofie started Graveyard Tier 1 at seed 1 with ordinary spawns enabled. Live counts were 20 Ghosts at tick 28, 3 Ghosts and no other kinds at tick 3489 (0:58.15), and 2 Ghosts plus 1 Zombie at tick 3625 (1:00.42). The first ordinary card draw produced a Zombie. The emulator shut down cleanly. Screenshots and JSON state samples are kept locally under `.tools/evidence/graveyard-vita3k-1504bf4/`.
+
+The debug harness now reports live `enemyKinds` counts and recognizes the five new Graveyard names in kill results. The focused AddressSanitizer and UndefinedBehaviorSanitizer harness fixture passed.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 Graveyard now starts with Ghost and draws one eligible ordinary card every 60 seconds. Five new enemy kinds use measured HP and speeds with documented conversions, actor scales, distinct grayboxes, and optional local sprite overrides. The four measured swarm windows run independently of ordinary draws, while existing coffin and final-swarm behavior is preserved. The fixed 1.5-credit budget and remaining PC differences are documented. The pinned task check passed (3,090 .NET tests and 3,582 Python tests passed, one Python skip and one expected failure), the desktop renderer fixtures passed, and the Vita VPK passed package validation.
+
+Vita3K also verified the first ordinary draw in an assisted Graveyard Tier 1 run. Seed 1 showed only Ghosts at 0:58.15 and a Zombie alongside Ghosts at 1:00.42.
 <!-- SECTION:FINAL_SUMMARY:END -->

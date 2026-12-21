@@ -80,6 +80,47 @@ static void write_encounter(Out *out, const Combat *game)
     out_format(out, "\"encounter\":null,");
 }
 
+static const char *enemy_name(CombatEnemyKind kind)
+{
+    static const char *const names[COMBAT_ENEMY_KIND_COUNT] = {
+        [COMBAT_ENEMY_NORMAL] = "enemy",
+        [COMBAT_ENEMY_BOSS] = "boss",
+        [COMBAT_ENEMY_GHOST] = "ghost",
+        [COMBAT_ENEMY_GREATER_GHOST] = "greater-ghost",
+        [COMBAT_ENEMY_GHOST_PURPLE] = "ghost-purple",
+        [COMBAT_ENEMY_GHOST_RED] = "ghost-red",
+        [COMBAT_ENEMY_MUMMY] = "mummy",
+        [COMBAT_ENEMY_SCORPION] = "scorpion",
+        [COMBAT_ENEMY_SKELETON_KING] = "skeleton-king",
+        [COMBAT_ENEMY_GHOSTHAM] = "ghostham",
+        [COMBAT_ENEMY_ZOMBIE] = "zombie",
+        [COMBAT_ENEMY_HEAD] = "head",
+        [COMBAT_ENEMY_SKELETON] = "skeleton",
+        [COMBAT_ENEMY_GHOUL] = "ghoul",
+        [COMBAT_ENEMY_SKELETON_ARMORED] = "skeleton-armored",
+    };
+    return (unsigned)kind < COMBAT_ENEMY_KIND_COUNT && names[kind] ? names[kind] : "unknown";
+}
+
+static void write_enemy_counts(Out *out, const Combat *game)
+{
+    unsigned counts[COMBAT_ENEMY_KIND_COUNT] = {0};
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        const unsigned kind = game->enemies[i].kind;
+        if (game->enemies[i].hp && kind < COMBAT_ENEMY_KIND_COUNT)
+            ++counts[kind];
+    }
+    out_format(out, "\"enemyKinds\":{");
+    const char *separator = "";
+    for (unsigned kind = 0; kind < COMBAT_ENEMY_KIND_COUNT; ++kind) {
+        if (!counts[kind])
+            continue;
+        out_format(out, "%s\"%s\":%u", separator, enemy_name(kind), counts[kind]);
+        separator = ",";
+    }
+    out_format(out, "},");
+}
+
 static void write_state(Out *out, const Combat *game, const CombatView *view)
 {
     out_format(out, "{\"screen\":%d,\"phase\":%d,\"tick\":%u,\"player\":{\"position\":[%.2f,%.2f]", (int)view->screen,
@@ -103,6 +144,7 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
     out_format(out, "\"finalSwarm\":%s,\"finalArena\":%s,\"shrine\":[%.2f,%.2f],", bool_text(game->final_swarm),
                bool_text(game->final_boss), game->spawner.x, game->spawner.z);
     write_encounter(out, game);
+    write_enemy_counts(out, game);
     out_format(out, "\"invulnerable\":%s,\"spawns\":%s,\"frozen\":%s,", bool_text(game->harness.invulnerable),
                bool_text(!game->harness.spawns_off), bool_text(game->harness.frozen));
     write_assisted(out, game);
@@ -247,12 +289,6 @@ typedef struct {
 } Victim;
 
 static const char *const KILL_TARGETS[] = {"nearest", "all", "bosses"};
-
-static const char *enemy_name(CombatEnemyKind kind)
-{
-    static const char *const NAMES[] = {"enemy", "boss", "ghost", "greater-ghost", "ghost-purple", "ghost-red", "mummy", "scorpion", "skeleton-king", "ghostham"};
-    return NAMES[kind];
-}
 
 static float distance_squared(CombatVec a, CombatVec b)
 {

@@ -411,6 +411,35 @@ static void unsent_commands_leave_the_simulation_identical(void)
     }
 }
 
+static void graveyard_enemy_kinds_are_reported(void)
+{
+    static const struct {
+        CombatEnemyKind kind;
+        const char *name;
+    } kinds[] = {
+        {COMBAT_ENEMY_ZOMBIE, "zombie"}, {COMBAT_ENEMY_HEAD, "head"},
+        {COMBAT_ENEMY_SKELETON, "skeleton"}, {COMBAT_ENEMY_GHOUL, "ghoul"},
+        {COMBAT_ENEMY_SKELETON_ARMORED, "skeleton-armored"},
+    };
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    clear_enemies();
+    for (unsigned i = 0; i < sizeof kinds / sizeof kinds[0]; ++i)
+        add_enemy(game.player, 10, kinds[i].kind);
+    assert_ok("{\"command\":\"state\"}", "\"enemyKinds\":{");
+    assert(!game.harness.assisted && game.live == sizeof kinds / sizeof kinds[0]);
+    for (unsigned i = 0; i < sizeof kinds / sizeof kinds[0]; ++i) {
+        char expected[48];
+        snprintf(expected, sizeof expected, "\"%s\":1", kinds[i].name);
+        assert(strstr(result, expected));
+    }
+    assert_ok("{\"command\":\"kill-enemies\",\"target\":\"all\"}", "\"truncated\":false");
+    for (unsigned i = 0; i < sizeof kinds / sizeof kinds[0]; ++i) {
+        char expected[48];
+        snprintf(expected, sizeof expected, "\"name\":\"%s\"", kinds[i].name);
+        assert(strstr(result, expected));
+    }
+}
+
 static void kill_enemies_uses_the_game_kill_rules(void)
 {
     begin(COMBAT_CHARACTER_OOFIE, 1);
@@ -655,6 +684,7 @@ int main(int argc, char **argv)
     spawns_off_also_stops_the_final_swarm();
     freeze_stops_the_simulation_until_resume();
     unsent_commands_leave_the_simulation_identical();
+    graveyard_enemy_kinds_are_reported();
     kill_enemies_uses_the_game_kill_rules();
     kill_enemies_bosses_runs_the_boss_defeat_rules();
     interact_reports_what_the_game_would_do();
