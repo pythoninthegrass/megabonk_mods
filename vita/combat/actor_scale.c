@@ -70,15 +70,15 @@ ActorSpriteSize actor_sprite_size_enemy(CombatEnemyKind kind)
     case COMBAT_ENEMY_GHOSTHAM:
         return sized(GHOSTHAM_HEIGHT_RATIO, GHOSTHAM_ASPECT);
     case COMBAT_ENEMY_ZOMBIE:
-        return sized(0.91f, 0.33f);
+        return sized(1.25f, 0.33f);
     case COMBAT_ENEMY_HEAD:
-        return sized(0.50f, 0.50f);
+        return sized(0.95f, 0.50f);
     case COMBAT_ENEMY_SKELETON:
-        return sized(0.84f, 0.29f);
+        return sized(1.18f, 0.29f);
     case COMBAT_ENEMY_GHOUL:
-        return sized(0.90f, 0.35f);
+        return sized(0.98f, 0.35f);
     case COMBAT_ENEMY_SKELETON_ARMORED:
-        return sized(0.90f, 0.36f);
+        return sized(1.30f, 0.36f);
     case COMBAT_ENEMY_NORMAL:
     default:
         return sized(NORMAL_HEIGHT_RATIO, NORMAL_ASPECT);

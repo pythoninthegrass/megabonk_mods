@@ -4,7 +4,7 @@ title: Match PC on-screen actor scale across Vita levels
 status: Done
 assignee: []
 created_date: '2026-12-16T15:48:22Z'
-updated_date: '2026-12-19 22:44'
+updated_date: '2026-12-21T15:27:23Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -30,6 +30,14 @@ The offline preview draws user art at graybox actor sizes, so actors can appear 
 - [ ] #3 On representative terrain in all four levels, sprites remain grounded and uncropped. The same build still draws graybox actors with the art directory absent.
 - [x] #4 The offline guide documents the comparisons and remaining visual differences; the offline desktop fixtures and task check pass.
 <!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
+<!-- DOD:END -->
 
 ## Implementation Plan
 
@@ -70,6 +78,10 @@ The offline preview draws user art at graybox actor sizes, so actors can appear 
 2026-12-18 freeze verb and enemy art. Vita harness gains freeze and resume (stop and restart the simulation clock; rendering, teleport and state keep working; assisted; cleared by the next run start), fixtures first. Art added for the Mummy (frame mesh 1534, FBX_Mummy_Color 751), the Scorpion (frame mesh 1713, t_scorpion_small 1373, the regular green one; the Big and miniboss Scorpions use the red and purple FBX_Scorpion_Color textures 780 and 1238) and the Greater Ghost (the shared Ghost mesh 1843 with t_ghost_black 687); new slots enemy.mummy and enemy.scorpion, enemy.ghost_greater now filled, aspects from the art (Mummy 0.227, Scorpion 0.393 half-width over height); the Scorpion's width fixture moved from the 1.7 frame estimate to the mesh's 0.79. Vita3K with freeze and art: Calcium's Dad grounded and uncropped at 5, 8 and 11 units; Ghostham uncropped at 6, 9 and 12; Desert Mummies draw as the bandaged art at player height; the Greater Ghost draws as a stretched black shroud; the Forest Tier 3 stage boss and the final-arena boss draw the Lil Bark sprite but crop at the top of the frame because they stand on a terrace above the player; no Vita3K frame of the Scorpion art (desktop fixture only) and no clean frozen Desert boss frame. Tests: pytest -k vita 72 passed, task vita:offline:desktop passes, harness desktop build passes, task check passes (3305 passed, 278 skipped, 1 xfailed). Criteria unchanged: AC4 met, AC1 to AC3 not proven; the terrace crop of the stage and final bosses is a concrete AC3 failure to decide on.
 
 2026-12-18 decision on the terrace crop: option 3. The stage and final-arena bosses crop at the top of the frame when they stand on a terrace above the player's; that is recorded in docs/vita-offline.md as a known difference rather than fixed, because the fixes (a smaller boss or a different camera pitch) are outside a sizes-only calibration. AC3 therefore stays unproven for the bosses on terraced terrain; AC1 and AC2 unchanged; the task stays open for the maintainer to close.
+
+Follow-up Graveyard calibration from the anchored PC contact sheet. Vita player-relative heights are Zombie 1.25, Head 0.95, Skeleton 1.18, Ghoul 0.98, and SkeletonArmored 1.30, using rounded midpoints where the captures gave a range. Existing sprite aspects are retained. The new regression fixture failed on the old Zombie value before the scale edit. The focused tests and desktop rendering fixtures passed, and the Vita package validated. The calibration was not played on handheld hardware.
+
+Pinned `task check` also passed for the Graveyard calibration.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
@@ -83,11 +95,3 @@ Not proven, with reasons. AC1: no per-level Vita-to-PC ratio at a documented dis
 
 All work is on local branch feat/vita-actor-scale-levels, not pushed or merged. Evidence is in ignored .tools/.
 <!-- SECTION:FINAL_SUMMARY:END -->
-
-## Definition of Done
-<!-- DOD:BEGIN -->
-- [x] #1 task check passes
-- [x] #2 Tests written first for testable logic
-- [x] #3 Docs updated
-- [x] #4 Conventional commit with no attribution
-<!-- DOD:END -->

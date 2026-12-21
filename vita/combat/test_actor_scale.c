@@ -136,6 +136,15 @@ static void test_mummy_and_scorpion_match_pc(void)
     expect_near(width, PC_SCORPION_WIDTH_TO_PLAYER, PC_SCORPION_WIDTH_TO_PLAYER * PC_TOLERANCE, "scorpion width to player");
 }
 
+static void test_graveyard_enemies_match_fixed_camera_heights(void)
+{
+    expect_near(height_to_player(COMBAT_ENEMY_ZOMBIE), 1.25f, 0.01f, "graveyard zombie to player");
+    expect_near(height_to_player(COMBAT_ENEMY_HEAD), 0.95f, 0.01f, "graveyard head to player");
+    expect_near(height_to_player(COMBAT_ENEMY_SKELETON), 1.18f, 0.01f, "graveyard skeleton to player");
+    expect_near(height_to_player(COMBAT_ENEMY_GHOUL), 0.98f, 0.01f, "graveyard ghoul to player");
+    expect_near(height_to_player(COMBAT_ENEMY_SKELETON_ARMORED), 1.30f, 0.01f, "graveyard armored skeleton to player");
+}
+
 static void test_ghost_family_scales_with_renderer_scale(void)
 {
     expect_near(height_to_player(COMBAT_ENEMY_GREATER_GHOST), PC_GREATER_GHOST_VERTICAL, PC_GREATER_GHOST_VERTICAL * PC_TOLERANCE,
@@ -195,6 +204,7 @@ int main(void)
     test_ghost_length_matches_pc();
     test_boss_is_between_golem_and_lil_bark_and_uncropped();
     test_mummy_and_scorpion_match_pc();
+    test_graveyard_enemies_match_fixed_camera_heights();
     test_ghost_family_scales_with_renderer_scale();
     test_minibosses_match_pc_with_the_boss_framing_factor();
     test_stage_boss_keeps_at_least_the_minimum_fraction_of_every_pc_boss();

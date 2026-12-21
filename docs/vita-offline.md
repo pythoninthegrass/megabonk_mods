@@ -92,7 +92,7 @@ The timeline's events, read live from the stock run's `StageData` (matching the 
 
 The Vita preview starts with the Ghost card and draws one eligible ordinary card at each 60-second mark until the stage ends. It uses a separate seeded random stream for the draws. Drawn kinds remain active, and a repeat draw leaves the roster as it was. Ordinary spawns rotate through the active kinds at the preview's existing pace. The budget is approximated as a fixed 1.5 credits. It admits every measured cost-1 and cost-1.5 entry once its time gate opens and excludes cost-40 minibosses. The PC budget formula, higher-tier pool behavior, and the source of special SkeletonGold and SkeletonXp spawns remain unknown.
 
-Ordinary and timed swarm enemies use the table's health and movement speed. Health is rounded to the nearest preview HP after multiplying shipped HP by the character's base weapon damage and dividing by the Ghost's 10 shipped HP. This anchors the starting Ghost to one base weapon hit. Movement divides shipped speed by 2.9 PC units per world unit and 60 ticks per second. Zombie and Skeleton use the measured 0.91 and 0.84 player-height ratios. Head, Ghoul, and SkeletonArmored use provisional ratios of 0.50, 0.90, and 0.90. All five accept local sprite overrides under `enemy.zombie`, `enemy.head`, `enemy.skeleton`, `enemy.ghoul`, and `enemy.skeleton_armored` and have distinct graybox appearances when art is absent.
+Ordinary and timed swarm enemies use the table's health and movement speed. Health is rounded to the nearest preview HP after multiplying shipped HP by the character's base weapon damage and dividing by the Ghost's 10 shipped HP. This anchors the starting Ghost to one base weapon hit. Movement divides shipped speed by 2.9 PC units per world unit and 60 ticks per second. The five ordinary enemy sizes use the [fixed-camera Graveyard height measurements](#actor-scale). All five accept local sprite overrides under `enemy.zombie`, `enemy.head`, `enemy.skeleton`, `enemy.ghoul`, and `enemy.skeleton_armored` and have distinct graybox appearances when art is absent.
 
 Each of the four timed swarms adds up to one enemy per second for 30 seconds alongside ordinary spawns, subject to the preview's shared 60-enemy cap. The four coffin miniboss fights and the end-of-stage swarm retain their existing behavior. Scripted PC miniboss timeline events remain absent from the preview.
 
@@ -190,13 +190,13 @@ A second Graveyard capture used a fixed, level camera 16 units from Tony and one
 
 | Graveyard actor | PC height relative to Tony | Vita sprite height relative to player |
 | --- | --- | --- |
-| Zombie | about 1.25 | 0.91 |
-| Head | about 0.9 to 1.0 | 0.50 |
-| Skeleton | about 1.15 to 1.2 | 0.84 |
-| Ghoul | about 0.95 to 1.0 | 0.90 |
-| SkeletonArmored | about 1.25 to 1.35 | 0.90 |
+| Zombie | about 1.25 | 1.25 |
+| Head | about 0.9 to 1.0 | 0.95 |
+| Skeleton | about 1.15 to 1.2 | 1.18 |
+| Ghoul | about 0.95 to 1.0 | 0.98 |
+| SkeletonArmored | about 1.25 to 1.35 | 1.30 |
 
-The fixed-view readings put Zombie and Skeleton taller than in the earlier two-enemy frame. Ghoul is close to the preview's height. The other four appear taller than their current preview sprites. The [anchored contact-sheet workflow](development.md#anchored-contact-sheet) describes how to reproduce the comparison.
+The fixed-view readings put Zombie and Skeleton taller than in the earlier two-enemy frame. The preview uses the fixed-view value for Zombie and the rounded midpoint of each range for the other four. Width scales with height using each actor's existing aspect ratio. The [anchored contact-sheet workflow](development.md#anchored-contact-sheet) describes how to reproduce the comparison.
 
 | Actor | PC measurement (player heights) | Status | Vita sprite height |
 | --- | --- | --- | --- |
