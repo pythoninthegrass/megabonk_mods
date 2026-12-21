@@ -328,6 +328,15 @@ Pin the view with `camera` before each spawn. The follow camera otherwise turns 
 
 A freeze right after the spawn renders nothing for the rise-from-ground enemies, and a `screenshot` taken during play is often covered by the level-up dialog, so keep steps 1 and 4 in that order.
 
+#### Anchored contact sheet
+
+Use an unmoving landmark behind the player to check registration across frames. The crypt door works well in Graveyard. Its frame gives reference points on both sides of Tony, and the ground at its base makes slipped camera pitch or player height easy to spot.
+
+1. Keep the original full-resolution PNGs and spawn replies. Record the map, tier, seed, camera pose, player position and spawn offsets. Capture one enemy at a time, once on each side of the player at the same depth, and take the first frame where the enemy is fully drawn and alive.
+2. Make a contact sheet with one row per enemy and left and right captures in fixed columns. Apply the same crop and display scale to every panel. Keep the player, both spawn positions and the landmark visible. Check that the landmark aligns across panels, the actor is unobscured, and both captures show comparable poses. Retake frames with drift, a partial spawn animation, overlap or a level-up panel.
+3. Measure on the original PNGs. Use the no-enemy frame as the reference for the enemy and the player-out-of-view frame as the reference for the player. Restrict any pixel-difference mask to each actor's own region and check it against the image. Clouds, beams, particles and dark silhouettes can fool the mask. Mark the top and bottom visually if the mask misses part of the actor, and exclude shadows and detached effects. Include the skateboard when measuring Tony.
+4. Divide each enemy's pixel height by the player height in the same frame. Report the two ratios or their range, with any pose or visibility limitations. Keep the contact sheet, original captures, references and measurement notes together under gitignored `.tools/evidence/`.
+
 ### Result encoding
 
 Structured tool results (every tool that returns the harness result, plus `paths`) pass through one function, `_encode` in `megabonk_harness.mcp_server`. The `MEGABONK_MCP_ENCODING` environment variable, read through python-decouple (process environment, then `.env`; the `megabonk` entry of `.mcp.json` can also set it), selects the format:
