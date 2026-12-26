@@ -4,7 +4,7 @@ title: Match PC on-screen actor scale across Vita levels
 status: Done
 assignee: []
 created_date: '2026-12-16T15:48:22Z'
-updated_date: '2026-12-21T15:27:23Z'
+updated_date: '2026-12-26T19:27:12Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -82,6 +82,8 @@ The offline preview draws user art at graybox actor sizes, so actors can appear 
 Follow-up Graveyard calibration from the anchored PC contact sheet. Vita player-relative heights are Zombie 1.25, Head 0.95, Skeleton 1.18, Ghoul 0.98, and SkeletonArmored 1.30, using rounded midpoints where the captures gave a range. Existing sprite aspects are retained. The new regression fixture failed on the old Zombie value before the scale edit. The focused tests and desktop rendering fixtures passed, and the Vita package validated. The calibration was not played on handheld hardware.
 
 Pinned `task check` also passed for the Graveyard calibration.
+
+Vita3K follow-up on `addf171`. In an isolated, harness-assisted Graveyard Tier 1 run (seed 1), solid-color calibration sprites were rendered at the player's depth, 2 world units to either side, with a level camera and equal ground heights. The player was 97 px tall in all ten 960 × 544 captures. Both sides gave identical heights: Zombie 121 px (1.247×, target 1.25×), Head 92 px (0.948×, target 0.95×), Skeleton 114 px (1.175×, target 1.18×), Ghoul 95 px (0.979×, target 0.98×), and SkeletonArmored 126 px (1.299×, target 1.30×). Each result was within one pixel of target and the bases aligned. Local evidence is under `.tools/evidence/graveyard-vita3k-scales/`, including `sheet-fixed.png`, `measurements.json`, and the original captures. The check establishes sprite height at the staged pose; controller-driven gameplay framing, final art, and handheld rendering remain unverified.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
