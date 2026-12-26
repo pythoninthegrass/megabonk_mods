@@ -1,10 +1,10 @@
 ---
 id: TASK-094
 title: Replace preview encounter and boss tuning with shipped values
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-20T01:13:00Z'
-updated_date: '2026-12-26T20:21:20Z'
+updated_date: '2026-12-26T21:49:32Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -24,7 +24,7 @@ Bring the Vita offline preview’s Desert and Graveyard encounters in line with 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 A documented conversion between shipped hp and damage and the preview's health units exists, with fixtures.
-- [ ] #2 The grave chain, statue, coffin minibosses and stage bosses use converted shipped values, with fixtures written red first.
+- [x] #2 The grave chain, statue, coffin minibosses and stage bosses use converted shipped values, with fixtures written red first.
 - [x] #3 Desert and Graveyard miniboss timeline events fire at the shipped minutes with the shipped pools.
 - [x] #4 Encounter placement rules are compared against a PC capture and differences are recorded.
 <!-- AC:END -->
@@ -47,6 +47,10 @@ Bring the Vita offline preview’s Desert and Graveyard encounters in line with 
 5. Document measured base values, runtime scaling and placement limits, then record evidence for every criterion here and keep unresolved criteria open. Commit the implementation and Backlog handoff locally.
 
 Pinned Windows InteractableCoffin.GetEnemyData selects GhostGrave1–4 by fight order. SummonerController.EventMiniboss reads and removes from its own stage pool, refilling from StageTimeline.minibosses when empty. Use these paths in place of the old coffin alternation and the serialized Desert per-event placeholder lists. Preserve the single-player event count.
+
+Pharaoh3 gap (recorded before code edits). Static read of pinned GameAssembly (SHA-256 4350a7ae...): the last stage of a map places the final spawner instead of the stage-boss spawner (MapGenerationController.GenerateMap for ProceduralMesh maps, GenerateTileObjects.Generate for tile maps, both on MapController.IsLastStage); InteractableBossSpawnerFinal.DoLoadNextStage calls LoadFinalStage, which keeps currentStage; FinalFightController.SpawnBoss spawns currentStage.stageTimeline.boss with StageBoss|FinalBoss. So Pharaoh3 is expected to be the Desert Tier 3 final-arena boss.
+
+Steps: (1) Confirm on the PC in a throwaway APFS clone of the Wine prefix with the steamstub (fresh steamId 0 save), MEGABONK_DEV_STAGE_OVERRIDE=true, map 2 stage 2: check currentStage, which spawner exists, interact, read the boss kind. Real saves are not touched. (2) Red host fixtures: Desert Tier 3 trigger, Pharaoh3 converted HP, damage and speed, victory exit and Tier 3 clear flag. (3) Use DESERT_BOSSES[2] for the Desert final-arena boss; leave Forest's arena, rewards and save behavior unchanged. (4) Focused fixtures, pinned task check, VPK build, Vita3K route check (assisted checks labeled; a played-route claim needs assisted=false). (5) Update docs/vita-offline.md and record evidence. Runtime stat scaling and special attacks stay out of scope.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -65,4 +69,16 @@ AC 4: .tools/task094/pc-desert-transforms.txt and the live grave asset reads sho
 Vita3K controller steps: menu selection and Normal crypt exit with assistance off. On the assisted route, pad input checked the gate at three and four keys, crossed the start trigger and took both later exits. The harness positioned the player, froze and killed encounter enemies, and disabled incoming damage and ambient spawns. One overtime Ghost appeared at the 69 s limit and the shields went from four to zero. The Ghost King kill saved GRAVEYARD_CLEAR before exit; after relaunch the checksummed slots matched byte for byte (sequence 2, one run, one clear, flags 4096). Desert Stage 1 fights used a harness load, teleports and kills with pad interactions, and the statue saved the Graveyard quest flag.
 
 Verification: 11 focused fixtures passed, desktop lifecycle and sprite fixtures passed, and pinned task check passed with .NET 10.0.108, Task 3.47.0 and Ruff 0.15.20 (3,582 Python tests passed, one skipped, one expected failure). Shipping and harness VPKs validated with VitaSDK GCC 15.2.0. Captures, logs and scratch saves are ignored under .tools/task094/. Implementation commit fff9477.
+
+Pharaoh3 gap resolved. Stock Desert Tier 3 fights Pharaoh3 as the final-arena boss, not as a Stage 3 shrine boss. Static (pinned GameAssembly): both generators place the final spawner on the last stage; InteractableBossSpawner is the only caller of SpawnStageBoss; LoadFinalStage keeps currentStage; FinalFightController.SpawnBoss spawns currentStage.stageTimeline.boss. Runtime (assisted, throwaway Wine prefix clone with the Steam stub, tier capped to 1): the development stage override gave currentStage StageDesert3 and a BossSpawnerFinal(Clone); interacting spawned Pharaoh3, flags 36, maxHp 4672675. The earlier --stage 2 load lacked MEGABONK_DEV_STAGE_OVERRIDE. The first arena load crashed the game (page fault) before any query; the second succeeded. Real save files hashed identical before and after. Evidence: .tools/task094/pharaoh3/.
+
+Red first: the new fixture failed on the arena boss HP (.tools/task094/pharaoh3/red.log); the speed and damage assertions follow it in the same test, and the miniboss and clear-flag tests guard behavior that already held. Vita3K (assisted: harness load at stage 3, kills, teleports, invulnerable; pad Square at both interactions): the final spawner entered the arena, the CL4NK boss read 3980 of 4000 HP after early revolver hits, the victory exit completed, and flags 512 (Desert Tier 3 clear) survived relaunch. No played route: a played Desert Tier 3 is still unverified.
+
+Effect on play: the Desert arena boss now has ten times the earlier preview HP (4,000 for CL4NK, 8,800 for Sir Oofie), deals 2 hits instead of 1 and walks at 3 PC units/s. Stock additionally scales boss HP by 5 at stage index 2; not applied (runtime scaling is out of scope). Forest's final arena still uses graybox HP, though the stock mechanism would give it the Forest Stage 3 timeline boss.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The Desert and Graveyard preview encounters use converted shipped stats. Pharaoh3 is fought in stock as the Desert Tier 3 final-arena boss, and the preview now does the same; the arena flow, rewards and clear saves are unchanged. Verified by host fixtures, pinned task check (3,582 passed, 1 skipped, 1 expected failure), both VPK builds, an assisted PC harness load and an assisted Vita3K run. Unverified: a played Desert Tier 3, hardware, PC runtime stat scaling and boss special attacks.
+<!-- SECTION:FINAL_SUMMARY:END -->
