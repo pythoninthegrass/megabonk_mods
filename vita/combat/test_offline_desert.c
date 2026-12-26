@@ -1,4 +1,5 @@
 #include "combat.h"
+#include "forest_progress.h"
 
 #include <assert.h>
 #include <math.h>
@@ -151,8 +152,67 @@ static void desert_minibosses_spawn_once_at_each_stages_events(void)
     }
 }
 
+static void enter_desert_tier_three_arena(Combat *game, const CombatCharacter *character)
+{
+    combat_start_slice(game, 495261, character, PROGRESS_MAP_DESERT, 2);
+    for (unsigned stage = 0; stage < 2; ++stage) {
+        kill_boss(game);
+        assert(game->portal_open);
+        game->player = game->spawner;
+        assert(combat_exit(game) && game->stage == stage + 1);
+    }
+    assert(!game->boss_spawned && combat_has_final_portal(game));
+    game->player = game->spawner;
+    assert(combat_interact(game) && game->final_boss && game->boss_spawned);
+    assert(game->map == PROGRESS_MAP_DESERT && game->stage == 2 && game->live == 1);
+}
+
+static void desert_tier_three_arena_fights_pharaoh_three(void)
+{
+    Combat game = {0};
+    enter_desert_tier_three_arena(&game, &COMBAT_SIR_OOFIE);
+    const unsigned boss = find_boss(&game);
+    assert(game.enemies[boss].hp == 8800);
+
+    game.enemies[boss].position = (CombatVec){game.player.x + 1.0f, game.player.z};
+    combat_tick(&game, (CombatInput){0});
+    const float walked = game.player.x + 1.0f - game.enemies[boss].position.x;
+    assert(fabsf(walked - 3.0f / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT)) < 0.0001f);
+
+    game.enemies[boss].position = game.player;
+    game.hit_cooldown = 0;
+    game.shield = 0;
+    const unsigned health = game.health;
+    combat_tick(&game, (CombatInput){0});
+    assert(health - game.health == 2);
+}
+
+static void desert_tier_three_arena_has_no_minibosses(void)
+{
+    Combat game = {0};
+    enter_desert_tier_three_arena(&game, &COMBAT_CL4NK);
+    game.ticks = 90 * COMBAT_HZ - 1;
+    combat_tick(&game, (CombatInput){0});
+    assert(game.live == 1);
+}
+
+static void desert_tier_three_victory_exit_earns_the_tier_three_flag(void)
+{
+    Combat game = {0};
+    enter_desert_tier_three_arena(&game, &COMBAT_SIR_OOFIE);
+    kill_boss(&game);
+    assert(game.portal_open && !game.final_swarm);
+    game.player = game.spawner;
+    assert(combat_exit(&game) && game.phase == COMBAT_EXITED);
+    assert(forest_progress_run_clear_flag(game.map, game.tier, game.stage, game.boss_defeated) ==
+           DESERT_TIER_3_CLEAR);
+}
+
 int main(void)
 {
+    desert_tier_three_arena_fights_pharaoh_three();
+    desert_tier_three_arena_has_no_minibosses();
+    desert_tier_three_victory_exit_earns_the_tier_three_flag();
     desert_minibosses_spawn_once_at_each_stages_events();
     desert_runs_use_the_desert_terrain_and_forest_runs_do_not();
     forest_runs_stay_on_the_forest_map();

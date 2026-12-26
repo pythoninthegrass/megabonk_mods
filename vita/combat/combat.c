@@ -299,10 +299,11 @@ static const EncounterStats GHOST_KING = {500000, 40, 10};
 
 static const EncounterStats *stage_boss_stats(const Combat *game)
 {
-    if (game->final_boss)
-        return NULL;
+    // The final arena fights the boss of the stage it was entered from.
     if (game->map == PROGRESS_MAP_DESERT)
         return &DESERT_BOSSES[game->stage];
+    if (game->final_boss)
+        return NULL;
     if (game->map == PROGRESS_MAP_GRAVEYARD)
         return &GHOST_KING;
     return NULL;
@@ -825,8 +826,7 @@ static void enter_final_arena(Combat *game)
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->enemies[i].hp)
             continue;
-        set_run_enemy(game, i, game->spawner,
-                      (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * COMBAT_OFFLINE_FINAL_BOSS_SCALE), COMBAT_ENEMY_BOSS);
+        set_run_enemy(game, i, game->spawner, boss_hp(game), COMBAT_ENEMY_BOSS);
         game->boss_spawned = true;
         return;
     }
@@ -1420,6 +1420,8 @@ static float boss_hp(const Combat *game)
     const EncounterStats *stats = stage_boss_stats(game);
     if (stats)
         return pc_hp_in_base_hits(stats->hp);
+    if (game->final_boss)
+        return (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * COMBAT_OFFLINE_FINAL_BOSS_SCALE);
     return (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * STAGE_SCALE[game->stage < 2 ? game->stage : 1]);
 #else
     (void)game;
