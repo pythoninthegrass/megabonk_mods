@@ -44,9 +44,26 @@ typedef struct {
 typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST,
     COMBAT_ENEMY_GHOST_PURPLE, COMBAT_ENEMY_GHOST_RED, COMBAT_ENEMY_MUMMY, COMBAT_ENEMY_SCORPION,
     COMBAT_ENEMY_SKELETON_KING, COMBAT_ENEMY_GHOSTHAM, COMBAT_ENEMY_ZOMBIE, COMBAT_ENEMY_HEAD,
-    COMBAT_ENEMY_SKELETON, COMBAT_ENEMY_GHOUL, COMBAT_ENEMY_SKELETON_ARMORED, COMBAT_ENEMY_KIND_COUNT } CombatEnemyKind;
+    COMBAT_ENEMY_SKELETON, COMBAT_ENEMY_GHOUL, COMBAT_ENEMY_SKELETON_ARMORED,
+    COMBAT_ENEMY_OVERTIME_GHOST, COMBAT_ENEMY_KIND_COUNT } CombatEnemyKind;
 typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } CombatEnemy;
 typedef struct { CombatVec position; bool active; } CombatDrop;
+#ifdef COMBAT_OFFLINE
+enum { CRYPT_ROOMS = 3, CRYPT_LAMPS = 4, CRYPT_LAMP_CHARGE_TICKS = 3 * COMBAT_HZ };
+typedef enum { CRYPT_OUTDOOR, CRYPT_NORMAL, CRYPT_TIMED, CRYPT_BOSS_ROOM } CryptArea;
+typedef enum { CRYPT_RISING_OBJECTS, CRYPT_LAVA, CRYPT_PILLARS } CryptHazard;
+typedef struct { unsigned charge, remaining; } CryptLamp;
+typedef struct {
+    CryptArea area;
+    CombatVec trigger;
+    unsigned room_seconds[CRYPT_ROOMS], limit_ticks, started_at, activated_at, defeated_at;
+    bool timer_started, overtime_spawned;
+    UpgradeRng rng;
+    CryptLamp lamps[CRYPT_LAMPS];
+    unsigned boss_damage_remainder, next_lava_hit;
+    float lava_damage, lava_hit_remainder;
+} GraveyardCrypt;
+#endif
 typedef enum { COMBAT_PLAY, COMBAT_UPGRADE, COMBAT_DEFEAT, COMBAT_EXITED } CombatPhase;
 #ifdef COMBAT_HARNESS
 typedef struct { bool invulnerable, spawns_off, frozen, assisted; } CombatHarness;
@@ -72,6 +89,7 @@ typedef struct {
     unsigned keys, grave_step, coffins_done, fight_slot, fight_index;
     float sword_radius, player_height, player_velocity;
     ProgressMap map;
+    GraveyardCrypt crypt;
     UpgradeRng graveyard_rng;
     unsigned graveyard_cards, graveyard_spawn_index;
     unsigned tier, stage, shield, silver, run_ticks, next_silver_tick;
@@ -106,6 +124,12 @@ CombatVec combat_encounter_position(const Combat *game, unsigned index);
 // The encounter interact would start next (the first unfinished coffin or the chain's next step); false when there is none.
 bool combat_next_encounter(const Combat *game, CombatVec *at);
 bool combat_has_final_portal(const Combat *game);
+CombatVec combat_crypt_lamp_position(unsigned lamp);
+unsigned combat_crypt_shields(const Combat *game);
+unsigned combat_crypt_armor(const Combat *game);
+bool combat_crypt_gate_open(const Combat *game);
+float combat_crypt_hazard_height(const Combat *game, CryptHazard hazard);
+bool combat_near_coffin(const Combat *game);
 // PC damage points for a landing at the given PC speed (units per second), before the shield and the hit-count scale.
 unsigned combat_fall_damage_points(float speed, const CombatCharacter *character);
 // Launch speed of a jump in world units per tick.

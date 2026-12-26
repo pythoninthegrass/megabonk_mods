@@ -2,9 +2,32 @@
 
 #include <math.h>
 
-static void start_graveyard(Combat *game, uint32_t seed)
+static void start_normal_crypt(Combat *game, uint32_t seed)
 {
     combat_start_slice(game, seed, &COMBAT_SIR_OOFIE, PROGRESS_MAP_GRAVEYARD, 0);
+}
+
+static void start_graveyard(Combat *game, uint32_t seed)
+{
+    start_normal_crypt(game, seed);
+    game->player = game->spawner;
+    assert(combat_exit(game));
+}
+
+static void normal_crypt_has_a_reachable_exit_and_hides_the_keys(void)
+{
+    Combat game = {0};
+    start_normal_crypt(&game, 495261);
+    CombatVec at;
+    assert(game.crypt.area == CRYPT_NORMAL);
+    assert(!combat_next_encounter(&game, &at));
+    assert(!combat_exit(&game));
+    const int exit = forest_cell(game.spawner.x, game.spawner.z);
+    assert(game.routes[exit] >= 0);
+    game.player = game.spawner;
+    assert(combat_exit(&game) && game.phase == COMBAT_PLAY);
+    assert(game.crypt.area == CRYPT_OUTDOOR);
+    assert(combat_next_encounter(&game, &at));
 }
 
 static void win_coffin(Combat *game, unsigned coffin)
@@ -146,7 +169,18 @@ static void four_coffins_each_hold_a_miniboss_fight_that_drops_one_key(void)
     }
 }
 
-static void the_boss_needs_four_keys_then_scales_and_clears_without_a_portal(void)
+static void tick_steps(Combat *game, unsigned steps)
+{
+    game->health = 1000;
+    for (unsigned i = 0; i < steps; ++i) {
+        if (game->phase == COMBAT_UPGRADE)
+            assert(combat_choose(game, 0));
+        assert(game->phase == COMBAT_PLAY);
+        combat_tick(game, (CombatInput){0});
+    }
+}
+
+static void the_four_key_crypt_starts_its_timer_only_at_the_trigger(void)
 {
     Combat game = {0};
     start_graveyard(&game, 495261);
@@ -156,13 +190,100 @@ static void the_boss_needs_four_keys_then_scales_and_clears_without_a_portal(voi
         win_coffin(&game, coffin);
     }
     game.player = game.spawner;
-    assert(combat_interact(&game) && game.boss_spawned);
+    assert(combat_interact(&game) && game.crypt.area == CRYPT_TIMED && !game.boss_spawned);
+    const unsigned limit = game.crypt.limit_ticks;
+    assert(limit == COMBAT_HZ * (game.crypt.room_seconds[0] + game.crypt.room_seconds[1] +
+                                 game.crypt.room_seconds[2]));
+    assert(limit >= 40 * COMBAT_HZ && limit <= 78 * COMBAT_HZ);
+    tick_steps(&game, limit + COMBAT_HZ);
+    assert(!game.crypt.timer_started && find_slot(&game, COMBAT_ENEMY_OVERTIME_GHOST) == COMBAT_CAPACITY);
+    game.player = game.crypt.trigger;
+    tick_steps(&game, 1);
+    assert(game.crypt.timer_started);
+    tick_steps(&game, limit);
+    assert(find_slot(&game, COMBAT_ENEMY_OVERTIME_GHOST) == COMBAT_CAPACITY);
+    tick_steps(&game, 1);
+    unsigned ghost = find_slot(&game, COMBAT_ENEMY_OVERTIME_GHOST);
+    assert(ghost < COMBAT_CAPACITY);
+    tick_steps(&game, 3 * COMBAT_HZ);
+    assert(game.enemies[ghost].hp == UINT32_MAX);
+    game.enemies[ghost].hp = 0;
+    --game.live;
+    tick_steps(&game, 3 * COMBAT_HZ);
+    assert(find_slot(&game, COMBAT_ENEMY_OVERTIME_GHOST) == COMBAT_CAPACITY);
+    game.player = game.spawner;
+    assert(combat_exit(&game) && game.crypt.area == CRYPT_BOSS_ROOM);
+    tick_steps(&game, 3 * COMBAT_HZ - 1);
+    assert(!game.boss_spawned && !combat_exit(&game));
+    tick_steps(&game, 1);
+    assert(game.boss_spawned);
     const unsigned boss = find_slot(&game, COMBAT_ENEMY_BOSS);
     assert(boss < COMBAT_CAPACITY);
     assert(game.enemies[boss].hp == (unsigned)lroundf(2.5f * COMBAT_OFFLINE_BOSS_HP * COMBAT_SIR_OOFIE.weapon.damage));
+
+    static const unsigned armor[] = {99, 95, 80, 60, 0};
+    assert(combat_crypt_armor(&game) == armor[0] && combat_crypt_shields(&game) == 4);
+    const unsigned full_hp = game.enemies[boss].hp;
+    game.player = (CombatVec){game.enemies[boss].position.x - 1, game.enemies[boss].position.z};
+    game.cooldown = game.dagger_pending = 0;
+    tick_steps(&game, 1);
+    assert(game.enemies[boss].hp == full_hp && game.crypt.boss_damage_remainder > 0);
+    game.player = combat_crypt_lamp_position(0);
+    tick_steps(&game, COMBAT_HZ);
+    assert(game.crypt.lamps[0].charge == COMBAT_HZ);
+    game.player = game.spawner;
+    tick_steps(&game, COMBAT_HZ / 4);
+    assert(game.crypt.lamps[0].charge == 0);
+    for (unsigned lamp = 0; lamp < 4; ++lamp) {
+        game.player = combat_crypt_lamp_position(lamp);
+        tick_steps(&game, 3 * COMBAT_HZ - 1);
+        assert(!game.crypt.lamps[lamp].remaining);
+        tick_steps(&game, 1);
+        const unsigned remaining = game.crypt.lamps[lamp].remaining;
+        assert(remaining >= 20 * COMBAT_HZ && remaining < 75 * COMBAT_HZ && remaining % COMBAT_HZ == 0);
+        tick_steps(&game, 1);
+        assert(game.crypt.lamps[lamp].remaining == remaining);
+        assert(combat_crypt_armor(&game) == armor[lamp + 1] && combat_crypt_shields(&game) == 3 - lamp);
+    }
+    game.crypt.lamps[0].remaining = 1;
+    tick_steps(&game, 1);
+    assert(!game.crypt.lamps[0].charge && combat_crypt_armor(&game) == 60);
+    game.player = combat_crypt_lamp_position(0);
+    tick_steps(&game, 3 * COMBAT_HZ);
+    assert(combat_crypt_armor(&game) == 0);
+    game.player = (CombatVec){game.enemies[boss].position.x - 1, game.enemies[boss].position.z};
+    game.cooldown = game.dagger_pending = 0;
+    tick_steps(&game, 1);
+    assert(game.enemies[boss].hp < full_hp);
+
+    game.player = (CombatVec){60, 60};
+    game.crypt.activated_at = 0;
+    game.ticks = 36 * COMBAT_HZ;
+    const float first_lava_hit = roundf(1 + 0.05f * combat_character_health(game.character)) * 1.15f;
+    tick_steps(&game, 1);
+    assert(fabsf(game.crypt.lava_damage - first_lava_hit) < 0.001f);
+    tick_steps(&game, COMBAT_HZ);
+    assert(fabsf(game.crypt.lava_damage - first_lava_hit * 1.15f) < 0.001f);
+    game.player = game.spawner;
+    tick_steps(&game, 6 * COMBAT_HZ);
+    game.player = (CombatVec){60, 60};
+    tick_steps(&game, 1);
+    assert(fabsf(game.crypt.lava_damage - first_lava_hit) < 0.001f);
+
+    game.player = game.spawner;
     defeat_slot(&game, boss);
-    assert(game.boss_defeated && !game.portal_open && !combat_exit(&game));
-    assert(forest_progress_run_clear_flag(game.map, game.tier, game.stage, game.boss_defeated) == GRAVEYARD_CLEAR);
+    assert(game.boss_defeated && game.portal_open && combat_can_exit(&game));
+    assert(!combat_crypt_gate_open(&game));
+    tick_steps(&game, 3 * COMBAT_HZ);
+    assert(combat_crypt_gate_open(&game));
+    assert(combat_exit(&game) && game.phase == COMBAT_EXITED);
+    ForestProgress progress = {0};
+    progress.flags = forest_progress_run_clear_flag(game.map, game.tier, game.stage, game.boss_defeated);
+    forest_progress_record(&progress, game.boss_defeated, game.kills, game.level);
+    assert(forest_progress_store_offline("graveyard-route.dat", &progress));
+    ForestProgress loaded = {0};
+    assert(forest_progress_load("graveyard-route.dat", &loaded));
+    assert((loaded.flags & GRAVEYARD_CLEAR) && loaded.runs == 1 && loaded.clears == 1);
 }
 
 static void a_defeat_leaves_no_clear_bit(void)
@@ -194,12 +315,13 @@ static void every_encounter_cell_is_reachable_on_many_seeds(void)
 
 int main(void)
 {
+    normal_crypt_has_a_reachable_exit_and_hides_the_keys();
     graveyard_loads_with_the_960_second_clock_and_the_ghost_pool();
     ordinary_cards_first_change_at_one_minute();
     cards_respect_measured_time_and_cost_gates();
     timed_swarms_spawn_alongside_the_ordinary_card();
     four_coffins_each_hold_a_miniboss_fight_that_drops_one_key();
-    the_boss_needs_four_keys_then_scales_and_clears_without_a_portal();
+    the_four_key_crypt_starts_its_timer_only_at_the_trigger();
     a_defeat_leaves_no_clear_bit();
     every_encounter_cell_is_reachable_on_many_seeds();
     return 0;

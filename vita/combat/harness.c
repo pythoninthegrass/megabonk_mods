@@ -98,6 +98,7 @@ static const char *enemy_name(CombatEnemyKind kind)
         [COMBAT_ENEMY_SKELETON] = "skeleton",
         [COMBAT_ENEMY_GHOUL] = "ghoul",
         [COMBAT_ENEMY_SKELETON_ARMORED] = "skeleton-armored",
+        [COMBAT_ENEMY_OVERTIME_GHOST] = "overtime-ghost",
     };
     return (unsigned)kind < COMBAT_ENEMY_KIND_COUNT && names[kind] ? names[kind] : "unknown";
 }
@@ -143,6 +144,18 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
                game->live, bool_text(game->boss_spawned), bool_text(game->boss_defeated), bool_text(game->portal_open));
     out_format(out, "\"finalSwarm\":%s,\"finalArena\":%s,\"shrine\":[%.2f,%.2f],", bool_text(game->final_swarm),
                bool_text(game->final_boss), game->spawner.x, game->spawner.z);
+#ifdef COMBAT_OFFLINE
+    if (game->map == PROGRESS_MAP_GRAVEYARD) {
+        const GraveyardCrypt *crypt = &game->crypt;
+        const char *const areas[] = {"outdoor", "normal", "timed", "boss-room"};
+        out_format(out, "\"crypt\":{\"area\":\"%s\",\"keys\":%u,\"trigger\":[%.2f,%.2f],"
+                        "\"timerStarted\":%s,\"limitTicks\":%u,\"overtime\":%s,"
+                        "\"bossArmorPercent\":%u,\"bossShields\":%u,\"gateOpen\":%s},",
+                   areas[crypt->area], game->keys, crypt->trigger.x, crypt->trigger.z, bool_text(crypt->timer_started),
+                   crypt->limit_ticks, bool_text(crypt->overtime_spawned), combat_crypt_armor(game),
+                   combat_crypt_shields(game), bool_text(combat_crypt_gate_open(game)));
+    }
+#endif
     write_encounter(out, game);
     write_enemy_counts(out, game);
     out_format(out, "\"invulnerable\":%s,\"spawns\":%s,\"frozen\":%s,", bool_text(game->harness.invulnerable),
@@ -373,9 +386,10 @@ static const char *handle_kill_enemies(const HarnessHost *host, const Args *args
     return NULL;
 }
 
-typedef enum { INTERACT_NONE, INTERACT_SHRINE, INTERACT_FINAL_ARENA, INTERACT_PORTAL, INTERACT_VICTORY_EXIT } InteractKind;
+typedef enum { INTERACT_NONE, INTERACT_SHRINE, INTERACT_FINAL_ARENA, INTERACT_PORTAL, INTERACT_VICTORY_EXIT,
+    INTERACT_CRYPT_LEAVE, INTERACT_DUNGEON_DOOR } InteractKind;
 
-static const char *const INTERACT_NAMES[] = {"", "shrine", "final-arena", "portal", "victory-exit"};
+static const char *const INTERACT_NAMES[] = {"", "shrine", "final-arena", "portal", "victory-exit", "crypt-leave", "dungeon-door"};
 
 // The one thing the player could interact with right now, wherever they stand.
 static InteractKind interactable(const Combat *game)
@@ -383,6 +397,14 @@ static InteractKind interactable(const Combat *game)
     if (game->phase != COMBAT_PLAY)
         return INTERACT_NONE;
 #ifdef COMBAT_OFFLINE
+    if (game->map == PROGRESS_MAP_GRAVEYARD) {
+        switch (game->crypt.area) {
+        case CRYPT_OUTDOOR: return INTERACT_DUNGEON_DOOR;
+        case CRYPT_NORMAL:
+        case CRYPT_TIMED: return INTERACT_CRYPT_LEAVE;
+        case CRYPT_BOSS_ROOM: return game->portal_open ? INTERACT_VICTORY_EXIT : INTERACT_NONE;
+        }
+    }
     if (combat_has_final_portal(game))
         return INTERACT_FINAL_ARENA;
 #endif
@@ -396,7 +418,7 @@ static InteractKind interactable(const Combat *game)
 // The shrine and the final-arena entrance share one range and one rule in combat_can_interact.
 static bool can_interact(const Combat *game, InteractKind kind)
 {
-    return kind == INTERACT_PORTAL || kind == INTERACT_VICTORY_EXIT ? combat_can_exit(game) : combat_can_interact(game);
+    return kind == INTERACT_PORTAL || kind == INTERACT_VICTORY_EXIT || kind == INTERACT_CRYPT_LEAVE ? combat_can_exit(game) : combat_can_interact(game);
 }
 
 static bool contains_ignoring_case(const char *text, const char *part)
@@ -416,7 +438,7 @@ static unsigned progress_signature(const Combat *game)
 {
     unsigned signature = (unsigned)game->phase | (game->boss_spawned << 4) | (game->final_boss << 5);
 #ifdef COMBAT_OFFLINE
-    signature |= game->stage << 8 | (unsigned)game->fight_active << 6;
+    signature |= game->stage << 8 | (unsigned)game->fight_active << 6 | (unsigned)game->crypt.area << 16;
 #endif
     return signature;
 }

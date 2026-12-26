@@ -583,6 +583,10 @@ static void interact_starts_an_encounter_when_the_player_stands_at_it(void)
     memset(&view, 0, sizeof view);
     view.map = PROGRESS_MAP_GRAVEYARD;
     host_start_run(&view, NULL);
+    assert_ok("{\"command\":\"state\"}", "\"area\":\"normal\"");
+    game.player = game.spawner;
+    assert_ok("{\"command\":\"interact\",\"type\":\"crypt-leave\"}", "\"interacted\":true");
+    assert_ok("{\"command\":\"state\"}", "\"area\":\"outdoor\"");
     CombatVec at;
     assert(combat_next_encounter(&game, &at));
     assert_ok("{\"command\":\"state\"}", "\"encounter\":[");

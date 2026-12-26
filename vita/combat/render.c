@@ -125,6 +125,7 @@ static const SpriteSlot enemy_sprites[] = {
     [COMBAT_ENEMY_SKELETON] = SPRITE_SKELETON,
     [COMBAT_ENEMY_GHOUL] = SPRITE_GHOUL,
     [COMBAT_ENEMY_SKELETON_ARMORED] = SPRITE_SKELETON_ARMORED,
+    [COMBAT_ENEMY_OVERTIME_GHOST] = SPRITE_COUNT,
 };
 
 static const struct {
@@ -610,12 +611,59 @@ static unsigned enemy_color(const CombatEnemy *enemy)
     case COMBAT_ENEMY_SKELETON: return 0xffd0dedc;
     case COMBAT_ENEMY_GHOUL: return 0xff775ca0;
     case COMBAT_ENEMY_SKELETON_ARMORED: return 0xff9b8a70;
+    case COMBAT_ENEMY_OVERTIME_GHOST: return 0xffde68ed;
     default: return enemy->hp > 1 ? 0xff6137d8 : 0xff4642f5;
     }
 }
 
+#ifdef COMBAT_OFFLINE
+static void draw_crypt(Scene *scene, const Combat *game)
+{
+    const GraveyardCrypt *crypt = &game->crypt;
+    const bool door_open = crypt->area == CRYPT_OUTDOOR ? game->keys >= COMBAT_COFFINS :
+                           crypt->area != CRYPT_BOSS_ROOM || game->boss_defeated;
+    box(scene, game->spawner, 0, 1.3f, 3.4f, 0.3f, 0xff5e5861);
+    box(scene, (CombatVec){game->spawner.x, game->spawner.z + 0.32f}, 0.2f, 0.92f, 2.8f, 0.05f,
+        door_open ? 0xff509e78 : 0xff343049);
+    if (crypt->area == CRYPT_OUTDOOR) {
+        for (unsigned i = 0; i < COMBAT_COFFINS; ++i)
+            if (!(game->coffins_done & (1u << i)))
+                box(scene, combat_encounter_position(game, i), 0, 0.5f, 0.45f, 1, 0xff75614b);
+    } else if (crypt->area == CRYPT_TIMED) {
+        box(scene, crypt->trigger, 0.01f, 3.9f, 0.04f, 0.25f, crypt->timer_started ? 0xff76665a : 0xff83daeb);
+    } else if (crypt->area == CRYPT_BOSS_ROOM) {
+        for (unsigned i = 0; i < CRYPT_LAMPS; ++i) {
+            const CombatVec at = combat_crypt_lamp_position(i);
+            const float charge = (float)crypt->lamps[i].charge / CRYPT_LAMP_CHARGE_TICKS;
+            box(scene, at, 0, 0.65f, 1.2f, 0.65f, 0xff71615b);
+            box(scene, at, 1.2f, 0.48f, 0.55f + charge, 0.48f, crypt->lamps[i].remaining ? 0xff67dbff : 0xff525675);
+        }
+        const float lava = combat_crypt_hazard_height(game, CRYPT_LAVA) - 1;
+        if (lava > 0)
+            box(scene, (CombatVec){60, 60}, 0, 9, lava, 9, 0xff267def);
+        const float pillars = combat_crypt_hazard_height(game, CRYPT_PILLARS);
+        const float objects = combat_crypt_hazard_height(game, CRYPT_RISING_OBJECTS);
+        for (unsigned i = 0; i < 4; ++i) {
+            const float x = i & 1 ? 70 : 50;
+            const float z = i & 2 ? 70 : 50;
+            box(scene, (CombatVec){x, z}, 0, 0.75f, 0.25f + pillars, 0.75f, 0xff8c8282);
+            box(scene, (CombatVec){x, z + 4}, 0, 0.38f, 0.18f + objects, 0.38f, 0xff6d605c);
+        }
+        if (!combat_crypt_gate_open(game))
+            for (int bar = -3; bar <= 3; ++bar)
+                box(scene, (CombatVec){60 + bar * 0.55f, 26}, 0, 0.1f, 3.8f, 0.1f, 0xff898b91);
+    }
+}
+#endif
+
 static void draw_spawner(Scene *scene, const Combat *game)
 {
+#ifdef COMBAT_OFFLINE
+    if (game->map == PROGRESS_MAP_GRAVEYARD) {
+        draw_crypt(scene, game);
+        return;
+    }
+#endif
     if (game->portal_open) {
         const SpriteSlot slot = game->final_boss ? SPRITE_FINAL_PORTAL : SPRITE_PORTAL;
         if (queue_sprite(scene, &sprites[slot], game->spawner, 0, 1.1f, 3.5f))
@@ -971,6 +1019,29 @@ static void draw_ui(const Combat *game, const CombatView *view)
             combat_can_exit(game) ? ACTION ": Enter portal" :
             game->portal_open ? "Boss defeated - portal open" :
             game->boss_defeated ? "Boss defeated - survive" : NULL;
+#ifdef COMBAT_OFFLINE
+        if (game->map == PROGRESS_MAP_GRAVEYARD && game->phase == COMBAT_PLAY) {
+            if (game->crypt.area == CRYPT_OUTDOOR) {
+                if (combat_near_coffin(game))
+                    prompt = ACTION ": Open coffin";
+                else if (combat_can_interact(game))
+                    prompt = ACTION ": Enter DungeonDoor";
+                else {
+                    vita2d_draw_rectangle(18, 70, 190, 32, ink);
+                    vita2d_pgf_draw_textf(font, 30, 92, paper, 0.8f, "Coffin keys  %u / %u", game->keys, COMBAT_COFFINS);
+                    prompt = NULL;
+                }
+            } else if (combat_can_exit(game)) {
+                prompt = game->crypt.area == CRYPT_BOSS_ROOM ? ACTION ": Leave boss room" : ACTION ": Leave crypt";
+            } else if (game->crypt.area == CRYPT_BOSS_ROOM && !game->boss_defeated) {
+                vita2d_draw_rectangle(18, 70, 230, 32, ink);
+                vita2d_pgf_draw_textf(font, 30, 92, paper, 0.8f, "Ghost King shields  %u", combat_crypt_shields(game));
+                prompt = "Stand by lamps to charge";
+            } else {
+                prompt = game->boss_defeated ? "Ghost King defeated" : NULL;
+            }
+        }
+#endif
         if (prompt && game->phase == COMBAT_PLAY) {
             vita2d_draw_rectangle(330, 480, 300, 40, ink);
             vita2d_pgf_draw_text(font, 346, 508, accent, 0.95f, prompt);

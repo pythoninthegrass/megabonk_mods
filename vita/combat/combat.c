@@ -434,6 +434,218 @@ static void start_forest_map(Combat *game, uint32_t seed)
 }
 
 #ifdef COMBAT_OFFLINE
+static unsigned boss_hp(const Combat *game);
+
+static void clear_room(Combat *game)
+{
+    memset(game->enemies, 0, sizeof game->enemies);
+    memset(game->drops, 0, sizeof game->drops);
+    memset(game->daggers, 0, sizeof game->daggers);
+    game->live = game->shot_ticks = game->hit_cooldown = 0;
+    game->cooldown = game->dagger_pending = 0;
+}
+
+static void draw_crypt_rooms(GraveyardCrypt *crypt)
+{
+    unsigned times[] = {11, 14, 15, 19, 22, 23, 24, 26, 28};
+    unsigned count = sizeof times / sizeof times[0];
+    unsigned seconds = 0;
+    for (unsigned i = 0; i < CRYPT_ROOMS; ++i) {
+        const unsigned pick = upgrades_rng_below(&crypt->rng, count);
+        crypt->room_seconds[i] = times[pick];
+        seconds += times[pick];
+        times[pick] = times[--count];
+    }
+    crypt->limit_ticks = crypt->area == CRYPT_NORMAL ?
+                         seconds * COMBAT_HZ * 6 / 5 : seconds * COMBAT_HZ;
+}
+
+static void layout_crypt(Combat *game)
+{
+    const bool arena = game->crypt.area == CRYPT_BOSS_ROOM;
+    ForestMap *map = &game->forest;
+    *map = (ForestMap){0};
+    bool floor[FOREST_CELLS] = {0};
+    for (int cell = 0; cell < FOREST_CELLS; ++cell) {
+        const int x = cell / FOREST_SIDE, z = cell % FOREST_SIDE;
+        if (arena) {
+            floor[cell] = x >= 3 && x <= 11 && z >= 3 && z <= 11;
+        } else if (z >= 1 && z <= 13) {
+            const int offset = 13 - z;
+            int half_width = 0;
+            if (offset >= 2 && offset <= 10) {
+                const int room = (offset - 2) / 3;
+                if ((offset - 2) % 3 != 2)
+                    half_width = 1 + game->crypt.room_seconds[room] % 3;
+            }
+            floor[cell] = x >= 7 - half_width && x <= 7 + half_width;
+        }
+        map->tiles[cell].height = floor[cell] ? 0 : 3;
+    }
+    for (int cell = 0; cell < FOREST_CELLS; ++cell) {
+        if (!floor[cell])
+            continue;
+        for (unsigned direction = 0; direction < 4; ++direction) {
+            const int neighbor = forest_neighbor(cell, direction);
+            if (neighbor >= 0 && floor[neighbor])
+                map->tiles[cell].passages |= 1u << direction;
+        }
+    }
+    map->start = 7 * FOREST_SIDE + (arena ? 10 : 13);
+    map->first = 7 * FOREST_SIDE + (arena ? 3 : 1);
+    game->player = tile_center(map->start);
+    game->spawner = tile_center(map->first);
+    game->aim = (CombatVec){0, -1};
+    land_on_surface(game);
+    game->route_target = -1;
+    update_routes(game);
+}
+
+static void enter_crypt(Combat *game, CryptArea area)
+{
+    clear_room(game);
+    game->crypt = (GraveyardCrypt){
+        .area = area, .activated_at = game->ticks, .rng = game->crypt.rng,
+        .trigger = {60, 96}, .lava_damage = 1,
+    };
+    if (area == CRYPT_OUTDOOR) {
+        game->spawn_index = 0;
+        start_forest_map(game, game->forest_seed);
+        return;
+    }
+    if (area != CRYPT_BOSS_ROOM)
+        draw_crypt_rooms(&game->crypt);
+    layout_crypt(game);
+    if (area == CRYPT_NORMAL)
+        for (unsigned i = 0; i < 20; ++i)
+            spawn(game);
+}
+
+CombatVec combat_crypt_lamp_position(unsigned lamp)
+{
+    const float d = 42 / COMBAT_PC_UNITS_PER_WORLD_UNIT;
+    return (CombatVec){60 + (lamp & 1 ? d : -d), 60 + (lamp & 2 ? d : -d)};
+}
+
+unsigned combat_crypt_shields(const Combat *game)
+{
+    unsigned unlit = 0;
+    for (unsigned i = 0; i < CRYPT_LAMPS; ++i)
+        unlit += !game->crypt.lamps[i].remaining;
+    return unlit;
+}
+
+unsigned combat_crypt_armor(const Combat *game)
+{
+    static const unsigned by_unlit[] = {0, 60, 80, 95, 99};
+    return by_unlit[combat_crypt_shields(game)];
+}
+
+bool combat_crypt_gate_open(const Combat *game)
+{
+    return game->boss_defeated && game->ticks - game->crypt.defeated_at >= 3 * COMBAT_HZ;
+}
+
+static float hazard_progress(float ticks, CryptHazard hazard)
+{
+    const float rise_delay[] = {0, 3 * COMBAT_HZ, 4.5f * COMBAT_HZ};
+    const float fall_delay[] = {3.5f * COMBAT_HZ, 0, 2 * COMBAT_HZ};
+    const float motion = 4 * COMBAT_HZ;
+    const float rise = (ticks - rise_delay[hazard]) / motion;
+    const float fall = 1 - (ticks - 25 * COMBAT_HZ - fall_delay[hazard]) / motion;
+    return fmaxf(0, fminf(1, fminf(rise, fall)));
+}
+
+float combat_crypt_hazard_height(const Combat *game, CryptHazard hazard)
+{
+    const unsigned elapsed = game->ticks - game->crypt.activated_at;
+    float progress;
+    if (game->boss_defeated) {
+        const unsigned since_death = game->ticks - game->crypt.defeated_at;
+        const unsigned death_elapsed = game->crypt.defeated_at - game->crypt.activated_at;
+        const float at_death = death_elapsed < 30 * COMBAT_HZ ? 0 :
+            hazard_progress((death_elapsed - 30 * COMBAT_HZ) % (125 * COMBAT_HZ / 2), hazard);
+        progress = fmaxf(0, at_death - since_death / (4.0f * COMBAT_HZ));
+    } else {
+        progress = elapsed < 30 * COMBAT_HZ ? 0 :
+            hazard_progress((elapsed - 30 * COMBAT_HZ) % (125 * COMBAT_HZ / 2), hazard);
+    }
+    const float eased = progress < 0.5f ? 2 * progress * progress :
+                        1 - 2 * (1 - progress) * (1 - progress);
+    return eased * (13 / COMBAT_PC_UNITS_PER_WORLD_UNIT);
+}
+
+static void tick_lava(Combat *game)
+{
+    GraveyardCrypt *crypt = &game->crypt;
+    if (game->boss_defeated || game->ticks < crypt->next_lava_hit ||
+        fabsf(game->player.x - 60) > 9 || fabsf(game->player.z - 60) > 9 ||
+        game->player_height >= combat_crypt_hazard_height(game, CRYPT_LAVA) - 1)
+        return;
+    if (game->ticks - crypt->next_lava_hit > 4 * COMBAT_HZ)
+        crypt->lava_damage = roundf(1 + 0.05f * combat_character_health(game->character));
+    crypt->next_lava_hit = game->ticks + COMBAT_HZ;
+    crypt->lava_damage *= 1.15f;
+#ifdef COMBAT_HARNESS
+    if (game->harness.invulnerable)
+        return;
+#endif
+    const float hits = crypt->lava_damage * HEALTH_PER_DAMAGE_POINT + crypt->lava_hit_remainder;
+    const unsigned damage = (unsigned)fminf(floorf(hits), game->shield + game->health);
+    crypt->lava_hit_remainder = hits - floorf(hits);
+    const unsigned absorbed = damage < game->shield ? damage : game->shield;
+    game->shield -= absorbed;
+    game->health -= damage - absorbed;
+    if (!game->health)
+        game->phase = COMBAT_DEFEAT;
+}
+
+static void tick_crypt(Combat *game)
+{
+    GraveyardCrypt *crypt = &game->crypt;
+    if (crypt->area == CRYPT_TIMED) {
+        if (!crypt->timer_started && game->player.z <= crypt->trigger.z) {
+            crypt->timer_started = true;
+            crypt->started_at = game->ticks;
+        }
+        if (crypt->timer_started && !crypt->overtime_spawned &&
+            game->ticks - crypt->started_at > crypt->limit_ticks) {
+            for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+                if (game->enemies[i].hp)
+                    continue;
+                CombatVec at = game->player;
+                advance_on_forest(&game->forest, &at, (CombatVec){0, 1}, 2, NULL);
+                set_run_enemy(game, i, at, 1, COMBAT_ENEMY_OVERTIME_GHOST);
+                game->enemies[i].hp = UINT32_MAX;
+                crypt->overtime_spawned = true;
+                break;
+            }
+        }
+    }
+    if (crypt->area != CRYPT_BOSS_ROOM || game->boss_defeated)
+        return;
+    if (!game->boss_spawned && game->ticks - crypt->activated_at >= 3 * COMBAT_HZ) {
+        set_run_enemy(game, 0, (CombatVec){60, 52}, boss_hp(game), COMBAT_ENEMY_BOSS);
+        game->boss_spawned = true;
+    }
+    const float radius = 11.25f / COMBAT_PC_UNITS_PER_WORLD_UNIT;
+    for (unsigned i = 0; i < CRYPT_LAMPS; ++i) {
+        CryptLamp *lamp = &crypt->lamps[i];
+        const bool occupied = length_squared(subtract(game->player, combat_crypt_lamp_position(i))) +
+                              game->player_height * game->player_height <= radius * radius;
+        if (lamp->remaining) {
+            if (!occupied && !--lamp->remaining)
+                lamp->charge = 0;
+        } else if (occupied) {
+            if (++lamp->charge == CRYPT_LAMP_CHARGE_TICKS)
+                lamp->remaining = (20 + upgrades_rng_below(&crypt->rng, 75 - 20)) * COMBAT_HZ;
+        } else {
+            lamp->charge -= lamp->charge < 4 ? lamp->charge : 4;
+        }
+    }
+    tick_lava(game);
+}
+
 void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter *character, unsigned tier)
 {
     combat_start_slice(game, seed, character, PROGRESS_MAP_FOREST, tier);
@@ -458,7 +670,14 @@ void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *char
         weapon = UPGRADE_REVOLVER;
     game->upgrades.level[weapon] = 1;
     refresh_stats(game);
-    start_forest_map(game, seed);
+    if (map == PROGRESS_MAP_GRAVEYARD) {
+        game->forest_active = true;
+        game->forest_seed = seed & INT32_MAX;
+        game->crypt.rng.state = seed ^ 0xa991f467u;
+        enter_crypt(game, CRYPT_NORMAL);
+    } else {
+        start_forest_map(game, seed);
+    }
 }
 
 void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *character)
@@ -555,7 +774,7 @@ CombatVec combat_encounter_position(const Combat *game, unsigned index)
 
 bool combat_next_encounter(const Combat *game, CombatVec *at)
 {
-    if (game->fight_active)
+    if (game->fight_active || game->crypt.area != CRYPT_OUTDOOR)
         return false;
     if (game->map == PROGRESS_MAP_GRAVEYARD) {
         for (unsigned i = 0; i < COMBAT_COFFINS; ++i)
@@ -589,7 +808,7 @@ static bool interact_encounter(Combat *game)
     static const CombatEnemyKind CHAIN[] = {COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST, COMBAT_ENEMY_GHOST_PURPLE,
                                             COMBAT_ENEMY_GHOST_RED, COMBAT_ENEMY_SKELETON_KING};
     static const unsigned CHAIN_HP[] = {2, 3, 4, 6, 8};
-    if (game->fight_active)
+    if (game->fight_active || game->crypt.area != CRYPT_OUTDOOR)
         return false;
     if (game->map == PROGRESS_MAP_GRAVEYARD) {
         for (unsigned i = 0; i < COMBAT_COFFINS; ++i) {
@@ -603,6 +822,18 @@ static bool interact_encounter(Combat *game)
         if (length_squared(subtract(at, game->player)) <= 25)
             return start_fight(game, game->grave_step, at, CHAIN_HP[game->grave_step], CHAIN[game->grave_step]);
     }
+    return false;
+}
+
+bool combat_near_coffin(const Combat *game)
+{
+    if (game->map != PROGRESS_MAP_GRAVEYARD || game->crypt.area != CRYPT_OUTDOOR ||
+        game->fight_active || game->keys == COMBAT_COFFINS)
+        return false;
+    for (unsigned i = 0; i < COMBAT_COFFINS; ++i)
+        if (!(game->coffins_done & (1u << i)) &&
+            length_squared(subtract(combat_encounter_position(game, i), game->player)) <= 25)
+            return true;
     return false;
 }
 
@@ -657,6 +888,15 @@ static void collect_all_xp(Combat *game)
 static void hit_enemy(Combat *game, unsigned target, unsigned damage)
 {
     CombatEnemy *enemy = &game->enemies[target];
+#ifdef COMBAT_OFFLINE
+    if (enemy->kind == COMBAT_ENEMY_OVERTIME_GHOST)
+        return;
+    if (game->crypt.area == CRYPT_BOSS_ROOM && enemy->kind == COMBAT_ENEMY_BOSS && damage != UINT32_MAX) {
+        const unsigned scaled = damage * (100 - combat_crypt_armor(game)) + game->crypt.boss_damage_remainder;
+        damage = scaled / 100;
+        game->crypt.boss_damage_remainder = scaled % 100;
+    }
+#endif
     if (enemy->hp > damage) {
         enemy->hp -= damage;
         return;
@@ -676,6 +916,12 @@ static void hit_enemy(Combat *game, unsigned target, unsigned damage)
         --game->live;
         game->boss_defeated = true;
 #ifdef COMBAT_OFFLINE
+        if (game->crypt.area == CRYPT_BOSS_ROOM) {
+            game->crypt.defeated_at = game->ticks;
+            game->portal_open = true;
+            clear_room(game);
+            return;
+        }
         game->portal_open = game->final_boss || game->stage < game->tier;
 #else
         game->portal_open = true;
@@ -977,6 +1223,11 @@ void combat_tick(Combat *game, CombatInput input)
         game->player.x = fmaxf(-COMBAT_ARENA, fminf(COMBAT_ARENA, game->player.x));
         game->player.z = fmaxf(-COMBAT_ARENA, fminf(COMBAT_ARENA, game->player.z));
     }
+#ifdef COMBAT_OFFLINE
+    tick_crypt(game);
+    if (game->phase != COMBAT_PLAY)
+        return;
+#endif
     float aim = length_squared(input.aim);
     if (aim > 0)
         game->aim = scale(input.aim, 1 / sqrtf(aim));
@@ -988,17 +1239,22 @@ void combat_tick(Combat *game, CombatInput input)
         collect_xp(game);
         if (game->phase != COMBAT_PLAY)
             return;
-        advance_stage_clock(game);
-        if (game->final_swarm) {
-            if (game->swarm_ticks % (COMBAT_HZ / 2) == 0)
-                swarm_spawn(game);
-        } else if (!game->boss_defeated && game->ticks % COMBAT_HZ == 0 && !game->final_boss) {
-            if (game->live < 60)
-                spawn(game);
 #ifdef COMBAT_OFFLINE
-            if (game->map == PROGRESS_MAP_GRAVEYARD)
-                spawn_graveyard_swarm(game);
+        if (game->crypt.area != CRYPT_TIMED && game->crypt.area != CRYPT_BOSS_ROOM)
 #endif
+        {
+            advance_stage_clock(game);
+            if (game->final_swarm) {
+                if (game->swarm_ticks % (COMBAT_HZ / 2) == 0)
+                    swarm_spawn(game);
+            } else if (!game->boss_defeated && game->ticks % COMBAT_HZ == 0 && !game->final_boss) {
+                if (game->live < 60)
+                    spawn(game);
+#ifdef COMBAT_OFFLINE
+                if (game->map == PROGRESS_MAP_GRAVEYARD)
+                    spawn_graveyard_swarm(game);
+#endif
+            }
         }
     }
     chase(game);
@@ -1017,7 +1273,8 @@ void combat_tick(Combat *game, CombatInput input)
 bool combat_can_interact(const Combat *game)
 {
 #ifdef COMBAT_OFFLINE
-    if (game->map == PROGRESS_MAP_GRAVEYARD && game->keys < COMBAT_COFFINS)
+    if (game->map == PROGRESS_MAP_GRAVEYARD &&
+        (game->crypt.area != CRYPT_OUTDOOR || game->keys < COMBAT_COFFINS))
         return false;
 #endif
     return game->phase == COMBAT_PLAY && !game->boss_spawned && length_squared(subtract(game->spawner, game->player)) <= 25;
@@ -1050,11 +1307,17 @@ bool combat_interact(Combat *game)
         enter_final_arena(game);
         return true;
     }
-    if (interact_encounter(game))
+    if (game->phase == COMBAT_PLAY && interact_encounter(game))
         return true;
 #endif
     if (!combat_can_interact(game))
         return false;
+#ifdef COMBAT_OFFLINE
+    if (game->map == PROGRESS_MAP_GRAVEYARD) {
+        enter_crypt(game, CRYPT_TIMED);
+        return true;
+    }
+#endif
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->enemies[i].hp)
             continue;
@@ -1067,7 +1330,11 @@ bool combat_interact(Combat *game)
 
 bool combat_can_exit(const Combat *game)
 {
-    return game->phase == COMBAT_PLAY && game->portal_open && length_squared(subtract(game->spawner, game->player)) <= 25;
+    bool open = game->portal_open;
+#ifdef COMBAT_OFFLINE
+    open |= game->crypt.area == CRYPT_NORMAL || game->crypt.area == CRYPT_TIMED;
+#endif
+    return game->phase == COMBAT_PLAY && open && length_squared(subtract(game->spawner, game->player)) <= 25;
 }
 
 bool combat_exit(Combat *game)
@@ -1075,7 +1342,11 @@ bool combat_exit(Combat *game)
     if (!combat_can_exit(game))
         return false;
 #ifdef COMBAT_OFFLINE
-    if (game->final_boss) {
+    if (game->crypt.area == CRYPT_NORMAL || game->crypt.area == CRYPT_TIMED) {
+        enter_crypt(game, game->crypt.area == CRYPT_NORMAL ? CRYPT_OUTDOOR : CRYPT_BOSS_ROOM);
+        return true;
+    }
+    if (game->final_boss || game->crypt.area == CRYPT_BOSS_ROOM) {
         game->phase = COMBAT_EXITED;
         return true;
     }
@@ -1110,6 +1381,10 @@ bool combat_harness_teleport(Combat *game, CombatVec position)
 #ifdef COMBAT_FOREST_RUN
     if (!game->forest_active || !forest_can_move(&game->forest, position.x, position.z, position.x, position.z))
         return false;
+#ifdef COMBAT_OFFLINE
+    if (game->crypt.area != CRYPT_OUTDOOR && forest_surface(&game->forest, position.x, position.z) > 0)
+        return false;
+#endif
     game->player = position;
 #ifdef COMBAT_OFFLINE
     land_on_surface(game);

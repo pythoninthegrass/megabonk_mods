@@ -100,7 +100,7 @@ static bool store_offline_progress(CombatView *view, const ForestProgress *progr
     return !view->save_failed;
 }
 
-static void remember_quest(CombatView *view, uint32_t quest)
+static void remember_progress_flag(CombatView *view, uint32_t quest)
 {
     if (!(view->progress.flags & quest)) {
         view->progress.flags |= quest;
@@ -176,7 +176,7 @@ static void press_interact(CombatView *view)
 #ifdef COMBAT_OFFLINE
     if (combat_exit(&game) &&
         forest_progress_desert_quest_met(game.character == &COMBAT_CL4NK, game.map, game.tier, game.stage))
-        remember_quest(view, FOREST_DESERT_QUEST);
+        remember_progress_flag(view, FOREST_DESERT_QUEST);
 #else
     (void)view;
     combat_exit(&game);
@@ -393,10 +393,12 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
 #ifdef COMBAT_FOREST_RUN
 #ifdef COMBAT_OFFLINE
     if (was_running && game.forest_active && game.map == PROGRESS_MAP_FOREST && game.stage == 0 && game.boss_defeated)
-        remember_quest(view, FOREST_CL4NK_QUEST);
+        remember_progress_flag(view, FOREST_CL4NK_QUEST);
     if (was_running && game.forest_active &&
         forest_progress_graveyard_quest_met(game.map, game.tier, game.grave_boss_defeated))
-        remember_quest(view, GRAVEYARD_QUEST);
+        remember_progress_flag(view, GRAVEYARD_QUEST);
+    if (was_running && game.crypt.area == CRYPT_BOSS_ROOM && game.boss_defeated)
+        remember_progress_flag(view, GRAVEYARD_CLEAR);
 #endif
     if (was_running && game.forest_active && (game.phase == COMBAT_DEFEAT || game.phase == COMBAT_EXITED)) {
 #ifndef COMBAT_DESKTOP
