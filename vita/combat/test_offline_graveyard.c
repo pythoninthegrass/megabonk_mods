@@ -34,10 +34,18 @@ static void win_coffin(Combat *game, unsigned coffin)
 {
     game->player = combat_encounter_position(game, coffin);
     assert(combat_interact(game));
-    unsigned slot = find_slot(game, COMBAT_ENEMY_SKELETON_KING);
-    if (slot == COMBAT_CAPACITY)
-        slot = find_slot(game, COMBAT_ENEMY_GHOSTHAM);
-    defeat_slot(game, slot);
+    static const unsigned hp[] = {1100, 2250, 5500, 9000};
+    assert(game->fight_active);
+    assert(game->enemies[game->fight_slot].hp == lroundf(hp[game->keys] * game->character->weapon.damage / 10));
+    if (game->keys == 1) {
+        game->shield = 1;
+        game->hit_cooldown = 0;
+        game->cooldown = COMBAT_HZ;
+        const unsigned health = game->health;
+        combat_tick(game, (CombatInput){0});
+        assert(game->shield == 0 && game->health == health - 1);
+    }
+    defeat_slot(game, game->fight_slot);
 }
 
 static void graveyard_loads_with_the_960_second_clock_and_the_ghost_pool(void)
@@ -159,11 +167,7 @@ static void four_coffins_each_hold_a_miniboss_fight_that_drops_one_key(void)
             assert(!combat_interact(&game));
             game.player = combat_encounter_position(&game, coffin);
         }
-        unsigned slot = find_slot(&game, COMBAT_ENEMY_SKELETON_KING);
-        if (slot == COMBAT_CAPACITY)
-            slot = find_slot(&game, COMBAT_ENEMY_GHOSTHAM);
-        assert(slot < COMBAT_CAPACITY);
-        defeat_slot(&game, slot);
+        defeat_slot(&game, game.fight_slot);
         assert(game.keys == coffin + 1);
         assert(!combat_interact(&game));
     }
@@ -187,7 +191,7 @@ static void the_four_key_crypt_starts_its_timer_only_at_the_trigger(void)
     for (unsigned coffin = 0; coffin < COMBAT_COFFINS; ++coffin) {
         game.player = game.spawner;
         assert(!combat_interact(&game) && !game.boss_spawned);
-        win_coffin(&game, coffin);
+        win_coffin(&game, COMBAT_COFFINS - 1 - coffin);
     }
     game.player = game.spawner;
     assert(combat_interact(&game) && game.crypt.area == CRYPT_TIMED && !game.boss_spawned);
@@ -219,7 +223,7 @@ static void the_four_key_crypt_starts_its_timer_only_at_the_trigger(void)
     assert(game.boss_spawned);
     const unsigned boss = find_slot(&game, COMBAT_ENEMY_BOSS);
     assert(boss < COMBAT_CAPACITY);
-    assert(game.enemies[boss].hp == (unsigned)lroundf(2.5f * COMBAT_OFFLINE_BOSS_HP * COMBAT_SIR_OOFIE.weapon.damage));
+    assert(game.enemies[boss].hp == (unsigned)lroundf(500000 * COMBAT_SIR_OOFIE.weapon.damage / 10));
 
     static const unsigned armor[] = {99, 95, 80, 60, 0};
     assert(combat_crypt_armor(&game) == armor[0] && combat_crypt_shields(&game) == 4);
@@ -313,8 +317,34 @@ static void every_encounter_cell_is_reachable_on_many_seeds(void)
     }
 }
 
+static void miniboss_timeline_is_independent_of_coffin_keys(void)
+{
+    static const unsigned seconds[] = {180, 420, 600, 780};
+    Combat game = {0};
+    start_graveyard(&game, 1);
+    unsigned previous = COMBAT_ENEMY_KIND_COUNT;
+    for (unsigned event = 0; event < 4; ++event) {
+        game.ticks = seconds[event] * COMBAT_HZ - 2;
+        combat_tick(&game, (CombatInput){0});
+        assert(find_slot(&game, COMBAT_ENEMY_SKELETON_KING) == COMBAT_CAPACITY);
+        assert(find_slot(&game, COMBAT_ENEMY_GHOSTHAM) == COMBAT_CAPACITY);
+        combat_tick(&game, (CombatInput){0});
+        unsigned slot = find_slot(&game, COMBAT_ENEMY_SKELETON_KING);
+        if (slot == COMBAT_CAPACITY)
+            slot = find_slot(&game, COMBAT_ENEMY_GHOSTHAM);
+        assert(slot < COMBAT_CAPACITY);
+        assert(game.enemies[slot].hp == lroundf(320 * COMBAT_SIR_OOFIE.weapon.damage / 10));
+        if (event % 2)
+            assert(game.enemies[slot].kind != previous);
+        previous = game.enemies[slot].kind;
+        defeat_slot(&game, slot);
+        assert(!game.keys && !game.fight_active && !game.boss_defeated);
+    }
+}
+
 int main(void)
 {
+    miniboss_timeline_is_independent_of_coffin_keys();
     normal_crypt_has_a_reachable_exit_and_hides_the_keys();
     graveyard_loads_with_the_960_second_clock_and_the_ghost_pool();
     ordinary_cards_first_change_at_one_minute();

@@ -126,6 +126,8 @@ static const SpriteSlot enemy_sprites[] = {
     [COMBAT_ENEMY_GHOUL] = SPRITE_GHOUL,
     [COMBAT_ENEMY_SKELETON_ARMORED] = SPRITE_SKELETON_ARMORED,
     [COMBAT_ENEMY_OVERTIME_GHOST] = SPRITE_COUNT,
+    [COMBAT_ENEMY_MINIBOSS_GOLEM_SAND] = SPRITE_COUNT,
+    [COMBAT_ENEMY_MINIBOSS_SCORPION] = SPRITE_SCORPION,
 };
 
 static const struct {
@@ -611,6 +613,8 @@ static unsigned enemy_color(const CombatEnemy *enemy)
     case COMBAT_ENEMY_SKELETON: return 0xffd0dedc;
     case COMBAT_ENEMY_GHOUL: return 0xff775ca0;
     case COMBAT_ENEMY_SKELETON_ARMORED: return 0xff9b8a70;
+    case COMBAT_ENEMY_MINIBOSS_GOLEM_SAND: return 0xffbc905b;
+    case COMBAT_ENEMY_MINIBOSS_SCORPION: return 0xffaf5744;
     case COMBAT_ENEMY_OVERTIME_GHOST: return 0xffde68ed;
     default: return enemy->hp > 1 ? 0xff6137d8 : 0xff4642f5;
     }

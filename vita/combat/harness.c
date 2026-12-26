@@ -99,6 +99,8 @@ static const char *enemy_name(CombatEnemyKind kind)
         [COMBAT_ENEMY_GHOUL] = "ghoul",
         [COMBAT_ENEMY_SKELETON_ARMORED] = "skeleton-armored",
         [COMBAT_ENEMY_OVERTIME_GHOST] = "overtime-ghost",
+        [COMBAT_ENEMY_MINIBOSS_GOLEM_SAND] = "miniboss-golem-sand",
+        [COMBAT_ENEMY_MINIBOSS_SCORPION] = "miniboss-scorpion",
     };
     return (unsigned)kind < COMBAT_ENEMY_KIND_COUNT && names[kind] ? names[kind] : "unknown";
 }

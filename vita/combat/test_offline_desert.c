@@ -98,7 +98,7 @@ static void desert_tier_two_portal_keeps_the_run_and_the_map_and_changes_the_clo
             assert(game.enemies[i].kind == COMBAT_ENEMY_MUMMY);
 }
 
-static void desert_last_stage_boss_scales_like_the_forest_and_opens_no_portal(void)
+static void desert_last_stage_boss_uses_pharaoh_stats_and_opens_no_portal(void)
 {
     Combat game = {0};
     combat_start_slice(&game, 495261, &COMBAT_CL4NK, PROGRESS_MAP_DESERT, 1);
@@ -108,7 +108,7 @@ static void desert_last_stage_boss_scales_like_the_forest_and_opens_no_portal(vo
     game.player = game.spawner;
     assert(combat_interact(&game));
     assert(game.enemies[find_boss(&game)].hp ==
-           (unsigned)lroundf(2.5f * COMBAT_OFFLINE_BOSS_HP * COMBAT_CL4NK.weapon.damage));
+           (unsigned)lroundf(8000 * COMBAT_CL4NK.weapon.damage / 10));
     kill_boss(&game);
     assert(!game.portal_open && game.stage == 1 && game.boss_defeated);
 }
@@ -125,14 +125,41 @@ static void desert_runs_use_the_desert_terrain_and_forest_runs_do_not(void)
     assert(!memcmp(forest.forest.tiles, expected_forest.tiles, sizeof forest.forest.tiles));
 }
 
+static void desert_minibosses_spawn_once_at_each_stages_events(void)
+{
+    static const unsigned seconds[][2] = {{180, 480}, {120, 420}, {90, 300}};
+    for (unsigned stage = 0; stage < 3; ++stage) {
+        Combat game = {0};
+        combat_start_slice(&game, 495261, &COMBAT_SIR_OOFIE, PROGRESS_MAP_DESERT, 2);
+        game.stage = stage;
+        unsigned previous = COMBAT_ENEMY_KIND_COUNT;
+        for (unsigned event = 0; event < 2; ++event) {
+            const unsigned live = game.live;
+            game.ticks = seconds[stage][event] * COMBAT_HZ - 2;
+            combat_tick(&game, (CombatInput){0});
+            assert(game.live == live);
+            combat_tick(&game, (CombatInput){0});
+            assert(game.live == live + 2);
+            const CombatEnemy boss = game.enemies[live];
+            assert(boss.kind == COMBAT_ENEMY_MINIBOSS_GOLEM_SAND || boss.kind == COMBAT_ENEMY_MINIBOSS_SCORPION);
+            assert(boss.hp == lroundf(250 * COMBAT_SIR_OOFIE.weapon.damage / 10));
+            assert(boss.kind != previous && !game.boss_spawned && !game.fight_active);
+            previous = boss.kind;
+            combat_tick(&game, (CombatInput){0});
+            assert(game.live == live + 2);
+        }
+    }
+}
+
 int main(void)
 {
+    desert_minibosses_spawn_once_at_each_stages_events();
     desert_runs_use_the_desert_terrain_and_forest_runs_do_not();
     forest_runs_stay_on_the_forest_map();
     desert_tier_one_loads_with_a_mummy_pool_and_the_desert_clock();
     desert_scorpions_join_the_pool_at_each_stages_scorpion_swarm();
     desert_tier_one_boss_opens_no_portal();
     desert_tier_two_portal_keeps_the_run_and_the_map_and_changes_the_clock();
-    desert_last_stage_boss_scales_like_the_forest_and_opens_no_portal();
+    desert_last_stage_boss_uses_pharaoh_stats_and_opens_no_portal();
     return 0;
 }

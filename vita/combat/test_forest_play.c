@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 
-#define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "failed: %s\n", #expr); exit(1); } } while (0)
+#define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "%s:%d: failed: %s\n", __FILE__, __LINE__, #expr); exit(1); } } while (0)
 
 // 2x2 opaque fixture: (0,0) red, (1,0) green, (0,1) blue, (1,1) yellow.
 static const unsigned char fixture_png[] = {
@@ -483,16 +483,16 @@ static void check_desert_route(const char *save, Combat *game)
     CHECK(quest.progress.flags & GRAVEYARD_QUEST);
 }
 
+static const CombatEnemyKind coffin_kinds[] = {
+    COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST, COMBAT_ENEMY_GHOST_PURPLE, COMBAT_ENEMY_GHOST_RED,
+};
+
 static void defeat_encounter_enemy(CombatView *view, Combat *game, CombatEnemyKind kind)
 {
-    unsigned slot = COMBAT_CAPACITY;
-    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
-        const bool match = game->enemies[i].hp && game->enemies[i].kind == kind;
-        game->enemies[i].hp = match;
-        if (match)
-            slot = i;
-    }
-    CHECK(slot < COMBAT_CAPACITY);
+    CHECK(game->fight_active && game->enemies[game->fight_slot].kind == kind);
+    const unsigned slot = game->fight_slot;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        game->enemies[i].hp = i == slot;
     game->enemies[slot].position = (CombatVec){game->player.x + 0.8f * game->aim.x, game->player.z + 0.8f * game->aim.z};
     game->live = 1;
     game->cooldown = 0;
@@ -520,31 +520,42 @@ static void check_graveyard_route(const char *save, Combat *game)
         game->player = combat_encounter_position(game, coffin);
         tap(&view, SDLK_e);
         CHECK(game->fight_active);
-        defeat_encounter_enemy(&view, game, coffin % 2 ? COMBAT_ENEMY_GHOSTHAM : COMBAT_ENEMY_SKELETON_KING);
+        defeat_encounter_enemy(&view, game, coffin_kinds[coffin]);
         CHECK(game->keys == coffin + 1);
     }
     game->player = game->spawner;
     tap(&view, SDLK_e);
-    CHECK(game->boss_spawned);
-    while (game->phase == COMBAT_UPGRADE)
-        CHECK(combat_choose(game, 0));
+    CHECK(game->crypt.area == CRYPT_TIMED && !game->boss_spawned);
     lose_run(&view, game);
     CHECK(!(view.progress.flags & GRAVEYARD_CLEAR));
 
     tap(&view, SDLK_RETURN);
     CHECK(game->map == PROGRESS_MAP_GRAVEYARD && game->keys == 0);
+    CHECK(game->crypt.area == CRYPT_NORMAL);
+    game->player = game->spawner;
+    tap(&view, SDLK_e);
     for (unsigned coffin = 0; coffin < COMBAT_COFFINS; ++coffin) {
         game->player = combat_encounter_position(game, coffin);
         tap(&view, SDLK_e);
-        defeat_encounter_enemy(&view, game, coffin % 2 ? COMBAT_ENEMY_GHOSTHAM : COMBAT_ENEMY_SKELETON_KING);
+        defeat_encounter_enemy(&view, game, coffin_kinds[coffin]);
     }
     game->player = game->spawner;
     tap(&view, SDLK_e);
+    CHECK(game->crypt.area == CRYPT_TIMED);
+    game->player = game->spawner;
+    tap(&view, SDLK_e);
+    CHECK(game->crypt.area == CRYPT_BOSS_ROOM && !game->boss_spawned);
+    for (unsigned i = 0; i < 3 * COMBAT_HZ && !game->boss_spawned; ++i)
+        CHECK(desktop_step(&view, 17000));
+    CHECK(game->boss_spawned);
+    for (unsigned i = 0; i < CRYPT_LAMPS; ++i)
+        game->crypt.lamps[i].remaining = COMBAT_HZ;
+    game->player = (CombatVec){60, 53};
     defeat_boss(&view, game);
-    CHECK(!game->portal_open);
-    while (game->phase == COMBAT_UPGRADE)
-        CHECK(combat_choose(game, 0));
-    lose_run(&view, game);
+    CHECK(game->portal_open);
+    game->player = game->spawner;
+    tap(&view, SDLK_e);
+    CHECK(game->phase == COMBAT_EXITED);
     CHECK(view.progress.flags & GRAVEYARD_CLEAR);
     CombatView reloaded = {0};
     combat_view_load_progress(&reloaded);
@@ -566,6 +577,8 @@ static void check_grave_chain_route(const char *save, Combat *game)
     for (unsigned step = 0; step < COMBAT_GRAVE_STEPS; ++step) {
         CHECK(!(view.progress.flags & GRAVEYARD_QUEST));
         game->player = combat_encounter_position(game, step);
+        game->cooldown = COMBAT_HZ;
+        game->dagger_pending = 0;
         tap(&view, SDLK_e);
         CHECK(game->fight_active);
         defeat_encounter_enemy(&view, game, CHAIN[step]);
