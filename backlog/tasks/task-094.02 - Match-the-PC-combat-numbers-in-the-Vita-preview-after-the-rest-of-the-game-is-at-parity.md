@@ -1,9 +1,12 @@
 ---
 id: TASK-094.02
-title: Decide and apply stock runtime enemy scaling in the Vita preview
+title: >-
+  Match the PC combat numbers in the Vita preview after the rest of the game is
+  at parity
 status: To Do
 assignee: []
 created_date: '2026-12-26T22:04:47Z'
+updated_date: '2026-12-26T22:08:01Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -12,14 +15,16 @@ dependencies: []
 documentation:
   - docs/vita-offline.md
 parent_task_id: TASK-094
-priority: medium
+priority: low
 ordinal: 406000
 ---
 
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-The Vita preview converts base EnemyData stats and applies none of the pinned build's runtime scaling, so later stages are far easier than stock. Stock also scales the player's weapons and HP through a run, which the preview only partly does, so copying enemy multipliers alone would likely make the preview unwinnable. The work starts with a decision from the owner on how far to follow stock.
+Decided by the owner: the Vita preview will follow the pinned PC build's implementation numbers, and this work waits until the rest of the game is at parity. Do not start it while the port's content and systems under TASK-084.05 (characters, weapons, tomes, items, passives, shop, quests, maps and encounters) are still incomplete, because stock enemy scaling assumes stock player power and would likely make the current preview unwinnable.
+
+The preview converts base EnemyData stats, applies none of the runtime scaling, and uses its own values for parts of combat and player progression, so later stages are far easier than stock.
 
 Static reading of the pinned Windows GameAssembly (SHA-256 4350a7ae25ba7aec35677c213fdceabbb638676bb00ab59131d7d9c37b6e3d9e), stage index zero-based:
 - EnemyStats.GetHp (RVA 0x41B5E0): base HP x RunConfig tier factor (0.8 / 0.95 / 1.05; Graveyard 1.05) x (1 + additions + 1.1 x Difficulty) x EnemyHpMultiplier; elite, challenge and boss factors also apply. Bosses get x2.5 at stage index 1 and x5 at index 2.
@@ -34,11 +39,12 @@ At Tier 3, stage index 2, zero Difficulty and before time terms, this gives Phar
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 HP, damage and speed scaling are measured in the running PC game at each stage index for ordinary enemies and bosses, including the time-based terms, without writing to a real save
-- [ ] #2 The owner's choice of which stock factors the preview follows, and how player power keeps pace, is recorded before preview code changes
-- [ ] #3 The preview applies the chosen scaling, with host fixtures written red first
-- [ ] #4 A played run shows the chosen difficulty can be completed, with harness-assisted checks labeled
-- [ ] #5 docs/vita-offline.md states the stock formulas and where the preview differs
+- [ ] #1 The rest of the port is at parity before this work starts, with the evidence for that recorded here
+- [ ] #2 Enemy HP, damage and speed scaling are measured in the running PC game at each stage index for ordinary enemies and bosses, including the time-based terms, without writing to a real save
+- [ ] #3 Enemy scaling and player combat numbers in the preview match the pinned PC build, with host fixtures written red first
+- [ ] #4 Each preview value that still differs from the PC is listed in docs/vita-offline.md with its reason
+- [ ] #5 A played run shows the matched difficulty can be completed, with harness-assisted checks labeled
+- [ ] #6 docs/vita-offline.md states the stock formulas the preview follows
 <!-- AC:END -->
 
 ## Definition of Done
