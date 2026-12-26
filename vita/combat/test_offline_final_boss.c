@@ -51,9 +51,6 @@ static void final_stage_portal_is_usable_on_arrival(void)
     assert(game.final_boss && game.phase == COMBAT_PLAY && !game.boss_defeated);
     const unsigned boss = find_boss(&game);
     assert(boss < COMBAT_CAPACITY);
-    assert(game.enemies[boss].hp ==
-           (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * COMBAT_OFFLINE_FINAL_BOSS_SCALE) *
-               (unsigned)COMBAT_SIR_OOFIE.weapon.damage);
     assert(!game.portal_open && !game.final_swarm);
 }
 
@@ -114,8 +111,76 @@ static void final_arena_has_no_swarm_and_no_regular_spawns(void)
     assert(game.live == 1 && find_boss(&game) < COMBAT_CAPACITY);
 }
 
+static unsigned enter_final_arena_from_stage_three(Combat *game, const CombatCharacter *character)
+{
+    combat_start_forest_tier(game, 37, character, 2);
+    for (unsigned stage = 0; stage < 2; ++stage) {
+        kill_boss(game);
+        game->player = game->spawner;
+        assert(combat_exit(game) && game->stage == stage + 1);
+    }
+    game->player = game->spawner;
+    assert(combat_interact(game) && game->final_boss);
+    const unsigned boss = find_boss(game);
+    assert(boss < COMBAT_CAPACITY);
+    return boss;
+}
+
+static void final_arena_boss_has_the_stage_three_boss_health(void)
+{
+    Combat game = {0};
+    unsigned boss = enter_final_arena_from_stage_three(&game, &COMBAT_SIR_OOFIE);
+    assert(game.enemies[boss].hp == 11000);
+    boss = enter_final_arena_from_stage_three(&game, &COMBAT_CL4NK);
+    assert(game.enemies[boss].hp == 5000);
+}
+
+static void final_arena_boss_walks_at_the_stage_three_boss_speed(void)
+{
+    Combat game = {0};
+    const unsigned boss = enter_final_arena_from_stage_three(&game, &COMBAT_SIR_OOFIE);
+    const CombatVec start = {game.player.x + 1.0f, game.player.z};
+    game.enemies[boss].position = start;
+    combat_tick(&game, (CombatInput){0});
+    const float walked = hypotf(start.x - game.enemies[boss].position.x, start.z - game.enemies[boss].position.z);
+    assert(fabsf(walked - 3.0f / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT)) < 0.0001f);
+}
+
+static void final_arena_boss_contact_costs_one_hit(void)
+{
+    Combat game = {0};
+    const unsigned boss = enter_final_arena_from_stage_three(&game, &COMBAT_SIR_OOFIE);
+    game.enemies[boss].position = game.player;
+    game.hit_cooldown = 0;
+    game.shield = 0;
+    const unsigned health = game.health;
+    combat_tick(&game, (CombatInput){0});
+    assert(health - game.health == 1);
+}
+
+static void earlier_stage_bosses_keep_graybox_health(void)
+{
+    static const unsigned health[] = {88, 220};
+    Combat game = {0};
+    combat_start_forest_tier(&game, 41, &COMBAT_SIR_OOFIE, 2);
+    for (unsigned stage = 0; stage < 2; ++stage) {
+        game.player = game.spawner;
+        assert(combat_interact(&game));
+        assert(game.enemies[find_boss(&game)].hp == health[stage]);
+        game.enemies[find_boss(&game)].hp = 0;
+        game.boss_spawned = false;
+        kill_boss(&game);
+        game.player = game.spawner;
+        assert(combat_exit(&game));
+    }
+}
+
 int main(void)
 {
+    final_arena_boss_has_the_stage_three_boss_health();
+    final_arena_boss_walks_at_the_stage_three_boss_speed();
+    final_arena_boss_contact_costs_one_hit();
+    earlier_stage_bosses_keep_graybox_health();
     final_stage_portal_is_usable_on_arrival();
     final_arena_keeps_the_run_progress();
     final_boss_death_opens_the_victory_exit();

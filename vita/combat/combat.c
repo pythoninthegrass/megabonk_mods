@@ -296,6 +296,7 @@ static const EncounterStats TIMELINE_MINIBOSS_STATS[] = {
 
 static const EncounterStats DESERT_BOSSES[] = {{8000, 40, 7}, {8000, 40, 7}, {8000, 40, 3}};
 static const EncounterStats GHOST_KING = {500000, 40, 10};
+static const EncounterStats FOREST_STAGE_3_BOSS = {10000, 22, 3};
 
 static const EncounterStats *stage_boss_stats(const Combat *game)
 {
@@ -303,7 +304,7 @@ static const EncounterStats *stage_boss_stats(const Combat *game)
     if (game->map == PROGRESS_MAP_DESERT)
         return &DESERT_BOSSES[game->stage];
     if (game->final_boss)
-        return NULL;
+        return &FOREST_STAGE_3_BOSS;
     if (game->map == PROGRESS_MAP_GRAVEYARD)
         return &GHOST_KING;
     return NULL;
@@ -1420,8 +1421,6 @@ static float boss_hp(const Combat *game)
     const EncounterStats *stats = stage_boss_stats(game);
     if (stats)
         return pc_hp_in_base_hits(stats->hp);
-    if (game->final_boss)
-        return (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * COMBAT_OFFLINE_FINAL_BOSS_SCALE);
     return (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * STAGE_SCALE[game->stage < 2 ? game->stage : 1]);
 #else
     (void)game;
