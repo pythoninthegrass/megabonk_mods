@@ -817,7 +817,9 @@ int main(int argc, char **argv)
         if (raised >= 0) {
             game->player.x = forest_center_x(raised);
             game->player.z = forest_center_z(raised);
+#ifdef COMBAT_OFFLINE
             game->player_height = forest_surface(&game->forest, game->player.x, game->player.z);
+#endif
         }
         CHECK(desktop_step(&view, 0));
         const float base = forest_surface(&game->forest, game->player.x, game->player.z);
