@@ -64,6 +64,7 @@ typedef struct {
 #ifdef COMBAT_OFFLINE
     bool perspective, clip;
     CameraPose pose;
+    const DesertMap *desert;
 #endif
 #ifdef COMBAT_FOREST_RUN
     const ForestMap *forest;
@@ -160,10 +161,16 @@ enum {
 #endif
 #ifdef COMBAT_OFFLINE
     CLIP_VERTICES = FOREST_VERTICES / 2,
+    // Cells per side of a Desert terrain block, and the blocks per side that cover the grid.
+    DESERT_BLOCK = 16,
+    DESERT_BLOCKS = (DESERT_SIDE - 1) / DESERT_BLOCK,
+    DESERT_GROUND_VERTICES = 48000,
 #else
     CLIP_VERTICES = 0,
+    DESERT_GROUND_VERTICES = 0,
 #endif
-    MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 + FOREST_VERTICES + DAGGER_VERTICES + CLIP_VERTICES,
+    MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 + FOREST_VERTICES + DAGGER_VERTICES + CLIP_VERTICES +
+                   DESERT_GROUND_VERTICES,
     SCENE_VERTEX_BOUND = 4 * GROUND_RADIUS * GROUND_RADIUS * QUAD_VERTICES +
                          (3 * TREE_COUNT + 2 * COMBAT_CAPACITY + 3) * BOX_VERTICES + QUAD_VERTICES,
 };
@@ -293,6 +300,10 @@ static const char *map_tag(ProgressMap map)
 
 static float terrain_height(const Scene *scene, CombatVec p)
 {
+#ifdef COMBAT_OFFLINE
+    if (scene->desert)
+        return desert_surface(scene->desert, p.x, p.z);
+#endif
 #ifdef COMBAT_FOREST_RUN
     if (scene->forest)
         return forest_surface(scene->forest, p.x, p.z);
@@ -303,6 +314,21 @@ static float terrain_height(const Scene *scene, CombatVec p)
     return 0;
 }
 
+// Whether the ground is a map's own terrain, not the flat arena plane.
+static bool has_terrain(const Scene *scene)
+{
+#ifdef COMBAT_OFFLINE
+    if (scene->desert)
+        return true;
+#endif
+#ifdef COMBAT_FOREST_RUN
+    return scene->forest;
+#else
+    (void)scene;
+    return false;
+#endif
+}
+
 #ifdef COMBAT_OFFLINE
 static void offline_pose(const Combat *game, const CombatView *view, CameraPose *pose)
 {
@@ -311,8 +337,18 @@ static void offline_pose(const Combat *game, const CombatView *view, CameraPose 
     if (game->forest_active)
         ground = fmaxf(game->player_height, forest_surface(&game->forest, game->player.x, game->player.z));
 #endif
+    if (game->desert_active)
+        ground = fmaxf(game->player_height, desert_surface(&game->desert, game->player.x, game->player.z));
     camera_pose((CameraVec){game->player.x, ground, game->player.z}, view->yaw, camera_pitch(view->pitch_offset),
         (float)game->run_ticks / COMBAT_HZ, CAMERA_PC_UNITS_PER_WORLD, pose);
+    if (!game->desert_active)
+        return;
+    // Terrain between the head and the eye pulls the camera in front of it.
+    const float head[3] = {game->player.x, ground + CAMERA_HEAD_HEIGHT / CAMERA_PC_UNITS_PER_WORLD, game->player.z};
+    const float eye[3] = {pose->eye.x, pose->eye.y, pose->eye.z};
+    const float clear = fmaxf(0.1f, desert_clear_fraction(&game->desert, head, eye, 1 / CAMERA_PC_UNITS_PER_WORLD));
+    pose->eye = (CameraVec){head[0] + (eye[0] - head[0]) * clear, head[1] + (eye[1] - head[1]) * clear,
+                            head[2] + (eye[2] - head[2]) * clear};
 }
 
 bool render_world_to_screen(const Combat *game, const CombatView *view, float x, float y, float z, float *sx, float *sy)
@@ -573,6 +609,137 @@ static void forest_ground(Scene *scene)
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+typedef struct {
+    int column, row, stride;
+    float distance;
+} DesertBlock;
+
+// Full detail around the player, halving with distance from the block's nearest point.
+static int desert_stride(const DesertMap *map, CombatVec player, int block_column, int block_row)
+{
+    const float left = desert_column_x(map, block_column * DESERT_BLOCK);
+    const float right = desert_column_x(map, (block_column + 1) * DESERT_BLOCK);
+    const float top = desert_row_z(map, block_row * DESERT_BLOCK);
+    const float bottom = desert_row_z(map, (block_row + 1) * DESERT_BLOCK);
+    const float dx = fmaxf(0, fmaxf(left - player.x, player.x - right));
+    const float dz = fmaxf(0, fmaxf(top - player.z, player.z - bottom));
+    const float distance = sqrtf(dx * dx + dz * dz);
+    return distance < 8 ? 1 : distance < 40 ? 2 : distance < 90 ? 4 : 8;
+}
+
+static int snap(int along, int coarse)
+{
+    const int back = along % coarse;
+    return back * 2 < coarse ? along - back : along + coarse - back;
+}
+
+// A vertex on an edge shared with a coarser block moves onto that block's nearest vertex, so no crack opens.
+static Point desert_vertex(const DesertMap *map, const DesertBlock *block, const int neighbors[4], int column, int row)
+{
+    int u = column - block->column * DESERT_BLOCK, v = row - block->row * DESERT_BLOCK;
+    if ((u == 0 || u == DESERT_BLOCK) && neighbors[u ? 1 : 0] > block->stride)
+        v = snap(v, neighbors[u ? 1 : 0]);
+    if ((v == 0 || v == DESERT_BLOCK) && neighbors[v ? 3 : 2] > block->stride)
+        u = snap(u, neighbors[v ? 3 : 2]);
+    column = block->column * DESERT_BLOCK + u;
+    row = block->row * DESERT_BLOCK + v;
+    return (Point){desert_column_x(map, column), map->height[column + row * DESERT_SIDE] / CAMERA_PC_UNITS_PER_WORLD,
+                   desert_row_z(map, row)};
+}
+
+static unsigned desert_color(const Scene *scene, Point a, Point b, Point c, Point d, int column, int row, int stride)
+{
+    const float run = desert_column_x(scene->desert, column + stride) - desert_column_x(scene->desert, column);
+    const float slope_x = (b.y - a.y + c.y - d.y) / (2 * run), slope_z = (d.y - a.y + c.y - b.y) / (2 * run);
+    // Light from the upper west, so faces read apart without textures.
+    const float lit = (0.5f * slope_x + 0.75f + 0.43f * slope_z) / sqrtf(slope_x * slope_x + slope_z * slope_z + 1);
+    const bool checker = stride < 8 && ((column / 4 + row / 4) & 1);
+    return shade(checker ? scene->palette->ground_b : scene->palette->ground_a,
+                 (unsigned)(140 + 115 * fmaxf(0, fminf(1, lit))));
+}
+
+static void desert_block_ground(Scene *scene, const DesertBlock *block, const int neighbors[4])
+{
+    const DesertMap *map = scene->desert;
+    const int stride = block->stride, cells = DESERT_BLOCK / stride;
+    // Cells are emitted far to near along the view, for renderers without a depth test.
+    const bool by_row = fabsf(scene->pose.forward.z) >= fabsf(scene->pose.forward.x);
+    for (int i = 0; i < cells; ++i) {
+        for (int j = 0; j < cells; ++j) {
+            int u = by_row ? j : i, v = by_row ? i : j;
+            u = scene->pose.forward.x > 0 ? cells - 1 - u : u;
+            v = scene->pose.forward.z > 0 ? cells - 1 - v : v;
+            const int column = block->column * DESERT_BLOCK + u * stride, row = block->row * DESERT_BLOCK + v * stride;
+            Point corners[4];
+            for (int k = 0; k < 4; ++k) {
+                const int c = column + (k == 1 || k == 2 ? stride : 0), r = row + (k >= 2 ? stride : 0);
+                corners[k] = desert_vertex(map, block, neighbors, c, r);
+            }
+            // The first and third corners are the mesh's own diagonal.
+            quad(scene, corners[0], corners[1], corners[2], corners[3],
+                 desert_color(scene, corners[0], corners[1], corners[2], corners[3], column, row, stride));
+        }
+    }
+}
+
+static bool desert_block_in_view(const Scene *scene, int block_column, int block_row)
+{
+    const DesertMap *map = scene->desert;
+    float low = INFINITY, high = -INFINITY;
+    for (int row = block_row * DESERT_BLOCK; row <= (block_row + 1) * DESERT_BLOCK; ++row) {
+        for (int column = block_column * DESERT_BLOCK; column <= (block_column + 1) * DESERT_BLOCK; ++column) {
+            const float height = map->height[column + row * DESERT_SIDE];
+            low = fminf(low, height);
+            high = fmaxf(high, height);
+        }
+    }
+    const float left = desert_column_x(map, block_column * DESERT_BLOCK);
+    const float top = desert_row_z(map, block_row * DESERT_BLOCK);
+    const float half = (desert_column_x(map, (block_column + 1) * DESERT_BLOCK) - left) / 2;
+    const float rise = (high - low) / (2 * CAMERA_PC_UNITS_PER_WORLD);
+    const float radius = sqrtf(2 * half * half + rise * rise);
+    const ViewPoint center =
+        view_point(&scene->pose, (Point){left + half, low / CAMERA_PC_UNITS_PER_WORLD + rise, top + half});
+    const float spread = CAMERA_WIDTH / 2.0f / scene->pose.focal;
+    return center.depth + radius >= scene->pose.near &&
+           fabsf(center.side) - radius <= (center.depth + radius) * spread;
+}
+
+static int compare_block_distance(const void *a, const void *b)
+{
+    const DesertBlock *left = a, *right = b;
+    return (left->distance < right->distance) - (left->distance > right->distance);
+}
+
+static void desert_ground(Scene *scene, CombatVec player)
+{
+    static DesertBlock blocks[DESERT_BLOCKS * DESERT_BLOCKS];
+    const DesertMap *map = scene->desert;
+    unsigned count = 0;
+    for (int row = 0; row < DESERT_BLOCKS; ++row) {
+        for (int column = 0; column < DESERT_BLOCKS; ++column) {
+            if (scene->perspective && !desert_block_in_view(scene, column, row))
+                continue;
+            const float x = desert_column_x(map, column * DESERT_BLOCK + DESERT_BLOCK / 2) - scene->pose.eye.x;
+            const float z = desert_row_z(map, row * DESERT_BLOCK + DESERT_BLOCK / 2) - scene->pose.eye.z;
+            blocks[count++] = (DesertBlock){column, row, desert_stride(map, player, column, row), x * x + z * z};
+        }
+    }
+    qsort(blocks, count, sizeof blocks[0], compare_block_distance);
+    static const int sides[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+    for (unsigned i = 0; i < count; ++i) {
+        int neighbors[4] = {0};
+        for (unsigned side = 0; side < 4; ++side) {
+            const int column = blocks[i].column + sides[side][0], row = blocks[i].row + sides[side][1];
+            if (column >= 0 && column < DESERT_BLOCKS && row >= 0 && row < DESERT_BLOCKS)
+                neighbors[side] = desert_stride(map, player, column, row);
+        }
+        desert_block_ground(scene, &blocks[i], neighbors);
+    }
+}
+#endif
+
 static void ground(Scene *scene)
 {
     for (int z = -GROUND_RADIUS; z < GROUND_RADIUS; ++z) {
@@ -715,6 +882,10 @@ static bool draw_world(const Combat *game, const CombatView *view)
         scene.camera_height = forest_surface(&game->forest, game->player.x, game->player.z);
 #endif
 #ifdef COMBAT_OFFLINE
+    if (game->desert_active) {
+        scene.desert = &game->desert;
+        scene.camera_height = desert_surface(&game->desert, game->player.x, game->player.z);
+    }
     scene.perspective = !game->benchmark;
     scene.clip = true;
     world_sprites_perspective = scene.perspective;
@@ -722,6 +893,12 @@ static bool draw_world(const Combat *game, const CombatView *view)
         offline_pose(game, view, &scene.pose);
 #else
     (void)view;
+#endif
+#ifdef COMBAT_OFFLINE
+    if (scene.desert) {
+        scene.palette = game_palette(game);
+        desert_ground(&scene, game->player);
+    } else
 #endif
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
@@ -737,9 +914,7 @@ static bool draw_world(const Combat *game, const CombatView *view)
 #ifdef COMBAT_DESKTOP
     unsigned first_box = scene.count;
 #endif
-#ifdef COMBAT_FOREST_RUN
-    if (!scene.forest)
-#endif
+    if (!has_terrain(&scene))
         trees(&scene);
     if (!game->benchmark)
         draw_spawner(&scene, game);
@@ -766,7 +941,7 @@ static bool draw_world(const Combat *game, const CombatView *view)
                 fminf(box_size.half_width, box_size.height), enemy_color(&game->enemies[i]));
     }
 #ifdef COMBAT_FOREST_RUN
-    if (scene.forest) {
+    if (has_terrain(&scene)) {
         for (unsigned i = 0; i < COMBAT_DAGGER_CAPACITY; ++i) {
             if (game->daggers[i].ticks_left &&
                 !queue_sprite(&scene, &sprites[SPRITE_DAGGER], game->daggers[i].position, 0.55f, 0.13f, 0.20f))
@@ -782,7 +957,7 @@ static bool draw_world(const Combat *game, const CombatView *view)
 #endif
     const ActorSpriteSize player_size = actor_sprite_size_character(game->character ? game->character->name : NULL);
 #ifdef COMBAT_OFFLINE
-    const float lift = scene.forest ? fmaxf(0, game->player_height - terrain_height(&scene, game->player)) : 0;
+    const float lift = has_terrain(&scene) ? fmaxf(0, game->player_height - terrain_height(&scene, game->player)) : 0;
 #else
     const float lift = 0;
 #endif
@@ -795,7 +970,7 @@ static bool draw_world(const Combat *game, const CombatView *view)
     qsort(vertices + first_box, (scene.count - first_box) / BOX_VERTICES, BOX_VERTICES * sizeof(Vertex), compare_depth);
 #endif
 #ifdef COMBAT_OFFLINE
-    if (scene.forest && game->shot_ticks && game->sword_radius > 0) {
+    if (has_terrain(&scene) && game->shot_ticks && game->sword_radius > 0) {
         const CombatVec center = game->shot_end;
         const float y = 0.15f;
         const float outer = game->sword_radius, inner = outer * 0.94f;
@@ -803,17 +978,18 @@ static bool draw_world(const Combat *game, const CombatView *view)
         for (unsigned i = 0; i < 12; ++i) {
             const float ax = cosf(i * step), az = sinf(i * step);
             const float bx = cosf((i + 1) * step), bz = sinf((i + 1) * step);
-            quad(&scene, (Point){center.x + ax * outer, y, center.z + az * outer},
-                 (Point){center.x + ax * inner, y, center.z + az * inner},
-                 (Point){center.x + bx * inner, y, center.z + bz * inner},
-                 (Point){center.x + bx * outer, y, center.z + bz * outer}, 0xff8eeaff);
+            Point ring[4] = {{center.x + ax * outer, y, center.z + az * outer},
+                             {center.x + ax * inner, y, center.z + az * inner},
+                             {center.x + bx * inner, y, center.z + bz * inner},
+                             {center.x + bx * outer, y, center.z + bz * outer}};
+            // Forest keeps the ring at a fixed height; Desert lays it on the slope.
+            for (unsigned k = 0; scene.desert && k < 4; ++k)
+                ring[k].y += desert_surface(scene.desert, ring[k].x, ring[k].z);
+            quad(&scene, ring[0], ring[1], ring[2], ring[3], 0xff8eeaff);
         }
     }
 #endif
-#ifdef COMBAT_FOREST_RUN
-    if (!scene.forest)
-#endif
-    {
+    if (!has_terrain(&scene)) {
         CombatVec end = game->shot_ticks ? game->shot_end :
             (CombatVec){game->player.x + 1.55f * game->aim.x, game->player.z + 1.55f * game->aim.z};
         const float y = 0.72f, w = game->shot_ticks ? 0.047f : 0.025f;

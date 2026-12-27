@@ -232,6 +232,130 @@ static void quiet_run(CombatView *view, Combat *game)
     CHECK(desktop_step(view, 17000));
 }
 
+typedef float (*DesertShape)(float x, float z);
+
+// Replaces the generated Desert terrain and stands the player at its center; world units.
+static void shape_desert(Combat *game, DesertShape shape)
+{
+    DesertMap *map = &game->desert;
+    for (int row = 0; row < DESERT_SIDE; ++row)
+        for (int column = 0; column < DESERT_SIDE; ++column)
+            map->height[column + row * DESERT_SIDE] =
+                shape(desert_column_x(map, column), desert_row_z(map, row)) * COMBAT_PC_UNITS_PER_WORLD_UNIT;
+    game->player = (CombatVec){0, 0};
+    game->player_height = desert_surface(map, 0, 0);
+}
+
+static float level_ground(float x, float z)
+{
+    (void)x;
+    (void)z;
+    return 0;
+}
+
+static float hill_ahead(float x, float z)
+{
+    (void)x;
+    return z < -12 && z > -30 ? 20 : 0;
+}
+
+static float wall_behind(float x, float z)
+{
+    (void)x;
+    return z > 2 ? 12 : 0;
+}
+
+static void desert_run(CombatView *view, Combat *game, unsigned stage)
+{
+    *view = (CombatView){.screen = SCREEN_RUN};
+    combat_start_slice(game, 42, &COMBAT_CL4NK, PROGRESS_MAP_DESERT, 2);
+    game->stage = stage;
+    desert_generate(&game->desert, 42, stage);
+    memset(game->enemies, 0, sizeof game->enemies);
+    game->boss_spawned = true;
+}
+
+static float sideways_pixels(const Combat *game, const CombatView *view)
+{
+    float x, y;
+    const float head = game->player_height + CAMERA_HEAD_HEIGHT / CAMERA_PC_UNITS_PER_WORLD;
+    CHECK(render_world_to_screen(game, view, game->player.x + 1, head, game->player.z, &x, &y));
+    return x - CAMERA_WIDTH / 2.0f;
+}
+
+static void check_desert_draws_its_heightfield(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    desert_run(&view, game, 0);
+    shape_desert(game, level_ground);
+    CHECK(render_frame(game, &view));
+    const unsigned sky = pixel(480, 100);
+    for (view.yaw = 0; view.yaw < 360; view.yaw += 45) {
+        CHECK(render_frame(game, &view));
+        for (int x = 40; x < 960; x += 110)
+            CHECK(pixel(x, 500) != sky && pixel(x, 400) != sky);
+    }
+    view.yaw = 0;
+    CHECK(render_frame(game, &view));
+    CHECK(pixel(480, 130) == sky);
+    const float open = sideways_pixels(game, &view);
+    shape_desert(game, hill_ahead);
+    CHECK(render_frame(game, &view));
+    CHECK(pixel(480, 130) != sky);
+
+    // Terrain behind the player pulls the camera in front of it.
+    shape_desert(game, wall_behind);
+    CHECK(render_frame(game, &view));
+    CHECK(sideways_pixels(game, &view) > open * 1.5f);
+}
+
+static float bumpy_ground(float x, float z)
+{
+    return 2 * sinf(x / 3) * cosf(z / 4);
+}
+
+static void check_desert_detail_levels_leave_no_seams(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    desert_run(&view, game, 0);
+    shape_desert(game, level_ground);
+    CHECK(render_frame(game, &view));
+    const unsigned sky = pixel(480, 100);
+    shape_desert(game, bumpy_ground);
+    view.pitch_offset = 45;
+    static uint32_t frame[544][960];
+    for (view.yaw = 0; view.yaw < 360; view.yaw += 15) {
+        CHECK(render_frame(game, &view));
+        CHECK(SDL_RenderReadPixels(desktop_renderer, NULL, SDL_PIXELFORMAT_ABGR8888, frame, 960 * 4) == 0);
+        // Below the HUD, a pitched camera sees only ground.
+        for (int y = 70; y < 544; ++y)
+            for (int x = 0; x < 960; ++x)
+                CHECK(frame[y][x] != sky);
+    }
+}
+
+static void check_desert_fits_the_vertex_budget_everywhere(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    for (unsigned stage = 0; stage < 3; ++stage) {
+        desert_run(&view, game, stage);
+        const float edge = desert_half_extent(&game->desert);
+        for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+            game->enemies[i] = (CombatEnemy){{(float)(i % 16) - 8, (float)(i / 16) - 8}, 1, COMBAT_ENEMY_MUMMY};
+        for (int column = -2; column <= 2; ++column)
+            for (int row = -2; row <= 2; ++row) {
+                game->player = (CombatVec){column * edge / 2, row * edge / 2};
+                game->player_height = desert_surface(&game->desert, game->player.x, game->player.z);
+                for (view.yaw = 0; view.yaw < 360; view.yaw += 45)
+                    for (view.pitch_offset = -60; view.pitch_offset <= 60; view.pitch_offset += 60)
+                        CHECK(render_frame(game, &view));
+            }
+    }
+}
+
 static void hold_steps(CombatView *view, SDL_Keycode code, unsigned steps, uint64_t elapsed)
 {
     key(code, SDL_KEYDOWN);
@@ -937,6 +1061,9 @@ int main(int argc, char **argv)
     check_cross_jumps_once_during_play();
     check_run_start_press_does_not_jump();
     check_held_stick_walks_off_a_ledge_and_lands_below();
+    check_desert_draws_its_heightfield();
+    check_desert_fits_the_vertex_budget_everywhere();
+    check_desert_detail_levels_leave_no_seams();
 #endif
     desktop_end();
 }
