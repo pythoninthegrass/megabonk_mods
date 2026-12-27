@@ -73,7 +73,7 @@ if [[ "$app" == combat ]]; then
         forest|offline)
             use_runtime=true
             flags+=(-DCOMBAT_FOREST_RUN)
-            sources+=(vita/combat/{forest,forest_progress}.c)
+            sources+=(vita/combat/{forest,forest_progress,consistent_random}.c)
             if [[ "$platform" == vita ]]; then
                 sources+=(vita/combat/forest_pacing.c)
             fi

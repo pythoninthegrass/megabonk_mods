@@ -1,13 +1,9 @@
+#include "consistent_random.h"
 #include "forest.h"
 
 #include <math.h>
 
 #define FOREST_EXTENT (FOREST_SIDE * FOREST_TILE_WIDTH)
-
-typedef struct {
-    int32_t values[56];
-    unsigned head, tail;
-} MazeRandom;
 
 typedef struct {
     int16_t parent, child, sibling, height;
@@ -20,51 +16,6 @@ typedef struct {
 
 static const Direction directions[] = {{-1, 0}, {0, 1}, {1, 0}, {0, -1}};
 
-static int32_t wrapped_subtract(int32_t left, int32_t right)
-{
-    int64_t difference = (int64_t)left - right;
-    if (difference < INT32_MIN)
-        difference += INT64_C(1) << 32;
-    else if (difference > INT32_MAX)
-        difference -= INT64_C(1) << 32;
-    return (int32_t)difference;
-}
-
-static void random_seed(MazeRandom *rng, uint32_t seed)
-{
-    int32_t last = 161803398 - (int32_t)(seed & INT32_MAX), next = 1;
-    rng->values[55] = last;
-    for (unsigned i = 1; i < 55; ++i) {
-        unsigned slot = 21 * i % 55;
-        rng->values[slot] = next;
-        next = wrapped_subtract(last, next);
-        if (next < 0)
-            next += INT32_MAX;
-        last = rng->values[slot];
-    }
-    for (unsigned pass = 0; pass < 4; ++pass) {
-        for (unsigned slot = 1; slot <= 55; ++slot) {
-            int32_t value = wrapped_subtract(rng->values[slot], rng->values[1 + (slot + 30) % 55]);
-            rng->values[slot] = value < 0 ? value + INT32_MAX : value;
-        }
-    }
-    rng->head = 0;
-    rng->tail = 21;
-}
-
-static double random_sample(MazeRandom *rng)
-{
-    rng->head = rng->head % 55 + 1;
-    rng->tail = rng->tail % 55 + 1;
-    int32_t value = wrapped_subtract(rng->values[rng->head], rng->values[rng->tail]);
-    if (value == INT32_MAX)
-        --value;
-    if (value < 0)
-        value += INT32_MAX;
-    rng->values[rng->head] = value;
-    return value * (1.0 / INT32_MAX);
-}
-
 int forest_neighbor(int cell, unsigned direction)
 {
     int x = cell / FOREST_SIDE + directions[direction].x;
@@ -76,10 +27,10 @@ int forest_neighbor(int cell, unsigned direction)
 
 static void carve(ForestMap *map, MazeNode nodes[FOREST_CELLS], uint32_t seed)
 {
-    MazeRandom rng;
-    random_seed(&rng, seed);
-    unsigned x = (unsigned)(random_sample(&rng) * FOREST_SIDE);
-    unsigned z = (unsigned)(random_sample(&rng) * FOREST_SIDE);
+    ConsistentRandom rng;
+    consistent_random_seed(&rng, seed);
+    unsigned x = (unsigned)(consistent_random_sample(&rng) * FOREST_SIDE);
+    unsigned z = (unsigned)(consistent_random_sample(&rng) * FOREST_SIDE);
     int cell = map->start = x * FOREST_SIDE + z;
     nodes[cell].parent = -1;
     while (cell >= 0) {
@@ -94,7 +45,7 @@ static void carve(ForestMap *map, MazeNode nodes[FOREST_CELLS], uint32_t seed)
             continue;
         }
         for (unsigned i = count - 1; i > 0; --i) {
-            unsigned j = (unsigned)(random_sample(&rng) * (i + 1));
+            unsigned j = (unsigned)(consistent_random_sample(&rng) * (i + 1));
             unsigned value = choices[i];
             choices[i] = choices[j];
             choices[j] = value;
@@ -115,8 +66,8 @@ static void carve(ForestMap *map, MazeNode nodes[FOREST_CELLS], uint32_t seed)
 
 static void terraces(ForestMap *map, MazeNode nodes[FOREST_CELLS], uint32_t seed, float ramp_chance)
 {
-    MazeRandom rng;
-    random_seed(&rng, seed);
+    ConsistentRandom rng;
+    consistent_random_seed(&rng, seed);
     int16_t pending[FOREST_CELLS];
     unsigned head = 0, tail = 0;
     int cell = map->start, height = 0;
@@ -127,11 +78,11 @@ static void terraces(ForestMap *map, MazeNode nodes[FOREST_CELLS], uint32_t seed
         tile->height = (int16_t)height;
         int slope = 0;
         if (next >= 0 && nodes[next].sibling < 0 && node->parent >= 0 &&
-            next - cell == cell - node->parent && random_sample(&rng) < ramp_chance) {
+            next - cell == cell - node->parent && consistent_random_sample(&rng) < ramp_chance) {
             slope = node->slope;
             if (!slope) {
                 // Forest tier 1 uses zero flat-map bias; the reference still draws for the comparison.
-                (void)random_sample(&rng);
+                (void)consistent_random_sample(&rng);
                 slope = height < 0 ? 1 : -1;
             }
             height += slope;

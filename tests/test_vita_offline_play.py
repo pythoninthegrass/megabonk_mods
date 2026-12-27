@@ -23,7 +23,7 @@ def run_fixture(tmp_path, name, *defines):
             "-DCOMBAT_FOREST_RUN",
             *defines,
             f"-I{TABLES}",
-            *(str(SOURCE / f"{source}.c") for source in (name, "combat", "character", "upgrades", "forest", "forest_progress")),
+            *(str(SOURCE / f"{source}.c") for source in (name, "combat", "character", "upgrades", "forest", "forest_progress", "consistent_random")),
             "-lm",
             "-o",
             str(binary),
@@ -98,6 +98,7 @@ def test_harness_commands_run_the_game_rules_and_reject_bad_input_under_sanitize
                     "character",
                     "upgrades",
                     "forest",
+                    "consistent_random",
                     "forest_progress",
                 )
             ),
