@@ -1,15 +1,31 @@
 ---
 id: TASK-084.05.13
 title: Generate the Vita preview's gameplay tables from the content catalog
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-27T21:21:41Z'
+updated_date: '2026-12-27T22:57:39Z'
 labels:
   - ps-vita
   - vita-delivery
 dependencies: []
 documentation:
   - docs/vita-offline.md
+modified_files:
+  - docs/vita-offline.md
+  - scripts/build_vita_offline_content.py
+  - scripts/vita_content_tables.py
+  - tests/test_vita_offline_content.py
+  - tests/test_vita_offline_gates.py
+  - tests/test_vita_offline_play.py
+  - vita/combat/character.c
+  - vita/combat/character.h
+  - vita/combat/combat.c
+  - vita/combat/forest_progress.h
+  - vita/combat/upgrades.c
+  - vita/combat/upgrades.h
+  - vita/combat/test_content_drift.c
+  - vita/combat/test_offline_content.c
 parent_task_id: TASK-084.05
 priority: high
 type: enhancement
@@ -24,17 +40,45 @@ The preview copies tome, weapon-upgrade, enemy and encounter values by hand, and
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Weapon base stats and upgrade modifiers, tomes, character modifiers and passives, enemies, items, shop entries and quest rows are generated from the catalog
+- [x] #1 Weapon base stats and upgrade modifiers, tomes, character modifiers and passives, enemies, items, shop entries and quest rows are generated from the catalog
 - [ ] #2 Hand-copied gameplay values that the catalog provides are removed from the C sources
-- [ ] #3 An unknown stat or modifier type fails the build unless it is named in an explicit ignore list, and a test covers both cases
-- [ ] #4 The generated tables contain all six Revolver upgrade modifiers and Sir Oofie's Armor
-- [ ] #5 Generated files stay under ignored .tools/ paths and docs/vita-offline.md describes what is generated
+- [x] #3 An unknown stat or modifier type fails the build unless it is named in an explicit ignore list, and a test covers both cases
+- [x] #4 The generated tables contain all six Revolver upgrade modifiers and Sir Oofie's Armor
+- [x] #5 Generated files stay under ignored .tools/ paths and docs/vita-offline.md describes what is generated
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Branch feat/vita-offline-content-tables.
+
+1. Red pytest in tests/test_vita_offline_content.py: rows for weapon base stats and upgrade modifiers, tomes, character modifiers and passives, enemies, encounters and timelines, items, shop entries and quests; an unknown stat or modifier type raises, and a name in the explicit ignore list is skipped. Red C fixture checking the generated rows against what the preview plays (six Revolver modifiers, Sir Oofie Armor).
+2. Extend scripts/build_vita_offline_content.py to write typed data tables into .tools/vita-offline/. Keep stat modifiers as (stat, type, value) rows so Flat and Addition stay distinct.
+3. Point vita/combat at the generated values. Revolver CritChance and CritDamage stay in the table but out of the level-up pool until offensive stats are applied, so offers and the RNG sequence do not change.
+4. Open decision: whether the non-offline titles (Forest, combat, profile, benchmark), which build without the data checkout, keep literal copies or start requiring the generated header.
+5. Update docs/vita-offline.md; run focused pytest, task vita:offline:desktop, the offline VPK build and task check against a main baseline.
+
+Stays hand-written: values that live in game code (base stats, rarity multipliers, slot and level limits, price multiplier), Desert height curve, scene-only speed multipliers, starting weapon per character, preview graybox tuning.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Maintainer decision: only the offline preview reads generated tables. The Forest-only, combat, profile and benchmark builds keep their literals so they still build without the data checkout, and a test fails if a literal differs from the catalog. AC #2 is met for the preview only.
+
+Value differences: the hand-written Revolver table had 4 upgrade modifiers, the catalog has 6 (adds CritChance Flat 0.1 and CritDamage Flat 0.2). The preview does not offer them, so play is unchanged. Unused struct fields also differ: Revolver critChance 0.05 and Sword projectileSpeed 1.0 are unset in the preview. All other compared values match. Checked against the pinned export, not re-read from the live game.
+
+AC #2 left unchecked: the non-offline builds keep literals by maintainer decision, and desert.c still holds terrain scale and noise values that the catalog has for stages 1 and 3 (it lacks the height curve and stage 2 noise, and the Desert test builds without the tables).
+
+DoD #1 left unchecked: task check builds and passes pytest (3606 passed, 1 skipped, 1 xfailed) but stops in deno lint with 11 no-node-globals problems in site/scripts/dev-api.mjs, the same as on the untouched branch point. Its ruff step also rewrites committed files that violate B905 because ruff.toml sets fix-only; those rewrites were reverted.
+
+Verification: 79 Vita tests pass; vita:offline, vita:forest and vita:combat desktop and VPK builds succeed; simulation traces for every map, tier and offline character match the previous sources. No visible change, so no Vita3K run. test_vita_offline_gates now needs the generated tables and skips without them.
+<!-- SECTION:NOTES:END -->

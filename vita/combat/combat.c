@@ -4,6 +4,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef COMBAT_OFFLINE
+#include "content_tables.h"
+#endif
+
 static CombatVec subtract(CombatVec a, CombatVec b)
 {
     return (CombatVec){a.x - b.x, a.z - b.z};
@@ -308,7 +312,8 @@ static bool spawn_enemy(Combat *game, float hp, CombatEnemyKind kind)
 // Desert scorpions join the mummies at each stage's scorpion swarm (7:00, 6:00 and 4:00).
 CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsigned spawn_index)
 {
-    static const unsigned SCORPION_SECONDS[] = {7 * 60, 6 * 60, 4 * 60};
+    static const unsigned SCORPION_SECONDS[] = {CONTENT_STAGE_Desert_1_SWARM_Scorpion_SECONDS,
+        CONTENT_STAGE_Desert_2_SWARM_Scorpion_SECONDS, CONTENT_STAGE_Desert_3_SWARM_Scorpion_SECONDS};
     if (seconds < SCORPION_SECONDS[stage < 3 ? stage : 2])
         return COMBAT_ENEMY_MUMMY;
     return spawn_index % 3 == 2 ? COMBAT_ENEMY_SCORPION : COMBAT_ENEMY_MUMMY;
@@ -321,16 +326,19 @@ typedef struct {
     float cost, hp, speed;
 } GraveyardCard;
 
+#define GRAVEYARD_CARD(id) {CONTENT_ENEMY_##id##_SPAWN_AFTER, CONTENT_ENEMY_##id##_CREDIT_COST, \
+    CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_SPEED}
+
 static const GraveyardCard GRAVEYARD_CARDS[COMBAT_ENEMY_KIND_COUNT] = {
-    [COMBAT_ENEMY_GHOST] = {0, 1, 10, 6},
-    [COMBAT_ENEMY_ZOMBIE] = {0, 1, 12, 6.5f},
-    [COMBAT_ENEMY_HEAD] = {0, 1, 12, 7},
-    [COMBAT_ENEMY_SKELETON] = {0, 1, 20, 5.5f},
-    [COMBAT_ENEMY_GHOUL] = {0, 1, 9, 9},
-    [COMBAT_ENEMY_SKELETON_ARMORED] = {90, 1.5f, 30, 4},
-    [COMBAT_ENEMY_GREATER_GHOST] = {180, 1.5f, 20, 7},
-    [COMBAT_ENEMY_GHOST_PURPLE] = {420, 1.5f, 40, 8},
-    [COMBAT_ENEMY_GHOST_RED] = {720, 1.5f, 100, 10},
+    [COMBAT_ENEMY_GHOST] = GRAVEYARD_CARD(Ghost),
+    [COMBAT_ENEMY_ZOMBIE] = GRAVEYARD_CARD(Zombie),
+    [COMBAT_ENEMY_HEAD] = GRAVEYARD_CARD(Head),
+    [COMBAT_ENEMY_SKELETON] = GRAVEYARD_CARD(Skeleton),
+    [COMBAT_ENEMY_GHOUL] = GRAVEYARD_CARD(Ghoul),
+    [COMBAT_ENEMY_SKELETON_ARMORED] = GRAVEYARD_CARD(ArmoredSkeleton),
+    [COMBAT_ENEMY_GREATER_GHOST] = GRAVEYARD_CARD(GreaterGhost),
+    [COMBAT_ENEMY_GHOST_PURPLE] = GRAVEYARD_CARD(GhostPurple),
+    [COMBAT_ENEMY_GHOST_RED] = GRAVEYARD_CARD(GhostRed),
 };
 
 typedef struct {
@@ -343,31 +351,35 @@ typedef struct {
     EncounterStats stats;
 } EncounterEnemy;
 
+#define STATS(id) {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_SPEED}
+// The grave ghosts run at the speed modifiers of the PC scene, which the catalog does not hold.
+#define GRAVE(id, modifier) {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_SPEED * modifier}
+
 static const EncounterEnemy DESERT_GRAVES[] = {
-    {COMBAT_ENEMY_GHOST, {10, 10, 6 * 1.5f}},
-    {COMBAT_ENEMY_GREATER_GHOST, {20, 13, 7 * 1.3f}},
-    {COMBAT_ENEMY_GHOST_PURPLE, {40, 20, 8 * 1.15f}},
-    {COMBAT_ENEMY_GHOST_RED, {100, 30, 10}},
-    {COMBAT_ENEMY_SKELETON_KING, {320, 40, 8}},
+    {COMBAT_ENEMY_GHOST, GRAVE(Ghost, 1.5f)},
+    {COMBAT_ENEMY_GREATER_GHOST, GRAVE(GreaterGhost, 1.3f)},
+    {COMBAT_ENEMY_GHOST_PURPLE, GRAVE(GhostPurple, 1.15f)},
+    {COMBAT_ENEMY_GHOST_RED, GRAVE(GhostRed, 1.0f)},
+    {COMBAT_ENEMY_SKELETON_KING, STATS(CalciumDad)},
 };
 
 static const EncounterEnemy GRAVEYARD_COFFINS[] = {
-    {COMBAT_ENEMY_GHOST, {1100, 20, 7}},
-    {COMBAT_ENEMY_GREATER_GHOST, {2250, 25, 7}},
-    {COMBAT_ENEMY_GHOST_PURPLE, {5500, 30, 7}},
-    {COMBAT_ENEMY_GHOST_RED, {9000, 35, 7}},
+    {COMBAT_ENEMY_GHOST, STATS(GhostGrave1)},
+    {COMBAT_ENEMY_GREATER_GHOST, STATS(GhostGrave2)},
+    {COMBAT_ENEMY_GHOST_PURPLE, STATS(GhostGrave3)},
+    {COMBAT_ENEMY_GHOST_RED, STATS(GhostGrave4)},
 };
 
 static const EncounterStats TIMELINE_MINIBOSS_STATS[] = {
-    [COMBAT_ENEMY_MINIBOSS_GOLEM_SAND] = {250, 40, 6},
-    [COMBAT_ENEMY_MINIBOSS_SCORPION] = {250, 35, 7},
-    [COMBAT_ENEMY_SKELETON_KING] = {320, 40, 8},
-    [COMBAT_ENEMY_GHOSTHAM] = {320, 45, 6.5f},
+    [COMBAT_ENEMY_MINIBOSS_GOLEM_SAND] = STATS(MinibossGolemSand),
+    [COMBAT_ENEMY_MINIBOSS_SCORPION] = STATS(MinibossScorpion),
+    [COMBAT_ENEMY_SKELETON_KING] = STATS(CalciumDad),
+    [COMBAT_ENEMY_GHOSTHAM] = STATS(Ghostham),
 };
 
-static const EncounterStats DESERT_BOSSES[] = {{8000, 40, 7}, {8000, 40, 7}, {8000, 40, 3}};
-static const EncounterStats GHOST_KING = {500000, 40, 10};
-static const EncounterStats FOREST_STAGE_3_BOSS = {10000, 22, 3};
+static const EncounterStats DESERT_BOSSES[] = {STATS(Pharaoh1), STATS(Pharaoh2), STATS(Pharaoh3)};
+static const EncounterStats GHOST_KING = STATS(GhostKing);
+static const EncounterStats FOREST_STAGE_3_BOSS = STATS(Ent3);
 
 static const EncounterStats *stage_boss_stats(const Combat *game)
 {
@@ -402,8 +414,9 @@ static float pc_hp_in_base_hits(float hp)
 
 static void tick_miniboss_timeline(Combat *game)
 {
-    static const unsigned desert_seconds[][2] = {{180, 480}, {120, 420}, {90, 300}};
-    static const unsigned graveyard_seconds[] = {180, 420, 600, 780};
+    static const unsigned desert_seconds[][2] = {{CONTENT_STAGE_Desert_1_MINIBOSS_SECONDS},
+        {CONTENT_STAGE_Desert_2_MINIBOSS_SECONDS}, {CONTENT_STAGE_Desert_3_MINIBOSS_SECONDS}};
+    static const unsigned graveyard_seconds[] = {CONTENT_STAGE_Graveyard_1_MINIBOSS_SECONDS};
     static const CombatEnemyKind desert_pool[] = {
         COMBAT_ENEMY_MINIBOSS_GOLEM_SAND, COMBAT_ENEMY_MINIBOSS_SCORPION,
     };
@@ -466,16 +479,21 @@ static void spawn_graveyard_ordinary(Combat *game)
 
 static void spawn_graveyard_swarm(Combat *game)
 {
+#define SWARM(id, kind) {CONTENT_STAGE_Graveyard_1_SWARM_##id##_SECONDS, \
+    CONTENT_STAGE_Graveyard_1_SWARM_##id##_DURATION, kind}
     static const struct {
-        unsigned start;
+        unsigned start, duration;
         CombatEnemyKind kind;
     } swarms[] = {
-        {240, COMBAT_ENEMY_GHOST}, {480, COMBAT_ENEMY_GREATER_GHOST},
-        {660, COMBAT_ENEMY_GHOST_PURPLE}, {840, COMBAT_ENEMY_GHOST_RED},
+        SWARM(Ghost, COMBAT_ENEMY_GHOST),
+        SWARM(GreaterGhost, COMBAT_ENEMY_GREATER_GHOST),
+        SWARM(GhostPurple, COMBAT_ENEMY_GHOST_PURPLE),
+        SWARM(GhostRed, COMBAT_ENEMY_GHOST_RED),
     };
+#undef SWARM
     const unsigned seconds = game->ticks / COMBAT_HZ;
     for (unsigned i = 0; i < sizeof swarms / sizeof swarms[0]; ++i) {
-        if (seconds >= swarms[i].start && seconds < swarms[i].start + 30 && game->live < 60) {
+        if (seconds >= swarms[i].start && seconds < swarms[i].start + swarms[i].duration && game->live < 60) {
             spawn_graveyard_enemy(game, swarms[i].kind);
             return;
         }
@@ -551,9 +569,13 @@ static void advance_stage_clock(Combat *game)
 unsigned combat_stage_ticks(const Combat *game)
 {
 #ifdef COMBAT_OFFLINE
+    static const unsigned seconds[] = {CONTENT_STAGE_Forest_1_SECONDS, CONTENT_STAGE_Forest_2_SECONDS,
+                                       CONTENT_STAGE_Forest_3_SECONDS};
+    static const unsigned desert_seconds[] = {CONTENT_STAGE_Desert_1_SECONDS, CONTENT_STAGE_Desert_2_SECONDS,
+                                              CONTENT_STAGE_Desert_3_SECONDS};
     if (game->map == PROGRESS_MAP_GRAVEYARD)
-        return 960 * COMBAT_HZ;
-    return (600 - 60 * game->stage) * COMBAT_HZ;
+        return CONTENT_STAGE_Graveyard_1_SECONDS * COMBAT_HZ;
+    return (game->map == PROGRESS_MAP_DESERT ? desert_seconds : seconds)[game->stage] * COMBAT_HZ;
 #else
     (void)game;
     return COMBAT_STAGE_TICKS;

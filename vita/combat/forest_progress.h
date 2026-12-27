@@ -4,6 +4,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef COMBAT_OFFLINE
+#include "content_tables.h"
+#endif
+
 typedef struct {
     uint32_t runs, clears, kills, best_level;
 #ifdef COMBAT_OFFLINE
@@ -20,7 +24,8 @@ enum {
     DESERT_TIER_1_CLEAR = 1 << 7, DESERT_TIER_2_CLEAR = 1 << 8,
     DESERT_TIER_3_CLEAR = 1 << 9, DESERT_GRAVE_KEY = 1 << 10,
     GRAVEYARD_QUEST = 1 << 11, GRAVEYARD_CLEAR = 1 << 12,
-    FOREST_CL4NK_PRICE = 14,
+    // The shipped purchase multiplies the serialized price by 1.75.
+    FOREST_CL4NK_PRICE = CONTENT_CHARACTER_Cl4nk_PRICE * 7 / 4,
 };
 
 typedef enum { PROGRESS_MAP_FOREST, PROGRESS_MAP_DESERT, PROGRESS_MAP_GRAVEYARD } ProgressMap;

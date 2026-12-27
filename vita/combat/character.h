@@ -3,6 +3,13 @@
 
 #include <stdbool.h>
 
+// The offline preview reads a value from the generated tables; the builds without a catalog use the literal.
+#ifdef COMBAT_OFFLINE
+#define CATALOG_OR(catalog, ...) catalog
+#else
+#define CATALOG_OR(catalog, ...) __VA_ARGS__
+#endif
+
 typedef struct {
     const char *name;
     float damage, knockback, crit_chance, attack_duration, max_duration, projectile_speed;

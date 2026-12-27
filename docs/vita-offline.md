@@ -22,9 +22,41 @@ The local output indexes data rows by their source IDs and includes quest predic
 
 Forest opens first, with Fox and Sir Oofie as starters. CL4NK's Forest Tier 1 clear quest and purchase lead to the Forest Tier 2 stage transition that unlocks Desert. The Desert Tier 2 grave and statue encounter as Calcium unlocks Graveyard. A normal stage boss, an inter-stage portal, final swarm, and the final boss arena are distinct parts of the route. The Forest-only title's terminal portal is the resolution for that standalone slice.
 
-The same step writes `.tools/vita-offline/content_tables.h`, a local-only header of `#define` constants for every character's health, shield, speed and pickup modifiers and every weapon's base stats. The offline build includes it and fails with a hint if it is missing, so Sir Oofie and the Sword read their numbers from the pinned data instead of hand-copied literals. The Forest-only title and benchmarks do not include it. The compiler rejects a character modifier whose type it does not understand rather than guessing.
+## Generated C tables
 
-Run `uv run pytest tests/test_vita_offline_content.py` to check deterministic output, source rejection, ID validation, and preservation of an existing catalog after an invalid input. The preview consumes the generated C tables; the full JSON catalog remains a reference.
+The same step writes two local-only headers beside the catalog. `scripts/vita_content_tables.py` renders them.
+
+`.tools/vita-offline/content_tables.h` holds `#define` constants for the values the preview plays. The offline build includes it and fails with a hint if it is missing.
+
+| Generated values | Read by |
+| --- | --- |
+| Character health, shield, speed, pickup, luck, evasion, jump height and fall damage reduction | The preview's characters, Tony McZoom included |
+| Weapon base stats, projectile and bounce counts, bounce and nearby-enemy flags | The preview's four weapons |
+| Weapon upgrade modifiers and tome modifiers | Level-up offers |
+| Enemy health, damage, speed, credit cost and spawn delay | Graveyard spawns, the grave and coffin fights, timeline minibosses and encounter bosses |
+| Stage lengths, miniboss times and swarm times and durations | The stage clock and timelines |
+| Character prices | The CL4NK purchase, which multiplies the price by 1.75 |
+
+`.tools/vita-offline/content_data.h` holds typed arrays for characters (every stat modifier, Armor included, and the passive's tuning fields), weapons (base stats and every upgrade modifier), tomes, enemies, items, shop entries, encounter effects, stages, timeline events and quests. Modifiers stay as separate (stat, type, value) rows, so Flat and Addition remain distinct. Nothing in gameplay reads these arrays yet. A value in them takes effect only when code applies it. The Revolver has six upgrade modifiers, and the preview offers four of them because it does not apply critical chance or critical damage.
+
+A stat name or modifier type the generator does not know fails the build. Adding the name to `IGNORED_MODIFIERS` in the generator drops those rows instead. The list is empty. A modifier type that a character field cannot sum, such as a multiplication on maximum health, also fails the build.
+
+The passive and item tuning fields are the numeric fields of the serialized ability objects, runtime counters included. The catalog holds no formulas, so how a field is applied has to come from the game code. It has no tuning field beyond the stack count for Anvil, Cage Key, Crypt Key, Golden Ring, Overpowered Lamp, Shattered Wisdom or Za Warudo.
+
+### Values written by hand
+
+The catalog does not provide these, so they stay in the C sources:
+
+- Starting weapon per character, player base stats, rarity multipliers, level and slot limits, and the 1.75 purchase multiplier.
+- The speed modifiers of the four grave ghosts, which come from the PC scene.
+- The Graveyard crypt, lamp and lava values, the 1.5 credit budget, and the quest claim silver.
+- Graybox tuning such as the preview's Stage 1 and Stage 2 boss health, sizes and ranges.
+
+The Desert terrain constants in `vita/combat/desert.c` are also written by hand. The catalog has the map scale, noise settings and height multiplier only in part: it has no height curve and no noise settings for Stage 2.
+
+The Forest-only, combat, profile and benchmark builds do not include the generated headers, so they build without the data checkout. They keep literal copies of Tony McZoom, the Wireless Dagger upgrades and the tomes. `vita/combat/test_content_drift.c` compares those literals with the catalog.
+
+Run `uv run pytest tests/test_vita_offline_content.py` to check deterministic output, source rejection, ID validation, preservation of an existing catalog after an invalid input, and the unknown-modifier rule. `uv run pytest tests/test_vita_offline_play.py` compiles the generated tables and the drift check; it skips without a compiled catalog.
 
 ## Playable starter preview
 

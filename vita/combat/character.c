@@ -8,27 +8,27 @@ enum { BASE_MAX_HEALTH = 100 };
 
 const CombatCharacter COMBAT_TONY_MCZOOM = {
     .name = "Tony McZoom",
-    .max_health_flat = -30,
-    .shield = 10,
-    .move_speed_addition = 0.3f,
-    .pickup_range = 3,
-    .jump_height = 3,
-    .fall_damage_reduction = 1,
+    .max_health_flat = CATALOG_OR(CONTENT_CHARACTER_TonyMcZoom_MAX_HEALTH_FLAT, -30),
+    .shield = CATALOG_OR(CONTENT_CHARACTER_TonyMcZoom_SHIELD, 10),
+    .move_speed_addition = CATALOG_OR(CONTENT_CHARACTER_TonyMcZoom_MOVE_SPEED_ADDITION, 0.3f),
+    .pickup_range = CATALOG_OR(CONTENT_CHARACTER_TonyMcZoom_PICKUP_RANGE, 3),
+    .jump_height = CATALOG_OR(CONTENT_CHARACTER_TonyMcZoom_JUMP_HEIGHT, 3),
+    .fall_damage_reduction = CATALOG_OR(CONTENT_CHARACTER_TonyMcZoom_FALL_DAMAGE_REDUCTION, 1),
     .weapon = {
         .name = "Wireless Dagger",
-        .damage = 9,
-        .knockback = 0.4f,
-        .attack_duration = 2.5f,
-        .max_duration = 8,
-        .projectile_speed = 0.75f,
-        .end_cooldown = 0.5f,
-        .burst_time = 1.1f,
-        .min_burst_interval = 0.02f,
-        .spawn_range = 40,
-        .projectiles = 1,
-        .bounces = 1,
-        .can_bounce = true,
-        .only_when_enemies_close = true,
+        .damage = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_DAMAGE, 9),
+        .knockback = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_KNOCKBACK, 0.4f),
+        .attack_duration = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_ATTACK_DURATION, 2.5f),
+        .max_duration = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_MAX_DURATION, 8),
+        .projectile_speed = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_PROJECTILE_SPEED, 0.75f),
+        .end_cooldown = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_END_COOLDOWN, 0.5f),
+        .burst_time = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_BURST_TIME, 1.1f),
+        .min_burst_interval = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_MIN_BURST_INTERVAL, 0.02f),
+        .spawn_range = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_SPAWN_RANGE, 40),
+        .projectiles = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_PROJECTILES, 1),
+        .bounces = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_BOUNCES, 1),
+        .can_bounce = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_CAN_BOUNCE, true),
+        .only_when_enemies_close = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_ONLY_NEAR_ENEMIES, true),
     },
 };
 
@@ -53,6 +53,9 @@ const CombatCharacter COMBAT_SIR_OOFIE = {
         .burst_time = CONTENT_WEAPON_Sword_BURST_TIME,
         .min_burst_interval = CONTENT_WEAPON_Sword_MIN_BURST_INTERVAL,
         .projectiles = CONTENT_WEAPON_Sword_PROJECTILES,
+        .bounces = CONTENT_WEAPON_Sword_BOUNCES,
+        .can_bounce = CONTENT_WEAPON_Sword_CAN_BOUNCE,
+        .only_when_enemies_close = CONTENT_WEAPON_Sword_ONLY_NEAR_ENEMIES,
     },
 };
 
@@ -78,6 +81,9 @@ const CombatCharacter COMBAT_FOX = {
         .min_burst_interval = CONTENT_WEAPON_FireStaff_MIN_BURST_INTERVAL,
         .spawn_range = CONTENT_WEAPON_FireStaff_SPAWN_RANGE,
         .projectiles = CONTENT_WEAPON_FireStaff_PROJECTILES,
+        .bounces = CONTENT_WEAPON_FireStaff_BOUNCES,
+        .can_bounce = CONTENT_WEAPON_FireStaff_CAN_BOUNCE,
+        .only_when_enemies_close = CONTENT_WEAPON_FireStaff_ONLY_NEAR_ENEMIES,
     },
 };
 
@@ -101,8 +107,9 @@ const CombatCharacter COMBAT_CL4NK = {
         .min_burst_interval = CONTENT_WEAPON_Revolver_MIN_BURST_INTERVAL,
         .spawn_range = CONTENT_WEAPON_Revolver_SPAWN_RANGE,
         .projectiles = CONTENT_WEAPON_Revolver_PROJECTILES,
-        .can_bounce = true,
-        .only_when_enemies_close = true,
+        .bounces = CONTENT_WEAPON_Revolver_BOUNCES,
+        .can_bounce = CONTENT_WEAPON_Revolver_CAN_BOUNCE,
+        .only_when_enemies_close = CONTENT_WEAPON_Revolver_ONLY_NEAR_ENEMIES,
     },
 };
 

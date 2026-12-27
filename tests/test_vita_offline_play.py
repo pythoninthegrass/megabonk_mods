@@ -46,6 +46,33 @@ def run_fixture(tmp_path, name, *defines):
     subprocess.run([binary], check=True, cwd=tmp_path)
 
 
+def test_offline_tables_hold_every_modifier_and_offers_stay_as_played(tmp_path):
+    run_fixture(tmp_path, "test_offline_content")
+
+
+def test_literals_of_the_builds_without_a_catalog_match_it(tmp_path):
+    if not (TABLES / "content_tables.h").exists():
+        pytest.skip("run task vita:offline:content first")
+    binary = tmp_path / "test_content_drift"
+    subprocess.run(
+        [
+            os.environ.get("CC", "cc"),
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            f"-I{TABLES}",
+            str(SOURCE / "test_content_drift.c"),
+            str(SOURCE / "character.c"),
+            "-lm",
+            "-o",
+            str(binary),
+        ],
+        check=True,
+    )
+    subprocess.run([binary], check=True)
+
+
 def test_offline_starter_sword_hits_nearby_enemies_on_its_attack_cycle(tmp_path):
     run_fixture(tmp_path, "test_offline_sword")
 

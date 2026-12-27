@@ -14,20 +14,20 @@ import build_vita_offline_content as content  # noqa: E402
 def snapshot(tmp_path, monkeypatch):
     source = tmp_path / "source"
     dump = {}
-    for collection, id_field in content.COLLECTIONS.values():
+    rows = sample_catalog()["catalog"]
+    for kind, (collection, id_field) in content.COLLECTIONS.items():
         dump[f"{collection}.#"] = 1
-        separator = "_" if collection in ("unsortedCharacterData", "unsortedWeapons") else "-"
-        dump[f"{collection}[0].{id_field}"] = f"sample{separator}{collection}"
+        row = next(iter(rows[kind].values()))
+        for name, value in row.items():
+            dump[f"{collection}[0].{name}"] = value
+        dump[f"{collection}[0].{id_field}"] = f"sample_{kind}"
         dump[f"{collection}[0].nested.value"] = 5
-    for name in content.WEAPON_FIELDS:
-        dump[f"unsortedWeapons[0].{name}"] = 1.0
-    dump["unsortedWeapons[0].projectiles"] = 1
 
     def write():
         inputs = {
             "src/data/game_data.json": dump,
-            "src/achievements_raw.json": [{"internal": "sample_quest"}],
-            "src/ach_unlocks.json": {"sample_quest": ["Map", "sample-maps"]},
+            "src/achievements_raw.json": [sample_quest()],
+            "src/ach_unlocks.json": {"sample_quest": ["Map", "sample_maps"]},
             "src/challenges.json": [{"asset": "sample_challenge"}],
             "src/loc_en.json": {"sample": "English"},
         }
@@ -51,8 +51,8 @@ def test_builds_deterministic_catalog_with_stable_lookup_keys(snapshot, tmp_path
     first = output.read_bytes()
     catalog = json.loads(first)
     assert catalog["release"]["build"] == "21750826"
-    assert catalog["catalog"]["maps"]["sample-maps"]["nested.value"] == 5
-    assert catalog["quests"]["sample_quest"]["reward"] == ["Map", "sample-maps"]
+    assert catalog["catalog"]["maps"]["sample_maps"]["nested.value"] == 5
+    assert catalog["quests"]["sample_quest"]["reward"] == ["Map", "sample_maps"]
     assert catalog["challenges"]["sample_challenge"]["asset"] == "sample_challenge"
     content.build_catalog(source, output)
     assert output.read_bytes() == first
@@ -80,7 +80,7 @@ def test_rejects_missing_or_duplicate_ids(snapshot, tmp_path):
 
     dump["maps[1].eMap"] = dump["maps[0].eMap"]
     write()
-    with pytest.raises(ValueError, match=r"duplicate.*sample-maps"):
+    with pytest.raises(ValueError, match=r"duplicate.*sample_maps"):
         content.build_catalog(source, tmp_path / "catalog.json")
 
 
@@ -97,59 +97,296 @@ def test_cli_reports_missing_input_without_output(tmp_path):
     assert not (tmp_path / ".tools").exists()
 
 
-def stat_row(stat, kind, value, index=0):
+def stat_row(stat, kind, value, index=0, prefix="statModifiers"):
     return {
-        f"statModifiers[{index}].stat": stat,
-        f"statModifiers[{index}].modifyType": kind,
-        f"statModifiers[{index}].modification": value,
+        f"{prefix}[{index}].stat": stat,
+        f"{prefix}[{index}].modifyType": kind,
+        f"{prefix}[{index}].modification": value,
     }
+
+
+def stat_rows(*modifiers, prefix="statModifiers"):
+    rows = {f"{prefix}.#": len(modifiers)}
+    for index, (stat, kind, value) in enumerate(modifiers):
+        rows |= stat_row(stat, kind, value, index, prefix)
+    return rows
+
+
+def sample_quest():
+    return {
+        "internal": "sample_quest",
+        "stat": "sirOofieKills",
+        "desc": 'Kill {value} "enemies"',
+        "type": 5,
+        "difficulty": 0,
+        "target": 5000,
+        "targetF": 0.0,
+        "targetS": "",
+        "useIter": False,
+        "iter": 0,
+        "enabled": True,
+        "hidden": False,
+        "sort": 2,
+    }
+
+
+def sample_weapon():
+    return {
+        "eWeapon": "Revolver",
+        "damage": 5.0,
+        "knockback": 0.4,
+        "critChance": 0.05,
+        "attackDuration": 1.0,
+        "maxDuration": 5.0,
+        "endCooldown": 1.4,
+        "burstTime": 1.1,
+        "minBurstInterval": 0.02,
+        "projectiles": 6,
+        "projectileBounces": 0,
+        "projectileSpeed": 2.0,
+        "spawnProjectileRange": 40.0,
+        "canBounce": True,
+        "onlySpawnWhenCloseEnemies": True,
+        "isEnabled": True,
+        "element": "Neutral",
+        "procCoefficient": 0.9,
+        "effectDuration": 1.5,
+        "maxSizeMultiplier": 4.0,
+        "canMultiHit": True,
+        "isAura": False,
+        "price": 5,
+        "AchievementRequirement.internalName": "a_revolver",
+        "baseStats.#": 2,
+        "baseStats[CritDamage]": 0.0,
+        "baseStats[Projectiles]": 6.0,
+    } | stat_rows(
+        ("DamageMultiplier", "Flat", 2.5),
+        ("CritDamage", "Flat", 0.2),
+        prefix="upgradeData.upgradeModifiers",
+    )
 
 
 def sample_catalog():
-    oofie = {"eCharacter": "SirOofie", "statModifiers.#": 3}
-    oofie |= stat_row("MaxHealth", "Flat", 50.0) | stat_row("MoveSpeedMultiplier", "Addition", -0.02, 1)
-    oofie |= stat_row("Shield", "Flat", 4.0, 2)
-    fox = {"eCharacter": "Fox", "statModifiers.#": 3} | stat_row("PickupRange", "Flat", 4.0)
-    fox |= stat_row("Luck", "Flat", 0.15, 1) | stat_row("JumpHeight", "Flat", 1.0, 2)
-    oofie["statModifiers.#"] = 4
-    oofie |= stat_row("FallDamageReduction", "Flat", 0.5, 3)
-    sword = {
-        "eWeapon": "Sword",
-        "damage": 11.0,
-        "knockback": 2.0,
-        "attackDuration": 0.5,
-        "maxDuration": 0.5,
-        "endCooldown": 0.75,
-        "burstTime": 0.5,
-        "minBurstInterval": 0.1,
-        "projectiles": 1,
-        "projectileSpeed": 0.5,
-        "spawnProjectileRange": 40.0,
+    oofie = {"eCharacter": "SirOofie", "isEnabled": True, "price": 0, "passive.ePassive": "Reinforced"}
+    oofie |= {"passive.dummyPassive.@": "PassiveAbilityReinforced", "passive.dummyPassive.armorPerLevel": 0.01}
+    oofie |= {"passive.dummyPassive.reuseDc.damage": 3.0, "passive.dummyPassive.damageSource": "Flex"}
+    oofie |= stat_rows(
+        ("MaxHealth", "Flat", 50.0),
+        ("MoveSpeedMultiplier", "Addition", -0.02),
+        ("Shield", "Flat", 4.0),
+        ("FallDamageReduction", "Flat", 0.5),
+        ("Armor", "Flat", 0.15),
+    )
+    fox = {"eCharacter": "Fox", "isEnabled": True, "price": 8, "achievementRequirement.internalName": "a_clank"}
+    fox |= {"passive.ePassive": "RngBlessing"}
+    fox |= stat_rows(("PickupRange", "Flat", 4.0), ("Luck", "Flat", 0.15), ("JumpHeight", "Flat", 1.0))
+    tome = {"eTome": "Agility", "isEnabled": True, "price": 0}
+    tome |= {
+        "statModifier.stat": "MoveSpeedMultiplier",
+        "statModifier.modifyType": "Addition",
+        "statModifier.modification": 0.15,
     }
-    return {"catalog": {"characters": {"SirOofie": oofie, "Fox": fox}, "weapons": {"Sword": sword}}}
+    enemy = {
+        "enemyName": "Ghost",
+        "hp": 10,
+        "damage": 10,
+        "speed": 6.0,
+        "maps": "Graveyard",
+        "creditCost": 1.0,
+        "canSpawnAfterTime": 0.0,
+        "minStage": 0,
+        "xp": 1,
+        "shield": 0,
+        "knockbackResistance": 0.0,
+        "rendererScale": 1.0,
+    }
+    item = {
+        "eItem": "Clover",
+        "rarity": "Common",
+        "isEnabled": True,
+        "inItemPool": True,
+        "maxAmount": 0,
+        "maxAmountPerRun": 0,
+        "price": 0,
+        "itemTickPriority": 0,
+        "dummyItem.@": "ItemClover",
+        "dummyItem.luckPerAmount": 0.1,
+    }
+    shop = {
+        "eShopItem": "Banish",
+        "price": 8,
+        "linearIncrease": 5,
+        "exponentialMultiplier": 1.3,
+        "maxLevel": 6,
+        "value": 0.0,
+        "canRefund": True,
+        "isEnabled": True,
+        "sortingOrder": 3,
+        "unlockRequirement.internalName": "a_banish",
+    }
+    encounter = {
+        "encounterType": "GreedAltar",
+        "offers.#": 1,
+        "offers[0].rarity": "Common",
+        "offers[0].effects.#": 1,
+        "offers[0].effects[0].effectType": "EGold",
+        "offers[0].effects[0].isPositiveEffect": True,
+        "offers[0].effects[0].permanent": False,
+        "offers[0].effects[0].value": 0.5,
+        "offers[0].effects[0].duration": 0.0,
+        "offers[0].effects[0].statModifier.stat": "Difficulty",
+        "offers[0].effects[0].statModifier.modifyType": "Flat",
+        "offers[0].effects[0].statModifier.modification": 0.1,
+    }
+    timeline = "stages[0].stageTimeline"
+    desert = {
+        "eMap": "Desert",
+        "price": 0,
+        "stages.#": 1,
+        f"{timeline}.stageTime": 600.0,
+        f"{timeline}.startEnemies.#": 1,
+        f"{timeline}.startEnemies[0]": "Mummy",
+        f"{timeline}.minibosses.#": 0,
+        f"{timeline}.events.#": 3,
+    }
+    for index, (kind, minute, enemy_name) in enumerate(
+        [("EMiniBoss", 3.0, "MinibossScorpion"), ("ESwarm", 7.0, "Scorpion"), ("EMiniBoss", 8.0, "MinibossPig")]
+    ):
+        desert |= {
+            f"{timeline}.events[{index}].eTimelineEvent": kind,
+            f"{timeline}.events[{index}].timeMinutes": minute,
+            f"{timeline}.events[{index}].duration": 30.0,
+            f"{timeline}.events[{index}].enemies.#": 1,
+            f"{timeline}.events[{index}].enemies[0]": enemy_name,
+        }
+    return {
+        "catalog": {
+            "characters": {"SirOofie": oofie, "Fox": fox},
+            "weapons": {"Revolver": sample_weapon()},
+            "tomes": {"Agility": tome},
+            "enemies": {"Ghost": enemy},
+            "items": {"Clover": item},
+            "shop": {"Banish": shop},
+            "encounters": {"GreedAltar": encounter},
+            "maps": {"Desert": desert},
+        },
+        "quests": {"sample_quest": sample_quest() | {"reward": ["Map", "Desert"]}},
+    }
 
 
-def test_tables_header_carries_character_and_weapon_stats():
-    header = content.tables_header(sample_catalog())
-    assert "#define CONTENT_CHARACTER_SirOofie_MAX_HEALTH_FLAT 50\n" in header
-    assert "#define CONTENT_CHARACTER_SirOofie_SHIELD 4.0f\n" in header
-    assert "#define CONTENT_CHARACTER_SirOofie_MOVE_SPEED_ADDITION -0.02f\n" in header
-    assert "#define CONTENT_CHARACTER_Fox_PICKUP_RANGE 4.0f\n" in header
-    assert "#define CONTENT_CHARACTER_Fox_LUCK 0.15f\n" in header
-    assert "#define CONTENT_CHARACTER_Fox_EVASION 0.0f\n" in header
-    assert "#define CONTENT_CHARACTER_Fox_JUMP_HEIGHT 1.0f\n" in header
-    assert "#define CONTENT_CHARACTER_SirOofie_JUMP_HEIGHT 0.0f\n" in header
-    assert "#define CONTENT_CHARACTER_SirOofie_FALL_DAMAGE_REDUCTION 0.5f\n" in header
-    assert "#define CONTENT_WEAPON_Sword_PROJECTILE_SPEED 0.5f\n" in header
-    assert "#define CONTENT_WEAPON_Sword_SPAWN_RANGE 40.0f\n" in header
-    assert "#define CONTENT_WEAPON_Sword_DAMAGE 11.0f\n" in header
-    assert "#define CONTENT_WEAPON_Sword_END_COOLDOWN 0.75f\n" in header
-    assert "#define CONTENT_WEAPON_Sword_PROJECTILES 1\n" in header
-    assert content.tables_header(sample_catalog()) == header
+def test_tables_header_carries_the_values_the_preview_plays():
+    header = content.tables.tables_header(sample_catalog())
+    for line in (
+        "CHARACTER_SirOofie_MAX_HEALTH_FLAT 50",
+        "CHARACTER_SirOofie_SHIELD 4.0f",
+        "CHARACTER_SirOofie_MOVE_SPEED_ADDITION -0.02f",
+        "CHARACTER_SirOofie_FALL_DAMAGE_REDUCTION 0.5f",
+        "CHARACTER_SirOofie_JUMP_HEIGHT 0.0f",
+        "CHARACTER_Fox_PICKUP_RANGE 4.0f",
+        "CHARACTER_Fox_LUCK 0.15f",
+        "CHARACTER_Fox_EVASION 0.0f",
+        "CHARACTER_Fox_PRICE 8",
+        "WEAPON_Revolver_DAMAGE 5.0f",
+        "WEAPON_Revolver_PROJECTILE_SPEED 2.0f",
+        "WEAPON_Revolver_SPAWN_RANGE 40.0f",
+        "WEAPON_Revolver_PROJECTILES 6",
+        "WEAPON_Revolver_BOUNCES 0",
+        "WEAPON_Revolver_CAN_BOUNCE true",
+        "WEAPON_Revolver_ONLY_NEAR_ENEMIES true",
+        "WEAPON_Revolver_UPGRADES {12, 2, 2.5f}, {19, 2, 0.2f}",
+        "TOME_Agility_MODIFIER {25, 0, 0.15f}",
+        "ENEMY_Ghost_HP 10",
+        "ENEMY_Ghost_DAMAGE 10",
+        "ENEMY_Ghost_SPEED 6.0f",
+        "ENEMY_Ghost_CREDIT_COST 1.0f",
+        "ENEMY_Ghost_SPAWN_AFTER 0.0f",
+        "STAGE_Desert_1_SECONDS 600",
+        "STAGE_Desert_1_MINIBOSS_SECONDS 180, 480",
+        "STAGE_Desert_1_SWARM_Scorpion_SECONDS 420",
+        "STAGE_Desert_1_SWARM_Scorpion_DURATION 30",
+    ):
+        assert f"#define CONTENT_{line}\n" in header
+    assert content.tables.tables_header(sample_catalog()) == header
 
 
-def test_tables_header_rejects_unknown_character_stat_type():
+def test_data_header_carries_every_table():
+    data = content.tables.data_header(sample_catalog())
+    for text in (
+        "CONTENT_STAT_Armor = 4,",
+        "{4, 2, 0.15f}",
+        '{"armorPerLevel", 0.01f}',
+        '"Reinforced"',
+        '"Revolver"',
+        '"a_revolver"',
+        '{"luckPerAmount", 0.1f}',
+        '"Clover"',
+        '"Banish"',
+        '"a_banish"',
+        '"GreedAltar"',
+        '"EGold"',
+        '"sirOofieKills"',
+        r'"Kill {value} \"enemies\""',
+        '"Map", "Desert"',
+        '"MinibossPig"',
+    ):
+        assert text in data
+    assert "reuseDc" not in data and '"damageSource"' not in data
+    assert content.tables.data_header(sample_catalog()) == data
+
+
+def test_header_rejects_unsupported_modifier_on_a_value_the_preview_plays():
     catalog = sample_catalog()
-    catalog["catalog"]["characters"]["Fox"] |= stat_row("MaxHealth", "Multiply", 2.0, 1) | {"statModifiers.#": 2}
+    catalog["catalog"]["characters"]["Fox"] |= stat_rows(("MaxHealth", "Multiplication", 2.0))
     with pytest.raises(ValueError, match="Fox"):
-        content.tables_header(catalog)
+        content.tables.tables_header(catalog)
+
+
+def with_modifier(place, stat, kind):
+    catalog = sample_catalog()
+    rows = catalog["catalog"]
+    if place == "character":
+        rows["characters"]["Fox"] |= stat_rows((stat, kind, 1.0))
+    elif place == "weapon":
+        rows["weapons"]["Revolver"] |= stat_rows((stat, kind, 1.0), prefix="upgradeData.upgradeModifiers")
+    elif place == "tome":
+        rows["tomes"]["Agility"] |= {"statModifier.stat": stat, "statModifier.modifyType": kind}
+    else:
+        rows["encounters"]["GreedAltar"] |= {
+            "offers[0].effects[0].statModifier.stat": stat,
+            "offers[0].effects[0].statModifier.modifyType": kind,
+        }
+    return catalog
+
+
+PLACES = ["character", "weapon", "tome", "encounter"]
+
+
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("stat,kind,unknown", [("Swagger", "Flat", "Swagger"), ("Luck", "Divide", "Divide")])
+def test_unknown_stat_or_modifier_type_fails_the_build(place, stat, kind, unknown):
+    with pytest.raises(ValueError, match=unknown):
+        content.tables.data_header(with_modifier(place, stat, kind))
+
+
+@pytest.mark.parametrize("place", PLACES)
+@pytest.mark.parametrize("stat,kind,unknown", [("Swagger", "Flat", "Swagger"), ("Luck", "Divide", "Divide")])
+def test_ignore_list_drops_a_named_unknown_modifier(monkeypatch, place, stat, kind, unknown):
+    monkeypatch.setattr(content.tables, "IGNORED_MODIFIERS", frozenset({unknown}))
+    catalog = with_modifier(place, stat, kind)
+    data = content.tables.data_header(catalog)
+    content.tables.tables_header(catalog)
+    assert unknown not in data
+
+
+def test_unknown_base_stat_fails_the_build():
+    catalog = sample_catalog()
+    catalog["catalog"]["weapons"]["Revolver"]["baseStats[Swagger]"] = 1.0
+    with pytest.raises(ValueError, match="Swagger"):
+        content.tables.data_header(catalog)
+
+
+def test_build_writes_both_headers_beside_the_catalog(snapshot, tmp_path):
+    source, _, _ = snapshot
+    content.build_catalog(source, tmp_path / "out" / "content.json")
+    names = sorted(path.name for path in (tmp_path / "out").iterdir())
+    assert names == ["content.json", "content_data.h", "content_tables.h"]

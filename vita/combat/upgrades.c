@@ -3,6 +3,10 @@
 #include <math.h>
 #include <stdio.h>
 
+#ifdef COMBAT_OFFLINE
+#include "content_tables.h"
+#endif
+
 typedef struct { const char *name; UpgradeModifier tome; } TomeEntry;
 
 static const float BASE_STATS[] = {
@@ -13,50 +17,59 @@ static const float BASE_STATS[] = {
 };
 
 static const TomeEntry TOMES[UPGRADE_COUNT] = {
-    [UPGRADE_TOME_AGILITY] = {"Agility Tome", {STAT_MOVE_SPEED, MODIFY_ADDITION, 0.15f}},
-    [UPGRADE_TOME_COOLDOWN] = {"Cooldown Tome", {STAT_ATTACK_SPEED, MODIFY_ADDITION, 0.075f}},
-    [UPGRADE_TOME_DAMAGE] = {"Damage Tome", {STAT_DAMAGE, MODIFY_MULTIPLICATION, 0.08f}},
-    [UPGRADE_TOME_EVASION] = {"Evasion Tome", {STAT_EVASION, MODIFY_FLAT, 0.1f}},
-    [UPGRADE_TOME_GOLDEN] = {"Golden Tome", {STAT_GOLD, MODIFY_ADDITION, 0.12f}},
-    [UPGRADE_TOME_HEALTH] = {"Health Tome", {STAT_MAX_HEALTH, MODIFY_FLAT, 25}},
-    [UPGRADE_TOME_KNOCKBACK] = {"Knockback Tome", {STAT_KNOCKBACK, MODIFY_ADDITION, 0.2f}},
-    [UPGRADE_TOME_PRECISION] = {"Precision Tome", {STAT_CRIT_CHANCE, MODIFY_FLAT, 0.07f}},
-    [UPGRADE_TOME_PROJECTILE_SPEED] = {"Projectile Speed Tome", {STAT_PROJECTILE_SPEED, MODIFY_ADDITION, 0.15f}},
-    [UPGRADE_TOME_REGEN] = {"Regen Tome", {STAT_HEALTH_REGEN, MODIFY_FLAT, 40}},
-    [UPGRADE_TOME_SHIELD] = {"Shield Tome", {STAT_SHIELD, MODIFY_FLAT, 25}},
-    [UPGRADE_TOME_SILVER] = {"Silver Tome", {STAT_SILVER, MODIFY_ADDITION, 0.12f}},
-    [UPGRADE_TOME_SIZE] = {"Size Tome", {STAT_SIZE, MODIFY_ADDITION, 0.1f}},
+    [UPGRADE_TOME_AGILITY] = {"Agility Tome",
+        CATALOG_OR(CONTENT_TOME_Agility_MODIFIER, {STAT_MOVE_SPEED, MODIFY_ADDITION, 0.15f})},
+    [UPGRADE_TOME_COOLDOWN] = {"Cooldown Tome",
+        CATALOG_OR(CONTENT_TOME_Cooldown_MODIFIER, {STAT_ATTACK_SPEED, MODIFY_ADDITION, 0.075f})},
+    [UPGRADE_TOME_DAMAGE] = {"Damage Tome",
+        CATALOG_OR(CONTENT_TOME_Damage_MODIFIER, {STAT_DAMAGE, MODIFY_MULTIPLICATION, 0.08f})},
+    [UPGRADE_TOME_EVASION] = {"Evasion Tome",
+        CATALOG_OR(CONTENT_TOME_Evasion_MODIFIER, {STAT_EVASION, MODIFY_FLAT, 0.1f})},
+    [UPGRADE_TOME_GOLDEN] = {"Golden Tome",
+        CATALOG_OR(CONTENT_TOME_Golden_MODIFIER, {STAT_GOLD, MODIFY_ADDITION, 0.12f})},
+    [UPGRADE_TOME_HEALTH] = {"Health Tome",
+        CATALOG_OR(CONTENT_TOME_Health_MODIFIER, {STAT_MAX_HEALTH, MODIFY_FLAT, 25})},
+    [UPGRADE_TOME_KNOCKBACK] = {"Knockback Tome",
+        CATALOG_OR(CONTENT_TOME_Knockback_MODIFIER, {STAT_KNOCKBACK, MODIFY_ADDITION, 0.2f})},
+    [UPGRADE_TOME_PRECISION] = {"Precision Tome",
+        CATALOG_OR(CONTENT_TOME_Precision_MODIFIER, {STAT_CRIT_CHANCE, MODIFY_FLAT, 0.07f})},
+    [UPGRADE_TOME_PROJECTILE_SPEED] = {"Projectile Speed Tome",
+        CATALOG_OR(CONTENT_TOME_ProjectileSpeed_MODIFIER, {STAT_PROJECTILE_SPEED, MODIFY_ADDITION, 0.15f})},
+    [UPGRADE_TOME_REGEN] = {"Regen Tome",
+        CATALOG_OR(CONTENT_TOME_Regeneration_MODIFIER, {STAT_HEALTH_REGEN, MODIFY_FLAT, 40})},
+    [UPGRADE_TOME_SHIELD] = {"Shield Tome",
+        CATALOG_OR(CONTENT_TOME_Shield_MODIFIER, {STAT_SHIELD, MODIFY_FLAT, 25})},
+    [UPGRADE_TOME_SILVER] = {"Silver Tome",
+        CATALOG_OR(CONTENT_TOME_Silver_MODIFIER, {STAT_SILVER, MODIFY_ADDITION, 0.12f})},
+    [UPGRADE_TOME_SIZE] = {"Size Tome",
+        CATALOG_OR(CONTENT_TOME_Size_MODIFIER, {STAT_SIZE, MODIFY_ADDITION, 0.1f})},
 };
 
-static const UpgradeModifier DAGGER_UPGRADES[UPGRADE_WEAPON_MODIFIERS] = {
+static const UpgradeModifier DAGGER_UPGRADES[] = {CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_UPGRADES,
     {STAT_DAMAGE, MODIFY_FLAT, 2},
     {STAT_PROJECTILES, MODIFY_FLAT, 1},
     {STAT_PROJECTILE_BOUNCES, MODIFY_FLAT, 1},
-    {STAT_PROJECTILE_SPEED, MODIFY_ADDITION, 0.15f},
-};
+    {STAT_PROJECTILE_SPEED, MODIFY_ADDITION, 0.15f})};
 
 #ifdef COMBAT_OFFLINE
-static const UpgradeModifier SWORD_UPGRADES[UPGRADE_WEAPON_MODIFIERS] = {
-    {STAT_SIZE, MODIFY_ADDITION, 0.20f},
-    {STAT_DAMAGE, MODIFY_FLAT, 2},
-    {STAT_PROJECTILES, MODIFY_FLAT, 1},
-    {STAT_KNOCKBACK, MODIFY_ADDITION, 0.25f},
-};
-
-static const UpgradeModifier FIRESTAFF_UPGRADES[UPGRADE_WEAPON_MODIFIERS] = {
-    {STAT_PROJECTILE_SPEED, MODIFY_ADDITION, 0.20f},
-    {STAT_DAMAGE, MODIFY_FLAT, 2.5f},
-    {STAT_PROJECTILES, MODIFY_FLAT, 1},
-    {STAT_SIZE, MODIFY_ADDITION, 0.16f},
-};
-
-static const UpgradeModifier REVOLVER_UPGRADES[UPGRADE_WEAPON_MODIFIERS] = {
-    {STAT_DAMAGE, MODIFY_FLAT, 2.5f},
-    {STAT_PROJECTILES, MODIFY_FLAT, 1},
-    {STAT_PROJECTILE_BOUNCES, MODIFY_FLAT, 1},
-    {STAT_PROJECTILE_SPEED, MODIFY_ADDITION, 0.20f},
-};
+static const UpgradeModifier SWORD_UPGRADES[] = {CONTENT_WEAPON_Sword_UPGRADES};
+static const UpgradeModifier FIRESTAFF_UPGRADES[] = {CONTENT_WEAPON_FireStaff_UPGRADES};
+static const UpgradeModifier REVOLVER_UPGRADES[] = {CONTENT_WEAPON_Revolver_UPGRADES};
 #endif
+
+enum { OFFERABLE_CAPACITY = 8 };
+#define ROWS(table) (sizeof(table) / sizeof *(table))
+_Static_assert(ROWS(DAGGER_UPGRADES) <= OFFERABLE_CAPACITY, "raise OFFERABLE_CAPACITY");
+#ifdef COMBAT_OFFLINE
+_Static_assert(ROWS(SWORD_UPGRADES) <= OFFERABLE_CAPACITY && ROWS(FIRESTAFF_UPGRADES) <= OFFERABLE_CAPACITY &&
+               ROWS(REVOLVER_UPGRADES) <= OFFERABLE_CAPACITY, "raise OFFERABLE_CAPACITY");
+#endif
+
+// Crit upgrades are in the tables, but the preview does not apply crit, so it does not offer them.
+static bool offered(UpgradeStat stat)
+{
+    return stat != STAT_CRIT_CHANCE && stat != STAT_CRIT_DAMAGE;
+}
 
 static const float RARITY_MULTIPLIER[RARITY_COUNT] = {1, 1, 1.2f, 1.4f, 1.6f, 2};
 
@@ -168,19 +181,21 @@ static void build_offer(const UpgradeState *state, UpgradeRng *rng, float luck, 
         offer->modifier_count = 1;
         return;
     }
-    UpgradeModifier remaining[UPGRADE_WEAPON_MODIFIERS];
-    unsigned left = UPGRADE_WEAPON_MODIFIERS;
     const UpgradeModifier *weapon_upgrades = DAGGER_UPGRADES;
+    unsigned total = ROWS(DAGGER_UPGRADES);
 #ifdef COMBAT_OFFLINE
     if (id == UPGRADE_SWORD)
-        weapon_upgrades = SWORD_UPGRADES;
+        weapon_upgrades = SWORD_UPGRADES, total = ROWS(SWORD_UPGRADES);
     else if (id == UPGRADE_FIRESTAFF)
-        weapon_upgrades = FIRESTAFF_UPGRADES;
+        weapon_upgrades = FIRESTAFF_UPGRADES, total = ROWS(FIRESTAFF_UPGRADES);
     else if (id == UPGRADE_REVOLVER)
-        weapon_upgrades = REVOLVER_UPGRADES;
+        weapon_upgrades = REVOLVER_UPGRADES, total = ROWS(REVOLVER_UPGRADES);
 #endif
-    for (unsigned i = 0; i < left; ++i)
-        remaining[i] = weapon_upgrades[i];
+    UpgradeModifier remaining[OFFERABLE_CAPACITY];
+    unsigned left = 0;
+    for (unsigned i = 0; i < total; ++i)
+        if (offered(weapon_upgrades[i].stat))
+            remaining[left++] = weapon_upgrades[i];
     const unsigned wanted = offer->rarity == RARITY_COMMON && upgrades_rng_below(rng, 2) != 1 ? 1 : 2;
     for (unsigned i = 0; i < wanted; ++i) {
         const unsigned index = upgrades_rng_below(rng, left);
