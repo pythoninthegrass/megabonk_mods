@@ -1,6 +1,11 @@
 #include "forest_pacing.h"
 #include "benchmark.h"
 
+uint32_t forest_pacing_vblanks(uint32_t previous, uint32_t current)
+{
+    return (current - previous) & 0xFFFF;
+}
+
 void forest_pacing_add(ForestPacing *pacing, uint32_t interval, uint32_t vblanks)
 {
     const unsigned bin = interval / FOREST_PACING_BIN_US + (interval % FOREST_PACING_BIN_US != 0);

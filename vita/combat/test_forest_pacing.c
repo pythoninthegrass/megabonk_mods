@@ -17,4 +17,7 @@ int main(void)
     assert(forest_pacing_percentile(&pacing, 95) == 16700);
     assert(forest_pacing_percentile(&pacing, 99) == 33400);
     assert(forest_pacing_percentile(&pacing, 100) == 240012);
+    assert(forest_pacing_vblanks(100, 102) == 2);
+    assert(forest_pacing_vblanks(0xFFFF, 0) == 1);
+    assert(forest_pacing_vblanks(0xFFFE, 1) == 3);
 }

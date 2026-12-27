@@ -53,7 +53,7 @@ static void record_forest_vblank(bool valid, uint32_t vcount)
     if (forest_last_time) {
         uint64_t interval = now - forest_last_time;
         forest_pacing_add(&forest_pacing, interval > UINT32_MAX ? UINT32_MAX : (uint32_t)interval,
-                          vcount - forest_last_vcount);
+                          forest_pacing_vblanks(forest_last_vcount, vcount));
     } else {
         forest_first_time = now;
     }
