@@ -122,7 +122,7 @@ static void desert_runs_use_the_desert_terrain_and_forest_runs_do_not(void)
     combat_start_slice(&forest, 495261, &COMBAT_SIR_OOFIE, PROGRESS_MAP_FOREST, 0);
     ForestMap expected_forest;
     desert_generate(&expected_desert, desert.forest_seed, 0);
-    forest_generate_style(&expected_forest, forest.forest_seed, FOREST_STYLE_FOREST);
+    forest_generate(&expected_forest, forest.forest_seed);
     assert(desert.desert_active && !forest.desert_active);
     assert(!memcmp(desert.desert.height, expected_desert.height, sizeof expected_desert.height));
     assert(!memcmp(forest.forest.tiles, expected_forest.tiles, sizeof forest.forest.tiles));
