@@ -4,7 +4,7 @@ title: Port the full offline Megabonk base game to PS Vita
 status: In Progress
 assignee: []
 created_date: '2026-11-18T06:02:00Z'
-updated_date: '2026-12-16T04:42:08Z'
+updated_date: '2026-12-27T21:22:14Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -101,4 +101,8 @@ Clean socket quit and fresh MBVK00009 launch both succeeded. Selection on relaun
 Evidence relative to the verification worktree: `.tools/forest-tier3/run-06-stage-1-exit.png`, `run-06-stage-2-arrival.png`, `run-06-stage-2-exit.png`, `run-06-stage-3-arrival.png`, `run-06-stage-3-entrance.png`, `final-boss.png`, `victory-exit.png`, `run-complete.png`, and `reloaded-clear.png` (all under the same directory). The two save decodes are `save-before-relaunch.txt` and `save-after-relaunch.txt`; controller and guest records are `play-resume-2.log` and `played-guest.log`. Saves, screenshots, generated content and manifests, and game-derived art were excluded from Git and the VPK.
 
 `task vita:offline:desktop` passed (desktop play, sprite and manifest sprite fixtures). Initial `task check` failed six tests due to missing ignored KF1 exports/generated level; partial copies surfaced two further missing terrain inputs. After copying the existing KF1 export directory and generated level into the worktree's ignored `.tools/kf1/`, the full `task check` passed (Python: 3,271 passed, 167 skipped, 1 xfailed; build, installer, mod tests and lint also passed). Logs: `.tools/offline-desktop.log`, `.tools/task-check.log`, `.tools/task-check-with-kf1.log` and `.tools/task-check-with-export.log`.
+
+Parity plan decisions (2026-12-27, maintainer): the preview moves to PC health and damage units with unscaled base enemy stats now, and runtime enemy scaling stays in TASK-094.02. Patched Vita3K is the source of truth: each task uses host fixtures plus a short Vita3K check where the change is visible, and full end-to-end routes run near feature parity. PCH-2000 work is deferred until strictly necessary and stays in TASK-084.06. Skins and hats come last, with quest tracking and a simple tint.
+
+TASK-084.05.13 to .23 cover generated tables through the weapon framework. Not yet filed, in order: the other 26 weapons; the 10 gated tomes; gold and chests; items; characters and passives; Forest enemy pool and stock spawning; remaining enemies and attacks; shrines and pots; Shady Guy, microwave and encounters; audio; challenges; HUD completion; skins and hats; end-to-end verification in Vita3K.
 <!-- SECTION:NOTES:END -->
