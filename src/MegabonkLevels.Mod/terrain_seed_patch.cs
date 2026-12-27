@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes;
 using UnityEngine;
@@ -10,6 +11,8 @@ namespace MegabonkLevels;
 public static class TerrainSeedPatch
 {
     private static ModLogger _logger;
+    private static string _stage;
+    private static int _seed;
 
     public static void Install(ModLogger logger)
     {
@@ -28,7 +31,14 @@ public static class TerrainSeedPatch
 
         private static bool Prefix(MapData mapData, StageData stageData, int seed, MapGenerator __instance)
         {
-            if (!TerrainSeedMeasurement.IsEnabled || _pinnedCall)
+            if (!TerrainSeedMeasurement.IsEnabled)
+            {
+                return true;
+            }
+
+            _stage = Stage(stageData);
+            _seed = seed;
+            if (_pinnedCall)
             {
                 return true;
             }
@@ -93,13 +103,69 @@ public static class TerrainSeedPatch
 
             var generator = MapGenerator.Instance ?? UnityEngine.Object.FindObjectOfType<MapGenerator>();
             _logger?.Msg($"TerrainSeed: mesh from generator={generator?.name ?? "<none>"} chunkSize={MapGenerator.mapChunkSize}");
-            Hash("meshArgument", heightMap);
+            Dump("noise", Hash("meshArgument", heightMap));
             Hash("heightMap", generator?.heightMap);
             Hash("staticNoiseMap", MapGenerator.staticNoiseMap);
         }
     }
 
-    static void Hash(string label, Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase grid)
+    // The mesh the game built from that grid, before its transform scale.
+    [HarmonyPatch(typeof(global::MeshGenerator), nameof(global::MeshGenerator.GenerateTerrainMesh))]
+    private static class DumpsTheTerrainMesh
+    {
+        private static void Postfix(MeshData __result)
+        {
+            if (!TerrainSeedMeasurement.IsEnabled || __result?.vertices == null)
+            {
+                return;
+            }
+
+            var vertices = __result.vertices;
+            var values = new float[vertices.Length * 3];
+            for (var i = 0; i < vertices.Length; i++)
+            {
+                var vertex = vertices[i];
+                values[i * 3] = vertex.x;
+                values[(i * 3) + 1] = vertex.y;
+                values[(i * 3) + 2] = vertex.z;
+            }
+
+            Dump("vertices", values);
+
+            var triangles = __result.triangles;
+            var first = new string[Math.Min(6, triangles.Length)];
+            for (var i = 0; i < first.Length; i++)
+            {
+                first[i] = triangles[i].ToString(CultureInfo.InvariantCulture);
+            }
+
+            _logger?.Msg($"TerrainSeed: mesh vertices={vertices.Length} triangles={triangles.Length / 3}"
+                         + $" first={string.Join(",", first)}");
+        }
+    }
+
+    static void Dump(string kind, float[] values)
+    {
+        if (values == null)
+        {
+            return;
+        }
+
+        try
+        {
+            var folder = Path.Combine(ModPaths.UserDataDirectory, TerrainCapture.Directory);
+            System.IO.Directory.CreateDirectory(folder);
+            var file = TerrainCapture.FileName(_stage, _seed, kind);
+            File.WriteAllBytes(Path.Combine(folder, file), TerrainCapture.Bytes(values));
+            _logger?.Msg($"TerrainSeed: wrote {file} values={values.Length}");
+        }
+        catch (Exception e)
+        {
+            _logger?.Warning($"TerrainSeed: capture {kind} failed: {e.Message}");
+        }
+    }
+
+    static float[] Hash(string label, Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase grid)
     {
         var cells = TerrainGrid.Read(grid, expectedCells: 0, out var via);
         var hash = TerrainHash.Of(cells, out var cellCount);
@@ -111,6 +177,7 @@ public static class TerrainSeedPatch
               + $" max={stats.Max.ToString("F4", CultureInfo.InvariantCulture)}"
               + $" mean={stats.Mean.ToString("F4", CultureInfo.InvariantCulture)}";
         _logger?.Msg($"TerrainSeed: {label} hash={(hash ?? "<none>")} cells={cellCount} read={via} ptr={pointer}{range}");
+        return cells;
     }
 
     static string Stage(StageData stageData)
