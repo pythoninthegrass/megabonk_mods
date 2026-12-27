@@ -332,7 +332,7 @@ A result is `{"command":"<verb>","ok":true,"result":{...}}` or `{"command":"<ver
 
 `state` returns the screen and phase, tick, `player.position` as `[x, z]` (the Vita preview is planar, unlike the PC harness's `[x, y, z]`), `tier`, `stage`, `shield` (`null` in builds without offline content), `character`, `health`, `enemies`, `enemyKinds` (live counts by enemy name), `bossSpawned`, `bossDefeated`, `portalOpen`, `finalSwarm`, `finalArena`, `shrine` as `[x, z]`, `encounter` as `[x, z]` (the next coffin or grave-chain step, `null` elsewhere), `invulnerable`, `spawns`, `frozen` and `assisted`. The `screen=… phase=… tick=…` log line is unchanged.
 
-The gameplay commands use the PC command names and argument names, and each acts through the game's own functions: a teleport the map refuses, or an interaction the game would not accept from where the player stands, is refused and reported rather than forced. Positions are `[x, z]` pairs, and `cell` is the Forest grid index `[cx, cz]` (0 to 14 on each axis), which teleports to the cell center.
+The gameplay commands use the PC command names and argument names, and each acts through the game's own functions: a teleport the map refuses, or an interaction the game would not accept from where the player stands, is refused and reported rather than forced. Positions are `[x, z]` pairs, and `cell` is the Forest grid index `[cx, cz]` (0 to 14 on each axis), which teleports to the cell center. Desert has no cells: its positions are measured from the map center, a `cell` argument is refused and the `teleport` result carries `"cell":null`.
 
 | Command | Arguments | Result |
 | --- | --- | --- |
