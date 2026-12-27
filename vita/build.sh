@@ -85,6 +85,7 @@ if [[ "$app" == combat ]]; then
                     exit 1
                 fi
                 flags+=(-DCOMBAT_OFFLINE -I.tools/vita-offline)
+                sources+=(vita/combat/desert.c)
                 title_id=MBVK00009
                 title="Megabonk Offline Preview"
             fi

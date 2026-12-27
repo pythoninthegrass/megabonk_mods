@@ -53,8 +53,15 @@ static void refresh_stats(Combat *game)
 static void initialize(Combat *game)
 {
     const uint32_t seed = game->rng.state;
-    *game = (Combat){.character = &COMBAT_TONY_MCZOOM, .aim = {0, -1}, .spawner = {0, -14}, .damage = 1, .health = 6, .level = 1,
-                     .rng = {seed}};
+    // Cleared in place: the struct is too large for a temporary on the Vita stack.
+    memset(game, 0, sizeof *game);
+    game->character = &COMBAT_TONY_MCZOOM;
+    game->aim = (CombatVec){0, -1};
+    game->spawner = (CombatVec){0, -14};
+    game->damage = 1;
+    game->health = 6;
+    game->level = 1;
+    game->rng.state = seed;
     upgrades_init(&game->upgrades);
     refresh_stats(game);
 }
@@ -127,10 +134,38 @@ float combat_jump_speed(const CombatCharacter *character)
     return 2 * (BASE_JUMP_HEIGHT + character->jump_height) / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
 }
 
+static float ground_height(const Combat *game)
+{
+    if (game->desert_active)
+        return desert_surface(&game->desert, game->player.x, game->player.z);
+    return forest_surface(&game->forest, game->player.x, game->player.z);
+}
+
 static void land_on_surface(Combat *game)
 {
-    game->player_height = forest_surface(&game->forest, game->player.x, game->player.z);
+    game->player_height = ground_height(game);
     game->player_velocity = 0;
+    game->last_ground = game->player;
+    game->air_ticks = 0;
+}
+
+// The stock landing exempts fall damage on a ramp: any contact more than a degree from level.
+static bool on_slope(const Combat *game)
+{
+    if (game->desert_active)
+        return desert_slope_degrees(&game->desert, game->player.x, game->player.z) > 1;
+    const int cell = forest_cell(game->player.x, game->player.z);
+    return cell < 0 || game->forest.tiles[cell].ramp_x || game->forest.tiles[cell].ramp_z;
+}
+
+static void advance_on_desert(Combat *game, CombatVec direction, float amount)
+{
+    const float x = game->player.x + direction.x * amount;
+    if (desert_can_walk(&game->desert, x, game->player.z, game->player_height))
+        game->player.x = x;
+    const float z = game->player.z + direction.z * amount;
+    if (desert_can_walk(&game->desert, game->player.x, z, game->player_height))
+        game->player.z = z;
 }
 
 unsigned combat_fall_damage_points(float speed, const CombatCharacter *character)
@@ -146,8 +181,7 @@ unsigned combat_fall_damage_points(float speed, const CombatCharacter *character
 // Shield absorbs first, health never drops below 1, and a hit cooldown or the harness flag refuses the damage.
 static void apply_fall_damage(Combat *game, float world_speed)
 {
-    const int cell = forest_cell(game->player.x, game->player.z);
-    if (cell < 0 || game->forest.tiles[cell].ramp_x || game->forest.tiles[cell].ramp_z || game->hit_cooldown)
+    if (on_slope(game) || game->hit_cooldown)
         return;
 #ifdef COMBAT_HARNESS
     if (game->harness.invulnerable)
@@ -164,16 +198,32 @@ static void apply_fall_damage(Combat *game, float world_speed)
     game->health -= hits < game->health - 1 ? hits : game->health - 1;
 }
 
-static void tick_vertical(Combat *game, bool jump)
+enum { EDGE_RETURN_TICKS = 2 * COMBAT_HZ };
+
+// snap is how far a grounded player may step down and stay on the ground.
+static void tick_vertical(Combat *game, bool jump, float snap)
 {
-    const float surface = forest_surface(&game->forest, game->player.x, game->player.z);
-    const bool grounded = game->player_height <= surface && game->player_velocity <= 0;
+    // Past the Desert edge there is nothing to land on, so the game puts the player back.
+    if (game->desert_active && !desert_inside(&game->desert, game->player.x, game->player.z)) {
+        game->player_velocity -= PLAYER_GRAVITY;
+        game->player_height += game->player_velocity;
+        if (++game->air_ticks >= EDGE_RETURN_TICKS) {
+            game->player = game->last_ground;
+            land_on_surface(game);
+        }
+        return;
+    }
+    const float surface = ground_height(game);
+    const bool stepped_down = game->desert_active && !game->air_ticks && !game->player_velocity &&
+                              game->player_height - surface <= snap;
+    const bool grounded = stepped_down || (game->player_height <= surface && game->player_velocity <= 0);
     if (jump && grounded)
         game->player_velocity = combat_jump_speed(game->character);
     else if (grounded) {
         land_on_surface(game);
         return;
     }
+    ++game->air_ticks;
     game->player_velocity -= PLAYER_GRAVITY;
     game->player_height += game->player_velocity;
     if (game->player_height <= surface) {
@@ -183,8 +233,29 @@ static void tick_vertical(Combat *game, bool jump)
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+static CombatVec keep_on_ground(const Combat *game, CombatVec at, float margin)
+{
+    const float edge = desert_half_extent(&game->desert) - margin;
+    return (CombatVec){fmaxf(-edge, fminf(edge, at.x)), fmaxf(-edge, fminf(edge, at.z))};
+}
+#endif
+
 static CombatVec forest_spawn_position(const Combat *game, unsigned index, float angle)
 {
+#ifdef COMBAT_OFFLINE
+    // No tiles to pick from: a ring around the player, mirrored back where the edge cuts it.
+    if (game->desert_active) {
+        const float edge = desert_half_extent(&game->desert) - 1;
+        CombatVec offset = {sinf(angle) * 9, -cosf(angle) * 9};
+        if (fabsf(game->player.x + offset.x) > edge)
+            offset.x = -offset.x;
+        if (fabsf(game->player.z + offset.z) > edge)
+            offset.z = -offset.z;
+        const CombatVec ring = {game->player.x + offset.x, game->player.z + offset.z};
+        return keep_on_ground(game, ring, 1);
+    }
+#endif
     int cell = game->route_target < 0 ? game->forest.start : game->route_target;
     unsigned passages = game->forest.tiles[cell].passages;
     for (unsigned offset = 0; offset < 4; ++offset) {
@@ -505,21 +576,30 @@ void combat_start(Combat *game)
 static void start_forest_map_with(Combat *game, uint32_t seed, unsigned initial_enemies)
 {
     game->forest_seed = seed & INT32_MAX;
-#ifdef COMBAT_OFFLINE
-    forest_generate_style(&game->forest, game->forest_seed,
-                          game->map == PROGRESS_MAP_DESERT ? FOREST_STYLE_DESERT : FOREST_STYLE_FOREST);
-#else
-    forest_generate(&game->forest, game->forest_seed);
-#endif
     game->forest_active = true;
-    game->player = tile_center(game->forest.start);
-#ifdef COMBAT_OFFLINE
-    land_on_surface(game);
-#endif
-    game->spawner = tile_center(game->forest.first);
-    game->aim = scale(subtract(game->spawner, game->player), 1.0f / FOREST_TILE_WIDTH);
     game->route_target = -1;
-    update_routes(game);
+#ifdef COMBAT_OFFLINE
+    game->desert_active = game->map == PROGRESS_MAP_DESERT;
+    if (game->desert_active) {
+        desert_generate(&game->desert, game->forest_seed, game->stage);
+        game->player = (CombatVec){0, 0};
+        land_on_surface(game);
+        float spot[2];
+        desert_boss_spot(&game->desert, game->forest_seed, spot);
+        game->spawner = (CombatVec){spot[0], spot[1]};
+        game->aim = scale(game->spawner, 1 / sqrtf(length_squared(game->spawner)));
+    } else
+#endif
+    {
+        forest_generate(&game->forest, game->forest_seed);
+        game->player = tile_center(game->forest.start);
+#ifdef COMBAT_OFFLINE
+        land_on_surface(game);
+#endif
+        game->spawner = tile_center(game->forest.first);
+        game->aim = scale(subtract(game->spawner, game->player), 1.0f / FOREST_TILE_WIDTH);
+        update_routes(game);
+    }
     for (unsigned i = 0; i < initial_enemies; ++i)
         spawn(game);
 }
@@ -856,32 +936,32 @@ bool combat_benchmark(Combat *game, unsigned count, bool scattered)
 }
 
 #ifdef COMBAT_OFFLINE
-// Keep the Desert grave row on one terrace and its statue on a connected tile.
-static CombatVec desert_encounter_position(const Combat *game, const int *cells, unsigned count, unsigned index)
+// The stock grave row and statue, shifted to reachable ground when a seed's terrain cuts them off.
+static CombatVec desert_encounter_position(const Combat *game, unsigned index)
 {
-    static const float GRAVE_X[] = {-7, -2, 2.5f, 7};
-    for (unsigned offset = 0; offset < count; ++offset) {
-        const int row = cells[(count / 3 + offset) % count];
-        const ForestTile *tile = &game->forest.tiles[row];
-        if (tile->ramp_x || tile->ramp_z)
-            continue;
-        for (unsigned direction = 0; direction < 4; ++direction) {
-            const int statue = forest_neighbor(row, direction);
-            if (!(tile->passages & (1u << direction)) || statue == game->forest.start || statue == game->forest.first)
-                continue;
-            if (index >= sizeof GRAVE_X / sizeof GRAVE_X[0])
-                return tile_center(statue);
-            CombatVec grave = tile_center(row);
-            grave.x += GRAVE_X[index] / COMBAT_PC_UNITS_PER_WORLD_UNIT;
-            return grave;
-        }
+    enum { GRAVES = 4 };
+    // PC x and z of the four graves and the statue.
+    static const float SPOTS[GRAVES + 1][2] = {
+        {-113.5f, 269.77f}, {-108.5f, 269.77f}, {-104.0f, 269.77f}, {-99.5f, 269.77f}, {-82.73f, 251.52f}};
+    const bool statue = index >= GRAVES;
+    const unsigned first = statue ? GRAVES : 0, count = statue ? 1 : GRAVES;
+    float offsets[GRAVES][2];
+    for (unsigned i = 0; i < count; ++i) {
+        offsets[i][0] = (SPOTS[first + i][0] - SPOTS[first][0]) / COMBAT_PC_UNITS_PER_WORLD_UNIT;
+        offsets[i][1] = -(SPOTS[first + i][1] - SPOTS[first][1]) / COMBAT_PC_UNITS_PER_WORLD_UNIT;
     }
-    return game->spawner;
+    float anchor[2] = {SPOTS[first][0] / COMBAT_PC_UNITS_PER_WORLD_UNIT,
+                       -SPOTS[first][1] / COMBAT_PC_UNITS_PER_WORLD_UNIT};
+    desert_place(&game->desert, (const float (*)[2])offsets, count, anchor);
+    const unsigned slot = statue ? 0 : index;
+    return (CombatVec){anchor[0] + offsets[slot][0], anchor[1] + offsets[slot][1]};
 }
 
 // Encounters stand on cells the start can reach, spread over the reachable list and clear of the start and the boss spawner.
 CombatVec combat_encounter_position(const Combat *game, unsigned index)
 {
+    if (game->desert_active)
+        return desert_encounter_position(game, index);
     int16_t next[FOREST_CELLS];
     forest_routes(&game->forest, game->forest.start, next);
     int cells[FOREST_CELLS];
@@ -889,8 +969,6 @@ CombatVec combat_encounter_position(const Combat *game, unsigned index)
     for (int cell = 0; cell < FOREST_CELLS; ++cell)
         if (next[cell] >= 0 && cell != game->forest.start && cell != game->forest.first)
             cells[count++] = cell;
-    if (game->map == PROGRESS_MAP_DESERT)
-        return desert_encounter_position(game, cells, count, index);
     return count ? tile_center(cells[(index + 1) * count / (COMBAT_GRAVE_STEPS + 1)]) : game->spawner;
 }
 
@@ -1263,7 +1341,11 @@ static void chase(Combat *game)
             continue;
         CombatVec target = game->player;
 #ifdef COMBAT_FOREST_RUN
-        if (game->forest_active) {
+        bool tiles = game->forest_active;
+#ifdef COMBAT_OFFLINE
+        tiles &= !game->desert_active;
+#endif
+        if (tiles) {
             int cell = forest_cell(enemy->position.x, enemy->position.z);
             if (cell != game->route_target && cell >= 0 && game->routes[cell] >= 0)
                 target = tile_center(game->routes[cell]);
@@ -1285,12 +1367,16 @@ static void chase(Combat *game)
 #endif
             const float step = speed / sqrtf(length);
 #ifdef COMBAT_FOREST_RUN
-            if (game->forest_active) {
+            if (tiles) {
                 advance_on_forest(&game->forest, &enemy->position, delta, step, NULL);
                 continue;
             }
 #endif
             advance(&enemy->position, delta, step);
+#ifdef COMBAT_OFFLINE
+            if (game->desert_active)
+                enemy->position = keep_on_ground(game, enemy->position, 0);
+#endif
         } else if (!game->hit_cooldown && !game->benchmark) {
 #ifdef COMBAT_HARNESS
             if (game->harness.invulnerable)
@@ -1333,13 +1419,17 @@ void combat_tick(Combat *game, CombatInput input)
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
 #ifdef COMBAT_OFFLINE
-        advance_on_forest(&game->forest, &game->player, input.move, movement, &game->player_height);
+        if (game->desert_active) {
+            advance_on_desert(game, input.move, movement);
+        } else {
+            advance_on_forest(&game->forest, &game->player, input.move, movement, &game->player_height);
+            update_routes(game);
+        }
+        // A step down of up to 45 degrees keeps the feet on the ground.
+        tick_vertical(game, input.jump, movement * 1.5f);
 #else
         advance_on_forest(&game->forest, &game->player, input.move, movement, NULL);
-#endif
         update_routes(game);
-#ifdef COMBAT_OFFLINE
-        tick_vertical(game, input.jump);
 #endif
     } else
 #endif
@@ -1508,7 +1598,18 @@ void combat_harness_kill_enemy(Combat *game, unsigned slot)
 bool combat_harness_teleport(Combat *game, CombatVec position)
 {
 #ifdef COMBAT_FOREST_RUN
-    if (!game->forest_active || !forest_can_move(&game->forest, position.x, position.z, position.x, position.z))
+    if (!game->forest_active)
+        return false;
+#ifdef COMBAT_OFFLINE
+    if (game->desert_active) {
+        if (!desert_inside(&game->desert, position.x, position.z))
+            return false;
+        game->player = position;
+        land_on_surface(game);
+        return true;
+    }
+#endif
+    if (!forest_can_move(&game->forest, position.x, position.z, position.x, position.z))
         return false;
 #ifdef COMBAT_OFFLINE
     if (game->crypt.area != CRYPT_OUTDOOR && forest_surface(&game->forest, position.x, position.z) > 0)

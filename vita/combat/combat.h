@@ -10,6 +10,7 @@
 #include "forest.h"
 #endif
 #ifdef COMBAT_OFFLINE
+#include "desert.h"
 #include "forest_progress.h"
 #endif
 
@@ -95,6 +96,11 @@ typedef struct {
     unsigned miniboss_events, miniboss_pool;
     unsigned graveyard_cards, graveyard_spawn_index;
     unsigned tier, stage, shield, silver, run_ticks, next_silver_tick;
+    // Desert runs stand on the heightfield instead of the forest tiles.
+    DesertMap desert;
+    bool desert_active;
+    CombatVec last_ground;
+    unsigned air_ticks;
 #endif
 #ifdef COMBAT_FOREST_RUN
     ForestMap forest;

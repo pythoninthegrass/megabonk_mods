@@ -360,6 +360,17 @@ static void spawns_off_stops_new_enemies_and_on_restores_them(void)
     assert(game.spawn_index > spawned);
 }
 
+static void desert_teleport_takes_world_positions_and_has_no_cells(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    view.map = PROGRESS_MAP_DESERT;
+    host_start_run(&view, NULL);
+    assert_ok("{\"command\":\"teleport\",\"position\":[-40,25]}", "\"position\":[-40.00,25.00],\"cell\":null");
+    assert_error("{\"command\":\"teleport\",\"cell\":[3,4]}", "no cells on Desert");
+    assert_error("{\"command\":\"teleport\",\"position\":[200,0]}", "outside the map");
+    assert(game.player.x == -40 && game.player.z == 25);
+}
+
 static void freeze_stops_the_simulation_until_resume(void)
 {
     begin(COMBAT_CHARACTER_OOFIE, 0);
@@ -681,6 +692,7 @@ int main(int argc, char **argv)
     rejects_bad_argument_types_and_shapes();
     commands_need_a_run();
     teleport_moves_the_player_by_position_or_cell_and_refuses_what_the_game_would();
+    desert_teleport_takes_world_positions_and_has_no_cells();
     teleport_refused_commands_leave_the_run_unlabeled();
     invulnerable_blocks_enemy_damage_until_vulnerable();
     invulnerable_survives_a_lethal_hit_and_a_new_run_clears_it();

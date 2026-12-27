@@ -88,31 +88,27 @@ static void tier_one_and_forest_have_no_grave_chain(void)
     assert(!game.grave_boss_defeated);
 }
 
-static void grave_row_fits_one_reachable_tile_and_the_statue_is_next_to_it(void)
+static void grave_row_keeps_its_stock_shape_on_reachable_ground(void)
 {
+    static const float offsets[] = {0, 5.0f, 9.5f, 14.0f};
     for (unsigned seed = 1; seed <= 64; ++seed) {
         Combat game = {0};
         combat_start_slice(&game, seed, &COMBAT_SIR_OOFIE, PROGRESS_MAP_DESERT, 1);
         const CombatVec first = combat_encounter_position(&game, 0);
-        const int row = forest_cell(first.x, first.z);
-        for (unsigned i = 1; i < 4; ++i) {
+        for (unsigned i = 0; i < 4; ++i) {
             const CombatVec grave = combat_encounter_position(&game, i);
-            assert(forest_cell(grave.x, grave.z) == row);
-            assert(grave.z == first.z && grave.x > first.x);
+            assert(grave.z == first.z);
+            assert(fabsf(grave.x - first.x - offsets[i] / COMBAT_PC_UNITS_PER_WORLD_UNIT) < 0.001f);
+            assert(desert_reachable(&game.desert, grave.x, grave.z));
         }
         const CombatVec statue = combat_encounter_position(&game, 4);
-        const int cell = forest_cell(statue.x, statue.z);
-        assert(cell != row && cell != game.forest.start && cell != game.forest.first);
-        bool connected = false;
-        for (unsigned d = 0; d < 4; ++d)
-            connected |= (game.forest.tiles[row].passages & (1u << d)) && forest_neighbor(row, d) == cell;
-        assert(connected);
+        assert(desert_reachable(&game.desert, statue.x, statue.z));
     }
 }
 
 int main(void)
 {
-    grave_row_fits_one_reachable_tile_and_the_statue_is_next_to_it();
+    grave_row_keeps_its_stock_shape_on_reachable_ground();
     the_chain_runs_four_ghosts_then_the_statue_boss_and_sets_the_graveyard_bit();
     a_step_cannot_be_skipped_or_started_while_a_fight_is_live();
     the_chain_is_the_same_for_every_character();

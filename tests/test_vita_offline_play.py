@@ -19,11 +19,24 @@ def run_fixture(tmp_path, name, *defines):
             "-Wall",
             "-Wextra",
             "-Werror",
+            "-ffp-contract=off",
             "-DCOMBAT_OFFLINE",
             "-DCOMBAT_FOREST_RUN",
             *defines,
             f"-I{TABLES}",
-            *(str(SOURCE / f"{source}.c") for source in (name, "combat", "character", "upgrades", "forest", "forest_progress", "consistent_random")),
+            *(
+                str(SOURCE / f"{source}.c")
+                for source in (
+                    name,
+                    "combat",
+                    "character",
+                    "upgrades",
+                    "forest",
+                    "forest_progress",
+                    "consistent_random",
+                    "desert",
+                )
+            ),
             "-lm",
             "-o",
             str(binary),
@@ -55,6 +68,10 @@ def test_offline_tier_stages_transition_through_portals_and_scale_bosses(tmp_pat
 
 def test_offline_desert_slice_loads_its_pool_clock_and_stage_transitions(tmp_path):
     run_fixture(tmp_path, "test_offline_desert")
+
+
+def test_offline_desert_runs_play_on_the_heightfield(tmp_path):
+    run_fixture(tmp_path, "test_offline_heightfield", "-DCOMBAT_HARNESS")
 
 
 def test_offline_desert_tier_two_grave_chain_unlocks_the_graveyard_for_any_character(tmp_path):
@@ -99,6 +116,7 @@ def test_harness_commands_run_the_game_rules_and_reject_bad_input_under_sanitize
                     "upgrades",
                     "forest",
                     "consistent_random",
+                    "desert",
                     "forest_progress",
                 )
             ),

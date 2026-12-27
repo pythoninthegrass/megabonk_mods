@@ -206,6 +206,10 @@ static const char *handle_teleport(const HarnessHost *host, const Args *args, Ou
         return error;
     }
     CombatVec target = {(float)values[0], (float)values[1]};
+#ifdef COMBAT_OFFLINE
+    if (has_cell && game->desert_active)
+        return "there are no cells on Desert: give 'position'";
+#endif
     if (has_cell) {
         if (values[0] < 0 || values[0] >= FOREST_SIDE || values[1] < 0 || values[1] >= FOREST_SIDE) {
             snprintf(error, ERROR_MAX, "cell (%.0f,%.0f) is outside the map", values[0], values[1]);
@@ -222,9 +226,16 @@ static const char *handle_teleport(const HarnessHost *host, const Args *args, Ou
 #ifdef COMBAT_OFFLINE
     host->view->pitch_offset = 0;
 #endif
+    out_format(out, "{\"position\":[%.2f,%.2f],", game->player.x, game->player.z);
     const int cell = forest_cell(game->player.x, game->player.z);
-    out_format(out, "{\"position\":[%.2f,%.2f],\"cell\":[%d,%d],", game->player.x, game->player.z, cell / FOREST_SIDE,
-               cell % FOREST_SIDE);
+    bool tiles = true;
+#ifdef COMBAT_OFFLINE
+    tiles = !game->desert_active;
+#endif
+    if (tiles)
+        out_format(out, "\"cell\":[%d,%d],", cell / FOREST_SIDE, cell % FOREST_SIDE);
+    else
+        out_format(out, "\"cell\":null,");
     write_assisted(out, game);
     out_format(out, "}");
     return NULL;

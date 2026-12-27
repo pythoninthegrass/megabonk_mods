@@ -116,13 +116,15 @@ static void desert_last_stage_boss_uses_pharaoh_stats_and_opens_no_portal(void)
 
 static void desert_runs_use_the_desert_terrain_and_forest_runs_do_not(void)
 {
-    Combat desert = {0}, forest = {0};
+    static Combat desert, forest;
+    static DesertMap expected_desert;
     combat_start_slice(&desert, 495261, &COMBAT_SIR_OOFIE, PROGRESS_MAP_DESERT, 0);
     combat_start_slice(&forest, 495261, &COMBAT_SIR_OOFIE, PROGRESS_MAP_FOREST, 0);
-    ForestMap expected_desert, expected_forest;
-    forest_generate_style(&expected_desert, desert.forest_seed, FOREST_STYLE_DESERT);
+    ForestMap expected_forest;
+    desert_generate(&expected_desert, desert.forest_seed, 0);
     forest_generate_style(&expected_forest, forest.forest_seed, FOREST_STYLE_FOREST);
-    assert(!memcmp(desert.forest.tiles, expected_desert.tiles, sizeof desert.forest.tiles));
+    assert(desert.desert_active && !forest.desert_active);
+    assert(!memcmp(desert.desert.height, expected_desert.height, sizeof expected_desert.height));
     assert(!memcmp(forest.forest.tiles, expected_forest.tiles, sizeof forest.forest.tiles));
 }
 

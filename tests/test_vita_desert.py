@@ -1,10 +1,9 @@
 import ctypes
 import os
+import pytest
 import subprocess
 from array import array
 from pathlib import Path
-
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "vita" / "combat"
@@ -66,7 +65,7 @@ def test_desert_heightfield_matches_local_pc_captures(tmp_path):
         stage = int(name.removeprefix("StageDesert")) - 1
         noise = (ctypes.c_float * (SIDE * SIDE))()
         desert.desert_noise(noise, int(seed), stage)
-        heights = (ctypes.c_float * (SIDE * SIDE + 1))()
+        heights = (ctypes.c_float * (2 * SIDE * SIDE))()
         desert.desert_generate(heights, int(seed), stage)
         scale = heights[SIDE * SIDE]
 
