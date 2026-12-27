@@ -245,7 +245,8 @@ esac
 skill=.agents/skills/vita-port/scripts
 artifact="megabonk-vita-$app.vpk"
 uv run --no-project python "$skill/make_placeholder_assets.py" "$build/sce_sys"
-arm-vita-eabi-gcc "${flags[@]}" -O3 -DNDEBUG -Wl,-q,-z,nocopyreloc \
+# Headroom after the code segment for vita-elf-create's metadata, whatever the code size.
+arm-vita-eabi-gcc "${flags[@]}" -O3 -DNDEBUG -Wl,-q,-z,nocopyreloc,--defsym=__sce_headroom=0x10000 \
     "${sources[@]}" "${libs[@]}" -o "$build/$executable"
 vita-elf-create "$build/$executable" "$build/$executable.velf"
 vita-make-fself -c -s "$build/$executable.velf" "$build/$executable.self"
