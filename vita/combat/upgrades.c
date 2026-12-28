@@ -65,10 +65,26 @@ _Static_assert(ROWS(SWORD_UPGRADES) <= OFFERABLE_CAPACITY && ROWS(FIRESTAFF_UPGR
                ROWS(REVOLVER_UPGRADES) <= OFFERABLE_CAPACITY, "raise OFFERABLE_CAPACITY");
 #endif
 
-// Crit upgrades are in the tables, but the preview does not apply crit, so it does not offer them.
+// Only the offline preview applies crit, so the other builds do not offer it.
 static bool offered(UpgradeStat stat)
 {
+#ifdef COMBAT_OFFLINE
+    (void)stat;
+    return true;
+#else
     return stat != STAT_CRIT_CHANCE && stat != STAT_CRIT_DAMAGE;
+#endif
+}
+
+// The offline preview has no gold, so it does not offer the Golden Tome.
+static bool tome_available(UpgradeId id)
+{
+#ifdef COMBAT_OFFLINE
+    return id != UPGRADE_TOME_GOLDEN;
+#else
+    (void)id;
+    return true;
+#endif
 }
 
 static const float RARITY_MULTIPLIER[RARITY_COUNT] = {1, 1, 1.2f, 1.4f, 1.6f, 2};
@@ -217,7 +233,7 @@ unsigned upgrades_roll(const UpgradeState *state, UpgradeRng *rng, float luck, U
             continue;
         if (level)
             owned[owned_count++] = (UpgradeId)id;
-        else if (upgrade_is_tome((UpgradeId)id) && tome_slot_free)
+        else if (upgrade_is_tome((UpgradeId)id) && tome_slot_free && tome_available((UpgradeId)id))
             available[available_count++] = (UpgradeId)id;
     }
     const unsigned total = owned_count + available_count;
@@ -248,6 +264,7 @@ static const char *stat_label(UpgradeStat stat)
     case STAT_ATTACK_SPEED: return "Attack Speed";
     case STAT_PROJECTILES: return "Projectiles";
     case STAT_CRIT_CHANCE: return "Crit Chance";
+    case STAT_CRIT_DAMAGE: return "Crit Damage";
     case STAT_KNOCKBACK: return "Knockback";
     case STAT_MOVE_SPEED: return "Move Speed";
     case STAT_PICKUP_RANGE: return "Pickup Range";
@@ -266,7 +283,10 @@ void upgrades_describe(const UpgradeOffer *offer, char *out, unsigned size)
         out[0] = 0;
     for (unsigned i = 0; i < offer->modifier_count && used + 1 < size; ++i) {
         const UpgradeModifier *modifier = &offer->modifiers[i];
-        const bool percent = modifier->type != MODIFY_FLAT;
+        bool percent = modifier->type != MODIFY_FLAT;
+#ifdef COMBAT_OFFLINE
+        percent |= modifier->stat == STAT_CRIT_CHANCE || modifier->stat == STAT_CRIT_DAMAGE;
+#endif
         const int written = snprintf(out + used, size - used, "%s+%g%s %s", i ? ", " : "",
                                      percent ? modifier->value * 100 : modifier->value, percent ? "%" : "",
                                      stat_label(modifier->stat));

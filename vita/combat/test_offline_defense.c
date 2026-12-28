@@ -171,15 +171,15 @@ static void a_regen_tome_heals_faster(void)
     assert(game.health == before + 50);
 }
 
-// OnLevelUp sets a flat MaxHealth bonus equal to the level, and UpdateMaxValues heals the gain.
+// OnLevelUp sets a flat MaxHealth bonus equal to the PC level, and UpdateMaxValues heals the gain.
 static void levels_and_health_tomes_raise_max_health(void)
 {
     Combat game = start(&COMBAT_FOX);
     game.health = 50;
     choose(&game, UPGRADE_TOME_SILVER, STAT_SILVER, MODIFY_ADDITION, 0.12f);
-    assert(game.level == 2 && game.max_health == 102 && game.health == 52);
+    assert(game.level == 2 && game.max_health == 101 && game.health == 51);
     choose(&game, UPGRADE_TOME_HEALTH, STAT_MAX_HEALTH, MODIFY_FLAT, 25);
-    assert(game.level == 3 && game.max_health == 128 && game.health == 78);
+    assert(game.level == 3 && game.max_health == 127 && game.health == 77);
 }
 
 // OnEnemyDamaged: floor(Lifesteal) health per enemy hit plus one more on the fraction's roll, applied next tick.

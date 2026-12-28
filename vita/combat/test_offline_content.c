@@ -61,7 +61,7 @@ static void sir_oofie_starts_with_the_armor_of_the_table(void)
     assert(!"no Sir Oofie row");
 }
 
-static void revolver_offers_leave_crit_out(void)
+static void revolver_offers_all_six_upgrades(void)
 {
     UpgradeState state;
     upgrades_init(&state);
@@ -77,18 +77,18 @@ static void revolver_offers_leave_crit_out(void)
                 continue;
             for (unsigned m = 0; m < offers[i].modifier_count; ++m) {
                 const UpgradeStat stat = offers[i].modifiers[m].stat;
-                assert(stat != STAT_CRIT_CHANCE && stat != STAT_CRIT_DAMAGE);
                 seen |= stat == STAT_DAMAGE ? 1u : stat == STAT_PROJECTILES ? 2u
-                        : stat == STAT_PROJECTILE_BOUNCES ? 4u : stat == STAT_PROJECTILE_SPEED ? 8u : 16u;
+                        : stat == STAT_PROJECTILE_BOUNCES ? 4u : stat == STAT_PROJECTILE_SPEED ? 8u
+                        : stat == STAT_CRIT_CHANCE ? 16u : stat == STAT_CRIT_DAMAGE ? 32u : 64u;
             }
         }
     }
-    assert(seen == 15);
+    assert(seen == 63);
 }
 
 int main(void)
 {
     revolver_table_has_all_six_upgrades();
     sir_oofie_starts_with_the_armor_of_the_table();
-    revolver_offers_leave_crit_out();
+    revolver_offers_all_six_upgrades();
 }

@@ -58,10 +58,10 @@ static void heal(Combat *game, float amount)
         game->health = game->max_health - game->health > whole ? game->health + whole : game->max_health;
 }
 
-// PlayerHealth.UpdateMaxValues, with OnLevelUp's flat MaxHealth bonus equal to the level.
+// PlayerHealth.UpdateMaxValues, with OnLevelUp's flat MaxHealth bonus equal to the PC level, which starts at 0.
 static void update_vitals(Combat *game)
 {
-    const float level_bonus = game->level > 1 ? game->level : 0;
+    const float level_bonus = game->level - 1;
     const float health = upgrades_stat(&game->upgrades, game->character, STAT_MAX_HEALTH) + level_bonus;
     const float shield = upgrades_stat(&game->upgrades, game->character, STAT_SHIELD);
     const float regen = upgrades_stat(&game->upgrades, game->character, STAT_HEALTH_REGEN);
@@ -158,6 +158,7 @@ static void initialize(Combat *game)
 #ifdef COMBAT_OFFLINE
     game->health = game->max_health;
     game->defense_rng.state = seed ^ 0x5bd1e995u;
+    game->offense_rng.state = seed ^ 0x27d4eb2fu;
     game->shield_ready_tick = SHIELD_DELAY_TICKS;
 #endif
 }
@@ -172,6 +173,34 @@ static void open_upgrade_menu(Combat *game)
     game->phase = COMBAT_UPGRADE;
     const float luck = upgrades_stat(&game->upgrades, game->character, STAT_LUCK);
     game->offer_count = upgrades_roll(&game->upgrades, &game->rng, luck, game->offers);
+}
+
+#ifdef COMBAT_OFFLINE
+// XpUtility.Init: a running float sum of each level's cost, rounded half to even.
+unsigned combat_xp_table(unsigned level)
+{
+    const float rate = 1.065f;
+    float total = 0;
+    for (unsigned i = 1; i <= level; ++i)
+        total += i == 1 ? 7.0f : powf((float)i, rate) * rate * 5 + 5;
+    return (unsigned)lrintf(total);
+}
+#endif
+
+unsigned combat_xp_to_next(const Combat *game)
+{
+#ifdef COMBAT_OFFLINE
+    return combat_xp_table(game->level) - combat_xp_table(game->level - 1);
+#else
+    (void)game;
+    return COMBAT_XP_PER_LEVEL;
+#endif
+}
+
+static void open_menu_if_due(Combat *game)
+{
+    if (game->xp >= (int)combat_xp_to_next(game))
+        open_upgrade_menu(game);
 }
 
 static CombatVec benchmark_position(unsigned i, unsigned count, bool scattered)
@@ -376,6 +405,9 @@ static void set_run_enemy(Combat *game, unsigned slot, CombatVec position, float
     }
 #endif
     game->enemies[slot] = (CombatEnemy){position, hp, kind};
+#ifdef COMBAT_OFFLINE
+    game->knockback[slot] = (CombatVec){0, 0};
+#endif
     ++game->live;
 }
 
@@ -436,9 +468,10 @@ static const GraveyardCard GRAVEYARD_CARDS[COMBAT_ENEMY_KIND_COUNT] = {
 
 typedef struct {
     unsigned hp, damage;
+    float knockback_resistance;
 } EnemyBase;
 
-#define BASE(id) {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE}
+#define BASE(id) {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_KNOCKBACK_RESISTANCE}
 // EnemyData health and damage by kind; bosses and encounters take theirs from their slot.
 static const EnemyBase ENEMY_BASE[COMBAT_ENEMY_KIND_COUNT] = {
     [COMBAT_ENEMY_NORMAL] = BASE(Goblin),
@@ -460,12 +493,10 @@ static const EnemyBase ENEMY_BASE[COMBAT_ENEMY_KIND_COUNT] = {
     [COMBAT_ENEMY_MINIBOSS_GOLEM_SAND] = BASE(MinibossGolemSand),
     [COMBAT_ENEMY_MINIBOSS_SCORPION] = BASE(MinibossScorpion),
 };
-// The graybox Forest stage 1 and 2 bosses hit as Ent1 and Ent2.
-static const unsigned FOREST_BOSS_DAMAGE[] = {CONTENT_ENEMY_Ent1_DAMAGE, CONTENT_ENEMY_Ent2_DAMAGE};
 
 typedef struct {
     unsigned hp, damage;
-    float speed;
+    float speed, knockback_resistance;
 } EncounterStats;
 
 typedef struct {
@@ -473,9 +504,13 @@ typedef struct {
     EncounterStats stats;
 } EncounterEnemy;
 
-#define STATS(id) {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_SPEED}
+#define STATS(id)                                                                               \
+    {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_SPEED,          \
+     CONTENT_ENEMY_##id##_KNOCKBACK_RESISTANCE}
 // The grave ghosts run at the speed modifiers of the PC scene, which the catalog does not hold.
-#define GRAVE(id, modifier) {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_SPEED * modifier}
+#define GRAVE(id, modifier)                                                                     \
+    {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_SPEED * modifier, \
+     CONTENT_ENEMY_##id##_KNOCKBACK_RESISTANCE}
 
 static const EncounterEnemy DESERT_GRAVES[] = {
     {COMBAT_ENEMY_GHOST, GRAVE(Ghost, 1.5f)},
@@ -499,6 +534,8 @@ static const EncounterStats TIMELINE_MINIBOSS_STATS[] = {
     [COMBAT_ENEMY_GHOSTHAM] = STATS(Ghostham),
 };
 
+// The graybox Forest stage 1 and 2 bosses hit and resist as Ent1 and Ent2.
+static const EncounterStats FOREST_GRAYBOX_BOSSES[] = {STATS(Ent1), STATS(Ent2)};
 static const EncounterStats DESERT_BOSSES[] = {STATS(Pharaoh1), STATS(Pharaoh2), STATS(Pharaoh3)};
 static const EncounterStats GHOST_KING = STATS(GhostKing);
 static const EncounterStats FOREST_STAGE_3_BOSS = STATS(Ent3);
@@ -535,7 +572,7 @@ static unsigned contact_damage(const Combat *game, unsigned slot)
     if (stats)
         return stats->damage;
     if (game->enemies[slot].kind == COMBAT_ENEMY_BOSS)
-        return FOREST_BOSS_DAMAGE[game->stage < 1 ? 0 : 1];
+        return FOREST_GRAYBOX_BOSSES[game->stage < 1 ? 0 : 1].damage;
     return ENEMY_BASE[game->enemies[slot].kind].damage;
 }
 
@@ -778,6 +815,7 @@ static void clear_room(Combat *game)
 {
     memset(game->enemies, 0, sizeof game->enemies);
     memset(game->drops, 0, sizeof game->drops);
+    game->xp_banked = 0;
     memset(game->daggers, 0, sizeof game->daggers);
     game->live = game->shot_ticks = game->hit_cooldown = 0;
     game->cooldown = game->dagger_pending = 0;
@@ -1026,6 +1064,7 @@ static void enter_next_stage(Combat *game)
 {
     memset(game->enemies, 0, sizeof game->enemies);
     memset(game->drops, 0, sizeof game->drops);
+    game->xp_banked = 0;
     memset(game->daggers, 0, sizeof game->daggers);
     memset(game->forest_enemy_id, 0, sizeof game->forest_enemy_id);
     game->live = game->ticks = game->swarm_ticks = game->cooldown = game->shot_ticks = game->hit_cooldown = 0;
@@ -1050,6 +1089,7 @@ static void enter_final_arena(Combat *game)
 {
     memset(game->enemies, 0, sizeof game->enemies);
     memset(game->drops, 0, sizeof game->drops);
+    game->xp_banked = 0;
     memset(game->daggers, 0, sizeof game->daggers);
     memset(game->forest_enemy_id, 0, sizeof game->forest_enemy_id);
     game->live = game->ticks = game->swarm_ticks = game->cooldown = game->shot_ticks = game->hit_cooldown = 0;
@@ -1209,6 +1249,18 @@ static void drop_xp(Combat *game, CombatVec position)
             return;
         }
     }
+#ifdef COMBAT_OFFLINE
+    ++game->xp_banked;
+#endif
+}
+
+static void gain_xp(Combat *game, int amount)
+{
+#ifdef COMBAT_OFFLINE
+    amount += game->xp_banked;
+    game->xp_banked = 0;
+#endif
+    game->xp += amount;
 }
 
 static void collect_xp(Combat *game)
@@ -1217,24 +1269,25 @@ static void collect_xp(Combat *game)
         CombatDrop *drop = &game->drops[i];
         if (drop->active && length_squared(subtract(drop->position, game->player)) < game->pickup_radius_squared) {
             drop->active = false;
-            if (++game->xp >= COMBAT_XP_PER_LEVEL) {
-                open_upgrade_menu(game);
+            gain_xp(game, 1);
+            open_menu_if_due(game);
+            if (game->phase != COMBAT_PLAY)
                 return;
-            }
         }
     }
 }
 
 static void collect_all_xp(Combat *game)
 {
+    int amount = 0;
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->drops[i].active) {
             game->drops[i].active = false;
-            ++game->xp;
+            ++amount;
         }
     }
-    if (game->xp >= COMBAT_XP_PER_LEVEL)
-        open_upgrade_menu(game);
+    gain_xp(game, amount);
+    open_menu_if_due(game);
 }
 
 static void hit_enemy(Combat *game, unsigned target, unsigned damage)
@@ -1356,23 +1409,92 @@ static float dagger_value(const Combat *game, UpgradeStat stat, float base)
     return (base + game->upgrades.weapon_flat[stat]) * (1 + game->upgrades.weapon_addition[stat]);
 }
 
+// WeaponUtility duration: weapon times player, capped at the weapon's maxDuration.
+static float weapon_duration(const Combat *game)
+{
+    const CombatWeapon *weapon = &game->character->weapon;
+    const float duration = dagger_value(game, STAT_DURATION, weapon->attack_duration) *
+                           upgrades_stat(&game->upgrades, game->character, STAT_DURATION);
+    return weapon->max_duration > 0 ? fminf(duration, weapon->max_duration) : duration;
+}
+
 #ifdef COMBAT_OFFLINE
+// WeaponUtility size: weapon times player, capped at maxSizeMultiplier when that is above 1.
+static float weapon_size(const Combat *game)
+{
+    const float size = dagger_value(game, STAT_SIZE, 1) * upgrades_stat(&game->upgrades, game->character, STAT_SIZE);
+    const float cap = game->character->weapon.max_size;
+    return cap > 1 ? fminf(size, cap) : size;
+}
+
+float combat_crit_chance(const Combat *game)
+{
+    return upgrades_stat(&game->upgrades, game->character, STAT_CRIT_CHANCE) +
+           dagger_value(game, STAT_CRIT_CHANCE, game->character->weapon.crit_chance);
+}
+
+// DamageUtility.GetCritDamageMultiplier: each whole 100% is a tier and the remainder is a roll for one more.
+float combat_crit_multiplier(float chance, float roll)
+{
+    const float whole = floorf(chance);
+    const unsigned tier = (unsigned)whole + (roll <= chance - whole);
+    if (tier < 2)
+        return tier + 1;
+    return powf(tier * 0.5f, 2) + tier + 1;
+}
+#endif
+
+// One hit's damage, rounded to the preview's whole health points.
+static unsigned weapon_damage(Combat *game)
+{
+    float damage = dagger_value(game, STAT_DAMAGE, game->character->weapon.damage) *
+                   upgrades_stat(&game->upgrades, game->character, STAT_DAMAGE);
+#ifdef COMBAT_OFFLINE
+    const float crit = combat_crit_multiplier(combat_crit_chance(game), upgrades_rng_unit(&game->offense_rng));
+    if (crit > 1)
+        damage *= (upgrades_stat(&game->upgrades, game->character, STAT_CRIT_DAMAGE) +
+                   dagger_value(game, STAT_CRIT_DAMAGE, 0)) * crit;
+#endif
+    return (unsigned)fmaxf(1, roundf(damage));
+}
+
+#ifdef COMBAT_OFFLINE
+// EnemyMovementRb.Knockback: an impulse of up to 5, or 2.25 for a boss that has nearly stopped.
+static void knock_back(Combat *game, unsigned slot, CombatVec direction)
+{
+    const float knockback = dagger_value(game, STAT_KNOCKBACK, game->character->weapon.knockback) *
+                            upgrades_stat(&game->upgrades, game->character, STAT_KNOCKBACK);
+    const CombatEnemyKind kind = game->enemies[slot].kind;
+    const EncounterStats *stats = encounter_stats(game, slot);
+    if (!stats && kind == COMBAT_ENEMY_BOSS)
+        stats = &FOREST_GRAYBOX_BOSSES[game->stage < 1 ? 0 : 1];
+    const float resistance = stats ? stats->knockback_resistance : ENEMY_BASE[kind].knockback_resistance;
+    const float length = sqrtf(length_squared(direction));
+    if (knockback <= resistance || knockback <= 0 || length <= 0)
+        return;
+    CombatVec *velocity = &game->knockback[slot];
+    if (stats && length_squared(*velocity) > stats->speed * stats->speed + 2.25f * 2.25f)
+        return;
+    advance(velocity, direction, 10 * fminf(knockback - resistance, stats ? 2.25f : 5) / length);
+}
+
 static void swing_sword(Combat *game)
 {
-    const float size = dagger_value(game, STAT_SIZE, 1) *
-                       upgrades_stat(&game->upgrades, game->character, STAT_SIZE);
+    const float size = weapon_size(game);
     const float radius = 1.15f * size;
-    const float damage = dagger_value(game, STAT_DAMAGE, game->character->weapon.damage) *
-                         upgrades_stat(&game->upgrades, game->character, STAT_DAMAGE);
-    game->shot_ticks = (unsigned)ceilf(game->character->weapon.attack_duration * COMBAT_HZ);
+    game->shot_ticks = (unsigned)ceilf(weapon_duration(game) * COMBAT_HZ);
     game->shot_end = game->player;
     aim_at_nearest(game, 2.5f * DAGGER_WORLD_SCALE * size + radius);
     advance(&game->shot_end, game->aim, 2.5f * DAGGER_WORLD_SCALE * size);
     game->sword_radius = radius;
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->enemies[i].hp &&
-            length_squared(subtract(game->enemies[i].position, game->shot_end)) <= radius * radius)
-            hit_enemy(game, i, (unsigned)fmaxf(1, roundf(damage)));
+            length_squared(subtract(game->enemies[i].position, game->shot_end)) <= radius * radius) {
+            const CombatVec away = subtract(game->enemies[i].position, game->player);
+            hit_enemy(game, i, weapon_damage(game));
+            if (game->enemies[i].hp)
+                knock_back(game, i, away);
+        }
     }
 }
 #endif
@@ -1418,7 +1540,7 @@ static void emit_dagger(Combat *game)
                       upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILE_SPEED);
         float bounces = dagger_value(game, STAT_PROJECTILE_BOUNCES, weapon->bounces) +
                         upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILE_BOUNCES);
-        float life = weapon->max_duration > 0 ? fminf(weapon->attack_duration, weapon->max_duration) : weapon->attack_duration;
+        float life = weapon_duration(game);
         *dagger = (CombatDagger){.position = game->player, .speed = speed * DAGGER_WORLD_SCALE,
                                 .bounces_left = weapon->can_bounce ? (unsigned)fmaxf(0, bounces) : 0,
                                 .ticks_left = (unsigned)ceilf(life * COMBAT_HZ)};
@@ -1454,10 +1576,17 @@ static void advance_dagger(Combat *game, CombatDagger *dagger)
     }
     CombatVec delta = subtract(game->enemies[target].position, dagger->position);
     float distance = sqrtf(length_squared(delta));
-    if (distance <= 0.4f) {
-        float damage = dagger_value(game, STAT_DAMAGE, game->character->weapon.damage) *
-                       upgrades_stat(&game->upgrades, game->character, STAT_DAMAGE);
-        hit_enemy(game, target, (unsigned)fmaxf(1, roundf(damage)));
+    float radius = 0.4f;
+#ifdef COMBAT_OFFLINE
+    // ProjectileBase.Set scales the hit radius by the weapon's share of the size bonus.
+    radius *= 1 + (weapon_size(game) - 1) * game->character->weapon.size_multiplier;
+#endif
+    if (distance <= radius) {
+        hit_enemy(game, target, weapon_damage(game));
+#ifdef COMBAT_OFFLINE
+        if (game->enemies[target].hp)
+            knock_back(game, target, delta);
+#endif
         if (!dagger->bounces_left) {
             dagger->ticks_left = 0;
             return;
@@ -1490,6 +1619,29 @@ static void tick_forest_weapon(Combat *game)
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+// EnemyMovementRb.MyFixedUpdate: knockback fades at 2.5 a second and stops at 1 unit a second.
+static void drift(Combat *game, unsigned slot, bool tiles)
+{
+    CombatVec *velocity = &game->knockback[slot], *position = &game->enemies[slot].position;
+    if (!velocity->x && !velocity->z)
+        return;
+    *velocity = scale(*velocity, 1 - 2.5f / COMBAT_HZ);
+    if (length_squared(*velocity) <= 1) {
+        *velocity = (CombatVec){0, 0};
+        return;
+    }
+    const float step = 1 / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
+    if (tiles) {
+        advance_on_forest(&game->forest, position, *velocity, step, NULL);
+        return;
+    }
+    advance(position, *velocity, step);
+    if (game->desert_active)
+        *position = keep_on_ground(game, *position, 0);
+}
+#endif
+
 static void chase(Combat *game)
 {
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -1513,6 +1665,9 @@ static void chase(Combat *game)
 #endif
         CombatVec delta = subtract(target, enemy->position);
         float length = length_squared(delta);
+#ifdef COMBAT_OFFLINE
+        drift(game, i, tiles);
+#endif
         if (length > 0.36f) {
             float speed = 0.042f;
 #ifdef COMBAT_OFFLINE
@@ -1738,10 +1893,19 @@ bool combat_choose(Combat *game, unsigned choice)
     if (game->phase != COMBAT_UPGRADE || choice >= game->offer_count)
         return false;
     upgrades_apply(&game->upgrades, &game->offers[choice]);
+#ifdef COMBAT_OFFLINE
+    const int cost = (int)combat_xp_to_next(game);
+    game->xp = game->xp > cost ? game->xp - cost : 0;
+#else
+    game->xp = 0;
+#endif
     ++game->level;
     refresh_stats(game);
-    game->xp = 0;
     game->phase = COMBAT_PLAY;
+#ifdef COMBAT_OFFLINE
+    // Surplus XP pays for the next level before the run resumes.
+    open_menu_if_due(game);
+#endif
     return true;
 }
 

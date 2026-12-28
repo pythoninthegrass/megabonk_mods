@@ -14,6 +14,8 @@ typedef struct {
     const char *name;
     float damage, knockback, crit_chance, attack_duration, max_duration, projectile_speed;
     float end_cooldown, burst_time, min_burst_interval, spawn_range;
+    // WeaponData.maxSizeMultiplier and the attack prefab's WeaponAttack.projectileSizeMultiplier.
+    float max_size, size_multiplier;
     unsigned projectiles, bounces;
     bool can_bounce, only_when_enemies_close;
 } CombatWeapon;

@@ -37,7 +37,7 @@ The same step writes two local-only headers beside the catalog. `scripts/vita_co
 | Stage lengths, miniboss times and swarm times and durations | The stage clock and timelines |
 | Character prices | The CL4NK purchase, which multiplies the price by 1.75 |
 
-`.tools/vita-offline/content_data.h` holds typed arrays for characters (every stat modifier, Armor included, and the passive's tuning fields), weapons (base stats and every upgrade modifier), tomes, enemies, items, shop entries, encounter effects, stages, timeline events and quests. Modifiers stay as separate (stat, type, value) rows, so Flat and Addition remain distinct. Nothing in gameplay reads these arrays yet. A value in them takes effect only when code applies it. The Revolver has six upgrade modifiers, and the preview offers four of them because it does not apply critical chance or critical damage.
+`.tools/vita-offline/content_data.h` holds typed arrays for characters (every stat modifier, Armor included, and the passive's tuning fields), weapons (base stats and every upgrade modifier), tomes, enemies, items, shop entries, encounter effects, stages, timeline events and quests. Modifiers stay as separate (stat, type, value) rows, so Flat and Addition remain distinct. Nothing in gameplay reads these arrays yet. A value in them takes effect only when code applies it.
 
 A stat name or modifier type the generator does not know fails the build. Adding the name to `IGNORED_MODIFIERS` in the generator drops those rows instead. The list is empty. A modifier type that a character field cannot sum, such as a multiplication on maximum health, also fails the build.
 
@@ -51,6 +51,7 @@ The catalog does not provide these, so they stay in the C sources:
 - The speed modifiers of the four grave ghosts, which come from the PC scene.
 - The Graveyard crypt, lamp and lava values, the 1.5 credit budget, and the quest claim silver.
 - Graybox tuning such as the preview's Stage 1 and Stage 2 boss health, sizes and ranges.
+- The XP curve constants, the crit tiers, the knockback constants and each weapon's `WeaponAttack.projectileSizeMultiplier`, which the export does not hold.
 
 The Desert terrain constants in `vita/combat/desert.c` are also written by hand. The catalog has the map scale, noise settings and height multiplier only in part: it has no height curve and no noise settings for Stage 2.
 
@@ -176,18 +177,47 @@ The formulas come from the pinned build's GameAssembly. The method names give th
 | Damage | A shield holding anything takes the whole hit and the excess is lost. Otherwise health is `max(0, health - hit)` truncated to a whole number. | `PlayerHealth.Damage` |
 | Shield recharge | Starts 6 s after the run starts or after the last hit that was not evaded, at `max(2.5 * regeneration, 25)` per second up to the Shield stat. | `PlayerHealth.Tick`, `UpdateRegenValues` |
 | Regeneration | One point every `60 / regeneration` seconds. A change to the stat restarts the interval. | `PlayerHealth.Tick`, `UpdateRegenValues` |
-| Max health | The stat plus, after a level-up, a flat bonus equal to the level. A gain is healed. | `PlayerHealth.OnLevelUp`, `UpdateMaxValues` |
+| Max health | The stat plus, after a level-up, a flat bonus equal to the PC level, which is one less than the level the preview shows. A gain is healed. | `PlayerHealth.OnLevelUp`, `UpdateMaxValues` |
 | Lifesteal | Each enemy hit restores the whole part of the stat, plus one on a roll of the fraction, on the next tick. No preview character or offered tome has any. | `PlayerHealth.OnEnemyDamaged` |
 | Lava | Skips evasion; armor and shield apply. | `Lava.FixedUpdate` |
 | Falling | Armor, evasion and shield apply, and the fall alone never takes the last health point. | `PlayerHealth.OnPlayerLanded` |
 
 The Health, Shield, Evasion and Regeneration tomes change these stats. A shield tome raises the ceiling only; the recharge fills it.
 
+### Offensive stats
+
+These formulas also come from the pinned build. A weapon stat is `(weapon base + flat) * (1 + addition)` from the weapon's own upgrades, and the player stat comes from the character and tomes.
+
+| Stat | Rule | Native source |
+| --- | --- | --- |
+| Crit chance | Player (base 0.01) plus weapon (Revolver 0.05). Each whole 100% is a tier and the remainder is a roll for one more. Tier 0 is no crit, tier 1 multiplies by 2 and tier `n` above that by `(n / 2)^2 + n + 1`. | `WeaponUtility`, `DamageUtility.GetCritDamageMultiplier` |
+| Crit damage | A critical hit is `damage * (player crit damage (base 1) + weapon crit damage) * tier multiplier`. Each enemy hit rolls on its own. | `WeaponUtility.GetDamageContainer` |
+| Size | Weapon times player, capped at `maxSizeMultiplier` when that is above 1 (Wireless Dagger 3.5, Revolver 4). The Sword's reach and radius scale by it. A projectile's hit radius scales by `1 + (size - 1) * projectileSizeMultiplier`, which is 0.15 for the Firestaff and 1 for the others. | `WeaponUtility`, `ProjectileBase.Set`, `WeaponAttack.GetSize` |
+| Duration | Weapon times player, capped at the weapon's `maxDuration`. It sets how long a projectile lives. The preview offers no duration upgrade. | `WeaponUtility`, `ProjectileBase.Set` |
+| Projectiles | Weapon count plus the player's, truncated, at least 1. | `WeaponUtility` |
+| Knockback strength | Weapon times player, less the enemy's `knockbackResistance`, at most 5, or 2.25 for bosses and minibosses. | `EnemyStats.GetKnockbackResistance`, `EnemyMovementRb.Knockback` |
+| Knockback motion | Each unit of strength adds 10 PC units a second, away from the player for the Sword and along the flight for a projectile. The velocity lerps to zero at 2.5 a second and stops at 1 unit a second. A boss or miniboss takes another push only while its knockback speed squared is at most its speed squared plus 2.25 squared. | `EnemyMovementRb.Init`, `Knockback`, `MyFixedUpdate` |
+
+The Precision, Knockback and Size tomes change these stats, and the Revolver offers all six of its upgrades. The Golden Tome is not offered because the preview has no gold. Damage is still rounded to whole health points, at least 1; the PC keeps fractions.
+
+### XP and levels
+
+`XpUtility.Init` builds a table of total XP per PC level: level 1 is 7, and each later level `i` adds `i^1.065 * 1.065 * 5 + 5` to a running float sum, which is rounded half to even. `PlayerXp` starts at level 0 and the preview shows that as level 1, so the cost of leaving preview level `L` is `table[L] - table[L - 1]`.
+
+| Preview level | 1 | 2 | 3 | 4 | 5 | 10 | 14 | 20 | 30 | 50 | 100 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| XP to the next | 7 | 16 | 22 | 29 | 34 | 67 | 93 | 135 | 205 | 348 | 724 |
+
+Each enemy drops 1 XP, its `EnemyData` value. Surplus XP carries over, and as on the PC (`EncounterWindows.OnLevelUp`) each level gained opens its own upgrade menu before the run resumes. A kill while all 240 drop slots are taken banks its XP, which is paid with the next pickup or boss collect-all. Banked and uncollected XP are lost on a stage change.
+
+At the preview's spawn pace a run gains few levels. In the host build, with a player who stands still, cannot die, receives every drop and takes the offer that does the most damage, a 600 s stage gives 573 to 619 kills and reaches level 13 or 14.
+
 ### Not scaled
 
 - Enemy health and damage take no tier, stage, elapsed-time or Difficulty multiplier, and bosses take no boss or final-boss multiplier.
-- The Forest Stage 1 and Stage 2 bosses keep graybox health of 8 and 20 starting weapon hits, and deal the damage of `EntStage1` and `EntStage2` (40). Their PC health is 9,000 and 8,000, which with a starting weapon alone takes longer than the stage lasts.
-- Offensive stats, the XP curve, passives and items are not applied. Thorns, overheal, damage reduction and Aegis are absent.
+- The Forest Stage 1 and Stage 2 bosses keep graybox health of 8 and 20 starting weapon hits, and deal the damage of `EntStage1` and `EntStage2` (40). Their PC health is 9,000 and 8,000, which with a starting weapon alone takes longer than the stage lasts. With the upgrades of the host run above, a 9,000 HP fight on Forest takes 63 to 417 s across eight seeds.
+- Passives, items, gold and the XP gain stat are not applied. Thorns, overheal, damage reduction and Aegis are absent.
+- Knockback resistance takes no time or Difficulty addition.
 - Contact timing is the preview's, as above.
 
 ### The Tier 3 last stage
@@ -198,7 +228,7 @@ A harness load with the [development stage override](development.md#commands) on
 
 The same load on Forest stage index 2 showed `currentStage` `StageForest3`, a `BossSpawnerFinal(Clone)` and no placed `BossSpawner(Clone)`. Interacting spawned `EntStage3` (10,000 HP, 22 damage, speed 3) with flags 36 and 5,840,881 live maximum HP. The live maximum includes the runtime factors and is not a base value. This was also an assisted load, on a copy of the game prefix with its saves removed.
 
-The Forest arena boss is far stronger than the preview's graybox Stage 1 and Stage 2 bosses, and it walks slower than they do. Its contact deals 22. In the host build, with the boss held in range, no upgrades and no interruptions, the kill takes Sir Oofie 1,136 s, CL4NK 833 s and Fox 1,499 s. The Desert bosses (8,000 HP) take Sir Oofie 909 s, CL4NK 666 s and Fox 1,199 s on the same terms, and the Ghost King (500,000 HP, armor held at zero) takes 15.8, 11.6 and 20.8 hours. Upgrades carried into a fight shorten these.
+The Forest arena boss is far stronger than the preview's graybox Stage 1 and Stage 2 bosses, and it walks slower than they do. Its contact deals 22. In the host build, with the boss held in range, no upgrades and no interruptions, the kill takes Sir Oofie 1,130 s, CL4NK 788 s and Fox 1,490 s. The Desert bosses (8,000 HP) take Sir Oofie 904 s, CL4NK 628 s and Fox 1,193 s on the same terms, and the Ghost King (500,000 HP, armor held at zero) takes 15.6, 10.9 and 20.6 hours. Upgrades carried into a fight shorten these.
 
 The preview's arena is a generated graybox layout and its boss appears at the portal position without the cinematic, pylons, orbs or weapon stealing. Clear flags follow from the final boss's death and the victory exit.
 

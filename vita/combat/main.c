@@ -277,8 +277,9 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
                 --view->choice;
             if ((pressed & BUTTON(DOWN)) && view->choice + 1 < game.offer_count)
                 ++view->choice;
-            if (pressed & BUTTON(CROSS))
-                combat_choose(&game, view->choice);
+            // Surplus XP can open the next menu at once, so the cursor starts over.
+            if ((pressed & BUTTON(CROSS)) && combat_choose(&game, view->choice))
+                view->choice = 0;
         }
         break;
     }

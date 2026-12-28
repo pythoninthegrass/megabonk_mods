@@ -99,7 +99,11 @@ typedef struct {
     // PlayerHealth: health and damage are PC units.
     unsigned max_health, max_shield, shield_ready_tick;
     float shield, health_regen, regen_ticks, regen_value, heal_leftover, lifesteal_pending;
-    UpgradeRng defense_rng;
+    UpgradeRng defense_rng, offense_rng;
+    // XP from kills while every drop slot was taken, paid with the next pickup.
+    int xp_banked;
+    // PC units a second.
+    CombatVec knockback[COMBAT_CAPACITY];
     // Desert runs stand on the heightfield instead of the forest tiles.
     DesertMap desert;
     bool desert_active;
@@ -158,6 +162,13 @@ bool combat_can_exit(const Combat *game);
 bool combat_exit(Combat *game);
 void combat_format_clock(unsigned ticks, char *out, unsigned size);
 bool combat_choose(Combat *game, unsigned choice);
+unsigned combat_xp_to_next(const Combat *game);
+#ifdef COMBAT_OFFLINE
+// Total XP that completes a PC level.
+unsigned combat_xp_table(unsigned level);
+float combat_crit_chance(const Combat *game);
+float combat_crit_multiplier(float chance, float roll);
+#endif
 void combat_seed(Combat *game, uint32_t seed);
 #ifdef COMBAT_HARNESS
 // Kills one enemy through the normal defeat rules (drops, kills, boss portal).

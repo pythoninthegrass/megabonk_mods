@@ -85,6 +85,8 @@ CHARACTER_TOTALS = {
 WEAPON_FLOATS = {
     "damage": "DAMAGE",
     "knockback": "KNOCKBACK",
+    "critChance": "CRIT_CHANCE",
+    "maxSizeMultiplier": "MAX_SIZE",
     "attackDuration": "ATTACK_DURATION",
     "maxDuration": "MAX_DURATION",
     "endCooldown": "END_COOLDOWN",
@@ -99,6 +101,7 @@ ENEMY_VALUES = {
     "speed": ("SPEED", float),
     "creditCost": ("CREDIT_COST", float),
     "canSpawnAfterTime": ("SPAWN_AFTER", float),
+    "knockbackResistance": ("KNOCKBACK_RESISTANCE", float),
 }
 IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 

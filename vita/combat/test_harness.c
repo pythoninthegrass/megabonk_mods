@@ -539,7 +539,7 @@ static void dismiss_levelup_picks_an_offer_or_reports_no_dialog(void)
     clear_enemies();
     assert_ok("{\"command\":\"dismiss-levelup\"}", "\"dialogWasOpen\":false,\"chosen\":null");
     assert(!game.harness.assisted);
-    for (unsigned i = 0; i < COMBAT_XP_PER_LEVEL; ++i)
+    for (unsigned i = 0; i < combat_xp_to_next(&game); ++i)
         game.drops[i] = (CombatDrop){game.player, true};
     tick(1);
     assert(game.phase == COMBAT_UPGRADE && game.offer_count > 1);

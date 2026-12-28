@@ -1181,20 +1181,20 @@ static void draw_ui(const Combat *game, const CombatView *view)
             if (weapon < SPRITE_COUNT && sprites[weapon].texture)
                 draw_sprite(&sprites[weapon], 550, 26, 24, 24);
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.86f,
-                                 "HP %u  SH %u   XP %d/%d   LV %u   %s   %sT%u-%u%s   Silver %u",
-                                 game->health, (unsigned)game->shield, game->xp, COMBAT_XP_PER_LEVEL, game->level,
+                                 "HP %u  SH %u   XP %d/%u   LV %u   %s   %sT%u-%u%s   Silver %u",
+                                 game->health, (unsigned)game->shield, game->xp, combat_xp_to_next(game), game->level,
                                  game->character->weapon.name,
                                  game->map == PROGRESS_MAP_FOREST ? "" : map_tag(game->map), game->tier + 1, game->stage + 1,
                                  game->final_boss ? " FINAL" : "", game->silver);
         }
 #else
-            vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   WIRELESS DAGGER",
-                                 game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level);
+            vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%u   LV %u   WIRELESS DAGGER",
+                                 game->health, game->xp, combat_xp_to_next(game), game->level);
 #endif
         else
 #endif
-            vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%d   LV %u   DMG %u   SHOT %u TICKS",
-                                 game->health, game->xp, COMBAT_XP_PER_LEVEL, game->level, game->damage, game->interval);
+            vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%u   LV %u   DMG %u   SHOT %u TICKS",
+                                 game->health, game->xp, combat_xp_to_next(game), game->level, game->damage, game->interval);
         char clock[16];
         combat_format_clock(combat_timer_ticks(game), clock, sizeof clock);
         vita2d_draw_rectangle(792, 16, 150, 44, ink);

@@ -46,7 +46,7 @@ def run_fixture(tmp_path, name, *defines):
     subprocess.run([binary], check=True, cwd=tmp_path)
 
 
-def test_offline_tables_hold_every_modifier_and_offers_stay_as_played(tmp_path):
+def test_offline_tables_hold_every_modifier_and_every_upgrade_is_offered(tmp_path):
     run_fixture(tmp_path, "test_offline_content")
 
 
@@ -75,6 +75,10 @@ def test_literals_of_the_builds_without_a_catalog_match_it(tmp_path):
 
 def test_offline_health_and_damage_are_pc_units_with_defensive_stats(tmp_path):
     run_fixture(tmp_path, "test_offline_defense")
+
+
+def test_offline_offensive_stats_and_xp_curve_follow_the_pinned_build(tmp_path):
+    run_fixture(tmp_path, "test_offline_offense")
 
 
 def test_offline_starter_sword_hits_nearby_enemies_on_its_attack_cycle(tmp_path):
