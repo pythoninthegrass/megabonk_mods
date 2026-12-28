@@ -232,7 +232,7 @@ Each stage places 46 chests, or 69 on Graveyard (`SpawnInteractables.SpawnChests
 | --- | --- | --- | --- | --- | --- | --- |
 | Price | 30 | 72 | 115 | 569 | 952 | 6538 |
 
-Opening a chest pauses the run and offers one item, which can be taken or left; the price is paid either way. The rarity weights are 70 common, 15 rare, 6 epic and 1.5 legendary, each multiplied by `1.5^(-(3 - rank) * 1.5 * ln(1 + luck))`, where rank runs from 0 for common to 3 for legendary (`Rarity.GetItemRarity`). The item is then picked evenly inside the rarity (`ItemUtility.GetRandomItemFromRarity`). The pool is what a fresh save can find: enabled items in the item pool with no unlock requirement. An item at its maximum, such as two Overpowered Lamps, leaves it. **Held items have no effect yet.** In the host simulation described under [XP and levels](#xp-and-levels), a 600 s stage earns about 600 gold, enough for five chests.
+Opening a chest pauses the run and offers one item, which can be taken or left; the price is paid either way. The rarity weights are 70 common, 15 rare, 6 epic and 1.5 legendary, each multiplied by `1.5^(-(3 - rank) * 1.5 * ln(1 + luck))`, where rank runs from 0 for common to 3 for legendary (`Rarity.GetItemRarity`). The item is then picked evenly inside the rarity (`ItemUtility.GetRandomItemFromRarity`). The pool is what a fresh save can find: enabled items in the item pool with no unlock requirement. An item at its maximum, such as two Overpowered Lamps, leaves it. In the host simulation described under [XP and levels](#xp-and-levels), a 600 s stage earns about 600 gold, enough for five chests.
 
 The preview differs from the PC in these ways:
 
@@ -242,11 +242,46 @@ The preview differs from the PC in these ways:
 
 On the Vita, Square opens a chest, Cross takes the item and Triangle leaves it; the desktop build uses E, Enter and B.
 
+### Items
+
+A chest offers only items the preview can apply, 15 of the 35 a fresh save can find. Each copy stacks as the item's class in the pinned build does, and none of the 15 has a maximum amount. Because chests cannot roll the others, the rarity pools are narrower than the PC's; every legendary is a Giant Fork.
+
+| Item | Per copy | Notes |
+| --- | --- | --- |
+| Backpack | +1 projectile | |
+| Beefy Ring | +10 max health; +0.002 damage per point of max health | The health is sampled once a second. |
+| Beer | +0.2 damage, -0.05 max health | Both are Additions, so the health cost includes the level bonus. |
+| Clover | +0.1 luck | |
+| Credit Card (Green) | +0.1 chest price; +0.02 luck banked per chest opened | Only chests opened while it is held count. |
+| Credit Card (Red) | +0.025 damage banked per chest opened | As above. |
+| Feathers | +0.15 jump height, +1 jump in the air | An air jump first cancels any fall speed. The speed boost on each jump is **not applied**, because the preview's movement has no momentum. |
+| Giant Fork | +0.15 crit chance; on a crit, a 0.14 roll (times the proc coefficient) to multiply it by 4, plus 0.15 per further copy | |
+| Gym Sauce | +0.1 damage | |
+| Medkit | +45 health regeneration | |
+| Oats | +25 max health | |
+| Scarf | +0.5 damage while off the ground | |
+| Slippery Ring | +0.15 evasion | |
+| Spiky Shield | +0.1 armor; Thorns of 200 per point of undiminished armor | Armor is sampled once a second. |
+| Time Bracelet | +0.08 XP gain | |
+
+Thorns answers an enemy hit that was not evaded, before the damage lands (`PlayerHealth.Retaliate`). The attacker takes the whole part of the stat, times the damage stat, with the player's crit chance, crit damage and Giant Fork.
+
+The other 20 items a fresh save can find are not offered:
+
+- Triggered, on hits, kills, damage taken or timers, and not implemented: Borgar, Bonker, Campfire, Cowards Cloak, Electric Plug, Glove Blood, Glove Lightning, Glove Power, Golden Glove, Golden Shield, Ice Cube, Mirror, Moldy Cheese, Overpowered Lamp, Phantom Shroud, Spicy Meatball, Unstable Transfusion and Za Warudo. Cowards Cloak and Phantom Shroud also have a flat stat part, which waits with them.
+- Unsatisfiable, for want of charge shrines: Beacon and Wrench.
+
+The remaining 52 catalog items need an unlock or are not in the normal pool, so a fresh save never meets them:
+
+- Stat or rule changes: Anvil, Battery, Boss Buster, Brass Knuckles, Chonkplate (needs overheal), Forbidden Juice, Gamer Goggles, Gas Mask (needs overheal and poison), Idle Juice, Key, Leeching Crystal, Pot, Tactical Glasses, Turbo Skates, Turbo Socks and Wizard's Hat.
+- Triggered: Bloody Cleaver, Bob (Dead), Bob's Lantern, Cactus, Cursed Doll, Demon Blade, Demonic Blood, Demonic Soul, Dragonfire, Eagle Claw, Echo Shard, Energy Core, Ghost, Glove Poison, Golden Sneakers, Grandma's Secret Tonic, Holy Book, Ice Crystal, Joe's Dagger, Kevin, Lightning Orb, Quin's Mask, Shattered Knowledge, Slutty Cannon, Snek, Soul Harvester, Speed Boi, Sucky Magnet and Toxic Barrel.
+- Unsatisfiable: Skuleg and Glove Curse (Difficulty), Old Mask (elite spawn chance), Pumpkin (pots), and the Cage Key, Crypt Key and Golden Ring, which have no effect of their own.
+
 ### Not scaled
 
 - Enemy health and damage take no tier, stage, elapsed-time or Difficulty multiplier, and bosses take no boss or final-boss multiplier.
 - The Forest Stage 1 and Stage 2 bosses walk at the graybox enemy speed, not their PC speed.
-- Item effects are not applied. Passives of characters the preview cannot play are absent. Thorns, overheal, damage reduction and Aegis are absent.
+- Only the [stat items](#items) are applied. Passives of characters the preview cannot play are absent. Overheal, damage reduction and Aegis are absent.
 - Knockback resistance takes no time or Difficulty addition.
 - Contact timing is the preview's, as above.
 

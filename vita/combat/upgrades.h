@@ -7,10 +7,10 @@
 #include "character.h"
 
 typedef enum {
-    STAT_MAX_HEALTH = 0, STAT_HEALTH_REGEN = 1, STAT_SHIELD = 2, STAT_ARMOR = 4, STAT_EVASION = 5, STAT_SIZE = 9,
+    STAT_MAX_HEALTH = 0, STAT_HEALTH_REGEN = 1, STAT_SHIELD = 2, STAT_THORNS = 3, STAT_ARMOR = 4, STAT_EVASION = 5, STAT_SIZE = 9,
     STAT_DURATION = 10, STAT_PROJECTILE_SPEED = 11, STAT_DAMAGE = 12, STAT_ATTACK_SPEED = 15, STAT_PROJECTILES = 16, STAT_LIFESTEAL = 17,
-    STAT_CRIT_CHANCE = 18, STAT_CRIT_DAMAGE = 19, STAT_KNOCKBACK = 24, STAT_MOVE_SPEED = 25, STAT_PICKUP_RANGE = 29,
-    STAT_LUCK = 30, STAT_GOLD = 31, STAT_XP = 32, STAT_PROJECTILE_BOUNCES = 45, STAT_SILVER = 49, STAT_COUNT = 50
+    STAT_CRIT_CHANCE = 18, STAT_CRIT_DAMAGE = 19, STAT_KNOCKBACK = 24, STAT_MOVE_SPEED = 25, STAT_JUMP_HEIGHT = 26, STAT_PICKUP_RANGE = 29,
+    STAT_LUCK = 30, STAT_GOLD = 31, STAT_XP = 32, STAT_CHEST_PRICE = 34, STAT_PROJECTILE_BOUNCES = 45, STAT_EXTRA_JUMPS = 46, STAT_SILVER = 49, STAT_COUNT = 50
 } UpgradeStat;
 typedef enum { MODIFY_ADDITION, MODIFY_MULTIPLICATION, MODIFY_FLAT } UpgradeModify;
 typedef enum { RARITY_NEW, RARITY_COMMON, RARITY_UNCOMMON, RARITY_RARE, RARITY_EPIC, RARITY_LEGENDARY,
@@ -45,6 +45,8 @@ typedef struct {
 #ifdef COMBAT_OFFLINE
     // PlayerXp.level, which starts at 0 and drives the character passive.
     unsigned pc_level;
+    // What the held items add, rebuilt by loot_apply.
+    float item_flat[STAT_COUNT], item_addition[STAT_COUNT];
 #endif
 } UpgradeState;
 
@@ -62,5 +64,7 @@ unsigned upgrades_roll(const UpgradeState *state, UpgradeRng *rng, float luck, U
 void upgrades_describe(const UpgradeOffer *offer, char *out, unsigned size);
 void upgrades_apply(UpgradeState *state, const UpgradeOffer *offer);
 float upgrades_stat(const UpgradeState *state, const CombatCharacter *character, UpgradeStat stat);
+// The total before armor and evasion diminish.
+float upgrades_stat_raw(const UpgradeState *state, const CombatCharacter *character, UpgradeStat stat);
 
 #endif

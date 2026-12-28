@@ -92,7 +92,7 @@ static void rarity_follows_luck(void)
     assert(close_to(weights[ITEM_EPIC], 0.124348f) && close_to(weights[ITEM_LEGENDARY], 0.047388f));
 }
 
-// A fresh save offers only unlocked items, and one at its maximum leaves the pool.
+// A fresh save offers only unlocked items that have an effect.
 static void items_come_from_the_unlocked_pool(void)
 {
     unsigned lamp = ITEM_COUNT;

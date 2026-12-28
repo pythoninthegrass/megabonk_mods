@@ -4,7 +4,7 @@ title: Add gold, chests and item pickup to the Vita preview
 status: In Progress
 assignee: []
 created_date: '2026-12-28T14:49:13Z'
-updated_date: '2026-12-28T16:55:47Z'
+updated_date: '2026-12-28T17:28:09Z'
 labels:
   - ps-vita
 dependencies: []
@@ -69,4 +69,6 @@ Approximations: chest positions are random points on the preview's own maps; Gol
 
 <!-- SECTION:NOTES:BEGIN -->
 Implemented in the offline preview: vita/combat/loot.c, chest phase, HUD gold and held-item list, XP Tome added so XP gain has a source. Evidence: host fixtures red first; 3611 pytest passed; combat, forest and profile simulation traces identical to before; Vita3K harness run on an isolated profile showed the price prompt, the chest window, taking the item and the held list. task check fails only on the 11 deno lint problems already on main, so DoD 1 is open. Not verified on a physical Vita, and no played (unassisted) run opened a chest.
+
+Merged into main at the owner's request.
 <!-- SECTION:NOTES:END -->

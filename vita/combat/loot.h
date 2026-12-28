@@ -6,8 +6,8 @@
 
 typedef enum { ITEM_COMMON, ITEM_RARE, ITEM_EPIC, ITEM_LEGENDARY, ITEM_RARITIES } ItemRarity;
 
-#define LOOT_COUNT_ITEM(key, name, rarity, max_amount) +1
-enum { ITEM_COUNT = 0 CONTENT_ITEM_POOL(LOOT_COUNT_ITEM) };
+#define LOOT_ITEM_ID(key, name, rarity, max_amount) ITEM_##key,
+enum { CONTENT_ITEM_POOL(LOOT_ITEM_ID) ITEM_COUNT };
 
 typedef struct {
     const char *name;
@@ -15,7 +15,17 @@ typedef struct {
     unsigned max_amount;
 } ItemInfo;
 
+// What the conditional items follow: the chests opened since a card, the last samples and the feet.
+typedef struct {
+    float card_damage, card_luck, max_health, armor;
+    bool airborne;
+} LootState;
+
 const ItemInfo *loot_item(unsigned item);
+bool loot_item_applied(unsigned item);
+void loot_apply(UpgradeState *state, const unsigned held[ITEM_COUNT], const LootState *loot);
+void loot_open_chest(LootState *loot, const unsigned held[ITEM_COUNT]);
+void loot_megacrit(const unsigned held[ITEM_COUNT], float *chance, float *multiplier);
 int loot_chest_price(unsigned bought, float multiplier);
 void loot_rarity_weights(float luck, float weights[ITEM_RARITIES]);
 unsigned loot_roll_item(const unsigned held[ITEM_COUNT], UpgradeRng *rng, float luck);

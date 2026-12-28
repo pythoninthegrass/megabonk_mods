@@ -86,6 +86,7 @@ WEAPON_FLOATS = {
     "damage": "DAMAGE",
     "knockback": "KNOCKBACK",
     "critChance": "CRIT_CHANCE",
+    "procCoefficient": "PROC_COEFFICIENT",
     "maxSizeMultiplier": "MAX_SIZE",
     "attackDuration": "ATTACK_DURATION",
     "maxDuration": "MAX_DURATION",

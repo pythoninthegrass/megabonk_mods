@@ -12,7 +12,7 @@
 
 typedef struct {
     const char *name;
-    float damage, knockback, crit_chance, attack_duration, max_duration, projectile_speed;
+    float damage, knockback, crit_chance, proc_coefficient, attack_duration, max_duration, projectile_speed;
     float end_cooldown, burst_time, min_burst_interval, spawn_range;
     // WeaponData.maxSizeMultiplier and the attack prefab's WeaponAttack.projectileSizeMultiplier.
     float max_size, size_multiplier;

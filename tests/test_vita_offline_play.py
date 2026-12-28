@@ -90,6 +90,10 @@ def test_offline_gold_chests_and_xp_gain_follow_the_pinned_build(tmp_path):
     run_fixture(tmp_path, "test_offline_loot")
 
 
+def test_offline_stat_items_change_play_as_the_pinned_build_does(tmp_path):
+    run_fixture(tmp_path, "test_offline_items")
+
+
 def test_offline_starter_sword_hits_nearby_enemies_on_its_attack_cycle(tmp_path):
     run_fixture(tmp_path, "test_offline_sword")
 

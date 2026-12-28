@@ -62,7 +62,9 @@ static void heal(Combat *game, float amount)
 static void update_vitals(Combat *game)
 {
     const float level_bonus = game->level - 1;
-    const float health = upgrades_stat(&game->upgrades, game->character, STAT_MAX_HEALTH) + level_bonus;
+    // An Addition on maximum health, such as Beer's, takes its share of the level bonus.
+    const float health = upgrades_stat(&game->upgrades, game->character, STAT_MAX_HEALTH) +
+                         level_bonus * (1 + game->upgrades.item_addition[STAT_MAX_HEALTH]);
     const float shield = upgrades_stat(&game->upgrades, game->character, STAT_SHIELD);
     const float regen = upgrades_stat(&game->upgrades, game->character, STAT_HEALTH_REGEN);
     const unsigned previous = game->max_health;
@@ -75,6 +77,18 @@ static void update_vitals(Combat *game)
     if (regen != game->health_regen) {
         game->health_regen = regen;
         game->regen_ticks = 0;
+    }
+}
+
+// BeefyRing and SpikyShield sample the health and armor they scale with.
+static void refresh_items(Combat *game, bool sample)
+{
+    loot_apply(&game->upgrades, game->items, &game->loot);
+    update_vitals(game);
+    if (sample) {
+        game->loot.max_health = game->max_health;
+        game->loot.armor = upgrades_stat_raw(&game->upgrades, game->character, STAT_ARMOR);
+        loot_apply(&game->upgrades, game->items, &game->loot);
     }
 }
 
@@ -102,11 +116,16 @@ static void tick_vitals(Combat *game)
 }
 
 // DamageUtility.GetPlayerDamage then PlayerHealth.Damage: evasion, armor, then a shield takes the whole hit.
-static void damage_player(Combat *game, float damage, bool evadable)
+static void retaliate(Combat *game, unsigned attacker);
+
+static void damage_player(Combat *game, float damage, bool evadable, unsigned attacker)
 {
     if (evadable && upgrades_rng_unit(&game->defense_rng) <=
                         upgrades_stat(&game->upgrades, game->character, STAT_EVASION))
         return;
+    // PlayerHealth.Retaliate answers before the damage lands, and only an enemy.
+    if (attacker < COMBAT_CAPACITY)
+        retaliate(game, attacker);
     const float armor = upgrades_stat(&game->upgrades, game->character, STAT_ARMOR);
     const float reduced = fmaxf(1, (1 - armor) * damage);
     game->shield_ready_tick = game->run_ticks + SHIELD_DELAY_TICKS;
@@ -278,6 +297,7 @@ static void land_on_surface(Combat *game)
     game->player_velocity = 0;
     game->last_ground = game->player;
     game->air_ticks = 0;
+    game->air_jumps = (unsigned)upgrades_stat(&game->upgrades, game->character, STAT_EXTRA_JUMPS);
 }
 
 // The stock landing exempts fall damage on a ramp: any contact more than a degree from level.
@@ -299,14 +319,18 @@ static void advance_on_desert(Combat *game, CombatVec direction, float amount)
         game->player.z = z;
 }
 
-unsigned combat_fall_damage_points(float speed, const CombatCharacter *character)
+static unsigned fall_points(float speed, float jump, float reduction)
 {
-    const float jump = BASE_JUMP_HEIGHT + character->jump_height;
     const float threshold = jump + FALL_MIN_SPEED;
     if (speed < threshold)
         return 0;
     const int base = 10 + (int)(80 * ((speed - threshold) / (jump + FALL_MAX_SPEED)));
-    return (unsigned)(base - (int)(character->fall_damage_reduction * (float)base));
+    return (unsigned)(base - (int)(reduction * (float)base));
+}
+
+unsigned combat_fall_damage_points(float speed, const CombatCharacter *character)
+{
+    return fall_points(speed, BASE_JUMP_HEIGHT + character->jump_height, character->fall_damage_reduction);
 }
 
 // OnPlayerLanded never takes the last health point; a hit cooldown or the harness flag refuses the damage.
@@ -319,13 +343,15 @@ static void apply_fall_damage(Combat *game, float world_speed)
         return;
 #endif
     const float speed = world_speed * COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT;
-    unsigned points = combat_fall_damage_points(speed, game->character);
+    const float jump = (BASE_JUMP_HEIGHT + game->character->jump_height) *
+                       (1 + game->upgrades.item_addition[STAT_JUMP_HEIGHT]);
+    unsigned points = fall_points(speed, jump, game->character->fall_damage_reduction);
     if ((int)game->health - (int)points < 2)
         points = game->health - 1;
     if (!points)
         return;
     game->hit_cooldown = FALL_HIT_COOLDOWN;
-    damage_player(game, points, true);
+    damage_player(game, points, true, COMBAT_CAPACITY);
 }
 
 enum { EDGE_RETURN_TICKS = 2 * COMBAT_HZ };
@@ -347,11 +373,17 @@ static void tick_vertical(Combat *game, bool jump, float snap)
     const bool stepped_down = game->desert_active && !game->air_ticks && !game->player_velocity &&
                               game->player_height - surface <= snap;
     const bool grounded = stepped_down || (game->player_height <= surface && game->player_velocity <= 0);
-    if (jump && grounded)
-        game->player_velocity = combat_jump_speed(game->character);
-    else if (grounded) {
+    const float launch = combat_jump_speed(game->character) * (1 + game->upgrades.item_addition[STAT_JUMP_HEIGHT]);
+    if (jump && grounded) {
+        game->air_jumps = (unsigned)upgrades_stat(&game->upgrades, game->character, STAT_EXTRA_JUMPS);
+        game->player_velocity = launch;
+    } else if (grounded) {
         land_on_surface(game);
         return;
+    } else if (jump && game->air_jumps) {
+        // PlayerMovement.Jump drops any fall speed before the impulse.
+        --game->air_jumps;
+        game->player_velocity = fmaxf(0, game->player_velocity) + launch;
     }
     ++game->air_ticks;
     game->player_velocity -= PLAYER_GRAVITY;
@@ -980,7 +1012,7 @@ static void tick_lava(Combat *game)
         return;
 #endif
     // Lava carries the BypassEvade flag.
-    damage_player(game, crypt->lava_damage, false);
+    damage_player(game, crypt->lava_damage, false, COMBAT_CAPACITY);
 }
 
 static void tick_crypt(Combat *game)
@@ -1263,7 +1295,8 @@ int combat_nearby_chest(const Combat *game)
 
 int combat_chest_price(const Combat *game, unsigned chest)
 {
-    return game->chests[chest].free ? 0 : loot_chest_price(game->chests_bought, 1);
+    return game->chests[chest].free ? 0 : loot_chest_price(game->chests_bought,
+        upgrades_stat(&game->upgrades, game->character, STAT_CHEST_PRICE));
 }
 
 static bool open_chest(Combat *game)
@@ -1279,15 +1312,25 @@ static bool open_chest(Combat *game)
     game->chests[chest].opened = true;
     game->offered_item = loot_roll_item(game->items, &game->loot_rng,
                                         upgrades_stat(&game->upgrades, game->character, STAT_LUCK));
+    loot_open_chest(&game->loot, game->items);
+    if (game->items[ITEM_CreditCardGreen] || game->items[ITEM_CreditCardRed])
+        refresh_items(game, false);
     game->phase = COMBAT_CHEST;
     return true;
+}
+
+void combat_grant_item(Combat *game, unsigned item)
+{
+    ++game->items[item];
+    refresh_items(game, true);
 }
 
 static bool close_chest(Combat *game, bool take)
 {
     if (game->phase != COMBAT_CHEST)
         return false;
-    game->items[game->offered_item] += take;
+    if (take)
+        combat_grant_item(game, game->offered_item);
     game->phase = COMBAT_PLAY;
     open_menu_if_due(game);
     return true;
@@ -1583,6 +1626,16 @@ float combat_crit_multiplier(float chance, float roll)
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+// GiantFork's PreAttack, rolled on a critical hit with the attack's proc coefficient.
+static float megacrit(Combat *game, float proc_coefficient)
+{
+    float chance, multiplier;
+    loot_megacrit(game->items, &chance, &multiplier);
+    return chance > 0 && upgrades_rng_unit(&game->offense_rng) < chance * proc_coefficient ? multiplier : 1;
+}
+#endif
+
 // One hit's damage, rounded to the preview's whole health points.
 static unsigned weapon_damage(Combat *game)
 {
@@ -1592,12 +1645,27 @@ static unsigned weapon_damage(Combat *game)
     const float crit = combat_crit_multiplier(combat_crit_chance(game), upgrades_rng_unit(&game->offense_rng));
     if (crit > 1)
         damage *= (upgrades_stat(&game->upgrades, game->character, STAT_CRIT_DAMAGE) +
-                   dagger_value(game, STAT_CRIT_DAMAGE, 0)) * crit;
+                   dagger_value(game, STAT_CRIT_DAMAGE, 0)) * crit *
+                  megacrit(game, game->character->weapon.proc_coefficient);
 #endif
     return (unsigned)fmaxf(1, roundf(damage));
 }
 
 #ifdef COMBAT_OFFLINE
+// Thorns deals its whole part as an attack of its own, with the player's damage and crit.
+static void retaliate(Combat *game, unsigned attacker)
+{
+    const float thorns = floorf(upgrades_stat(&game->upgrades, game->character, STAT_THORNS));
+    if (thorns < 1)
+        return;
+    float damage = thorns * upgrades_stat(&game->upgrades, game->character, STAT_DAMAGE);
+    const float crit = combat_crit_multiplier(upgrades_stat(&game->upgrades, game->character, STAT_CRIT_CHANCE),
+                                              upgrades_rng_unit(&game->offense_rng));
+    if (crit > 1)
+        damage *= upgrades_stat(&game->upgrades, game->character, STAT_CRIT_DAMAGE) * crit * megacrit(game, 1);
+    hit_enemy(game, attacker, (unsigned)fmaxf(1, roundf(damage)));
+}
+
 // EnemyMovementRb.Knockback: an impulse of up to 5, or 2.25 for a boss that has nearly stopped.
 static void knock_back(Combat *game, unsigned slot, CombatVec direction)
 {
@@ -1835,7 +1903,7 @@ static void chase(Combat *game)
 #endif
             game->hit_cooldown = COMBAT_HZ;
 #ifdef COMBAT_OFFLINE
-            damage_player(game, contact_damage(game, i), true);
+            damage_player(game, contact_damage(game, i), true, i);
 #else
             game->health -= 1 < game->health ? 1 : game->health;
             if (!game->health)
@@ -1858,6 +1926,8 @@ void combat_tick(Combat *game, CombatInput input)
     ++game->run_ticks;
     if (!game->benchmark)
         tick_vitals(game);
+    if (game->run_ticks % COMBAT_HZ == 0 && (game->items[ITEM_BeefyRing] || game->items[ITEM_SpikyShield]))
+        refresh_items(game, true);
     if (game->map == PROGRESS_MAP_GRAVEYARD && !game->benchmark && !game->boss_defeated &&
         game->ticks < combat_stage_ticks(game) && game->ticks % (60 * COMBAT_HZ) == 0)
         draw_graveyard_card(game);
@@ -1876,6 +1946,12 @@ void combat_tick(Combat *game, CombatInput input)
         }
         // A step down of up to 45 degrees keeps the feet on the ground.
         tick_vertical(game, input.jump, movement * 1.5f);
+        const bool airborne = game->air_ticks > 0;
+        if (airborne != game->loot.airborne) {
+            game->loot.airborne = airborne;
+            if (game->items[ITEM_Scarf])
+                refresh_items(game, false);
+        }
 #else
         advance_on_forest(&game->forest, &game->player, input.move, movement, NULL);
         update_routes(game);

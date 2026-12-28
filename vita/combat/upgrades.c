@@ -326,7 +326,7 @@ static float passive_bonus(const UpgradeState *state, float per_level)
 #endif
 }
 
-float upgrades_stat(const UpgradeState *state, const CombatCharacter *character, UpgradeStat stat)
+float upgrades_stat_raw(const UpgradeState *state, const CombatCharacter *character, UpgradeStat stat)
 {
     float flat = 0, addition = 0, multiplication = 1;
     if (stat == STAT_MAX_HEALTH)
@@ -353,7 +353,16 @@ float upgrades_stat(const UpgradeState *state, const CombatCharacter *character,
         if (upgrade_is_tome((UpgradeId)id) && state->level[id] && TOMES[id].tome.stat == stat)
             accumulate(TOMES[id].tome.type, state->tome_total[id], &flat, &addition, &multiplication);
     const float base = (unsigned)stat < sizeof BASE_STATS / sizeof *BASE_STATS ? BASE_STATS[stat] : 0;
-    const float value = (base + flat) * (1 + addition) * multiplication;
+#ifdef COMBAT_OFFLINE
+    flat += state->item_flat[stat];
+    addition += state->item_addition[stat];
+#endif
+    return (base + flat) * (1 + addition) * multiplication;
+}
+
+float upgrades_stat(const UpgradeState *state, const CombatCharacter *character, UpgradeStat stat)
+{
+    const float value = upgrades_stat_raw(state, character, stat);
     // CheckFinalValue's diminishing returns.
     if (stat == STAT_ARMOR)
         return value / (value + 0.75f) * 0.999f;

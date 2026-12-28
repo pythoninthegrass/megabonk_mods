@@ -115,7 +115,8 @@ typedef struct {
     // PlayerInventory keeps gold and the XP gain remainder as floats.
     float gold, xp_fraction;
     CombatChest chests[CHEST_CAPACITY];
-    unsigned chest_count, chests_bought, offered_item, items[ITEM_COUNT];
+    unsigned chest_count, chests_bought, offered_item, items[ITEM_COUNT], air_jumps;
+    LootState loot;
     bool chests_placed;
     // XP from kills while every drop slot was taken, paid with the next pickup.
     int xp_banked;
@@ -179,6 +180,7 @@ bool combat_interact(Combat *game);
 // The closed chest in reach, or -1.
 int combat_nearby_chest(const Combat *game);
 int combat_chest_price(const Combat *game, unsigned chest);
+void combat_grant_item(Combat *game, unsigned item);
 bool combat_take_item(Combat *game);
 bool combat_leave_item(Combat *game);
 #endif
