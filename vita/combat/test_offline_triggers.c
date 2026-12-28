@@ -441,6 +441,10 @@ static void ice_cube_freezes(void)
     assert(dealt(1) == 100 + 2000);
     assert(stays_put(1, 2.5f));
     assert(!stays_put(1, 1));
+    // An invulnerable enemy takes no debuff.
+    place(2, 20)->kind = COMBAT_ENEMY_OVERTIME_GHOST;
+    combat_proc_hit(&game, 2, 100, 2, 0);
+    assert(!triggers_held(&game, 2));
 }
 
 int main(void)

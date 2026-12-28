@@ -66,7 +66,8 @@ static unsigned control_cap(const Combat *game)
 // Stun or freeze: each application counts against the cap.
 static void control(Combat *game, unsigned slot, unsigned *left, unsigned *applied)
 {
-    if (!game->enemies[slot].hp || ++*applied > control_cap(game))
+    // Enemy.AddDebuff skips an invulnerable enemy.
+    if (!game->enemies[slot].hp || game->enemies[slot].kind == COMBAT_ENEMY_OVERTIME_GHOST || ++*applied > control_cap(game))
         return;
     refresh_ticks(left, debuff_ticks(game, 3));
     game->knockback[slot] = (CombatVec){0, 0};
