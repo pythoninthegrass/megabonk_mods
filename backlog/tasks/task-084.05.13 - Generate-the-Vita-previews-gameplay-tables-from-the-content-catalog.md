@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.13
 title: Generate the Vita preview's gameplay tables from the content catalog
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T21:21:41Z'
-updated_date: '2026-12-27T22:57:39Z'
+updated_date: '2026-12-28T05:18:08Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -82,3 +82,11 @@ DoD #1 left unchecked: task check builds and passes pytest (3606 passed, 1 skipp
 
 Verification: 79 Vita tests pass; vita:offline, vita:forest and vita:combat desktop and VPK builds succeed; simulation traces for every map, tier and offline character match the previous sources. No visible change, so no Vita3K run. test_vita_offline_gates now needs the generated tables and skips without them.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The offline preview now builds its gameplay tables from the content catalog (content_tables.h and content_data.h), and an unknown stat or modifier type fails the build. Play is unchanged: simulation traces match the previous sources.
+
+Accepted as done by the maintainer with two items unmet. AC #2 holds for the offline preview only: the catalog-free builds keep literals guarded by a drift test, and the Desert terrain constants are tracked in TASK-084.05.24. DoD #1 is unmet because task check stops in deno lint on site/scripts/dev-api.mjs, as it did before this change.
+<!-- SECTION:FINAL_SUMMARY:END -->
