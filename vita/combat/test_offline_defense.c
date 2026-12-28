@@ -222,13 +222,13 @@ static void evasion_blocks_hits(void)
     assert(with_tome > 470 && with_tome < 630);
 }
 
-static void the_forest_stage_bosses_keep_graybox_health_and_hit_for_pc_damage(void)
+static void the_forest_stage_bosses_have_pc_health_and_damage(void)
 {
     Combat game = start(&COMBAT_FOX);
     game.player = game.spawner;
     assert(combat_interact(&game));
     const unsigned boss = find_slot(&game, COMBAT_ENEMY_BOSS);
-    assert(game.enemies[boss].hp == 8 * (unsigned)COMBAT_FOX.weapon.damage);
+    assert(game.enemies[boss].hp == CONTENT_ENEMY_Ent1_HP);
     touch(&game, COMBAT_ENEMY_BOSS);
     assert(game.health == 100 - CONTENT_ENEMY_Ent1_DAMAGE);
 }
@@ -248,5 +248,5 @@ int main(void)
     levels_and_health_tomes_raise_max_health();
     lifesteal_heals_on_a_hit();
     evasion_blocks_hits();
-    the_forest_stage_bosses_keep_graybox_health_and_hit_for_pc_damage();
+    the_forest_stage_bosses_have_pc_health_and_damage();
 }

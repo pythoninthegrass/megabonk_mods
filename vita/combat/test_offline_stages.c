@@ -37,7 +37,7 @@ static void tier_one_boss_opens_no_portal(void)
     assert(game.tier == 0 && game.stage == 0);
     game.player = game.spawner;
     assert(combat_interact(&game));
-    assert(game.enemies[find_boss(&game)].hp == 8 * (unsigned)COMBAT_SIR_OOFIE.weapon.damage);
+    assert(game.enemies[find_boss(&game)].hp == CONTENT_ENEMY_Ent1_HP);
     combat_start_forest_tier(&game, 495261, &COMBAT_SIR_OOFIE, 0);
     kill_boss(&game);
     assert(!game.portal_open && !combat_exit(&game) && game.stage == 0);
@@ -95,8 +95,7 @@ static void tier_final_stage_boss_opens_no_portal_and_scales(void)
     game.player = game.spawner;
     assert(combat_interact(&game));
     const unsigned boss = find_boss(&game);
-    const unsigned expected = (unsigned)lroundf(lroundf(COMBAT_OFFLINE_BOSS_HP * 2.5f) * COMBAT_SIR_OOFIE.weapon.damage);
-    assert(game.enemies[boss].hp == expected);
+    assert(game.enemies[boss].hp == CONTENT_ENEMY_Ent2_HP);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
         if (i != boss)
             game.enemies[i].hp = 0;

@@ -158,9 +158,9 @@ static void final_arena_boss_contact_costs_its_damage_less_armor(void)
     assert(game.health == (unsigned)(health - (1 - upgrades_stat(&game.upgrades, game.character, STAT_ARMOR)) * 22));
 }
 
-static void earlier_stage_bosses_keep_graybox_health(void)
+static void earlier_stage_bosses_have_their_pc_health(void)
 {
-    static const unsigned health[] = {88, 220};
+    static const unsigned health[] = {CONTENT_ENEMY_Ent1_HP, CONTENT_ENEMY_Ent2_HP};
     Combat game = {0};
     combat_start_forest_tier(&game, 41, &COMBAT_SIR_OOFIE, 2);
     for (unsigned stage = 0; stage < 2; ++stage) {
@@ -180,7 +180,7 @@ int main(void)
     final_arena_boss_has_the_stage_three_boss_health();
     final_arena_boss_walks_at_the_stage_three_boss_speed();
     final_arena_boss_contact_costs_its_damage_less_armor();
-    earlier_stage_bosses_keep_graybox_health();
+    earlier_stage_bosses_have_their_pc_health();
     final_stage_portal_is_usable_on_arrival();
     final_arena_keeps_the_run_progress();
     final_boss_death_opens_the_victory_exit();

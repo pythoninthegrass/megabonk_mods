@@ -534,8 +534,8 @@ static const EncounterStats TIMELINE_MINIBOSS_STATS[] = {
     [COMBAT_ENEMY_GHOSTHAM] = STATS(Ghostham),
 };
 
-// The graybox Forest stage 1 and 2 bosses hit and resist as Ent1 and Ent2.
-static const EncounterStats FOREST_GRAYBOX_BOSSES[] = {STATS(Ent1), STATS(Ent2)};
+// Forest stage 1 and 2 bosses are Ent1 and Ent2, walking at the graybox speed.
+static const EncounterStats FOREST_BOSSES[] = {STATS(Ent1), STATS(Ent2)};
 static const EncounterStats DESERT_BOSSES[] = {STATS(Pharaoh1), STATS(Pharaoh2), STATS(Pharaoh3)};
 static const EncounterStats GHOST_KING = STATS(GhostKing);
 static const EncounterStats FOREST_STAGE_3_BOSS = STATS(Ent3);
@@ -572,7 +572,7 @@ static unsigned contact_damage(const Combat *game, unsigned slot)
     if (stats)
         return stats->damage;
     if (game->enemies[slot].kind == COMBAT_ENEMY_BOSS)
-        return FOREST_GRAYBOX_BOSSES[game->stage < 1 ? 0 : 1].damage;
+        return FOREST_BOSSES[game->stage < 1 ? 0 : 1].damage;
     return ENEMY_BASE[game->enemies[slot].kind].damage;
 }
 
@@ -1467,7 +1467,7 @@ static void knock_back(Combat *game, unsigned slot, CombatVec direction)
     const CombatEnemyKind kind = game->enemies[slot].kind;
     const EncounterStats *stats = encounter_stats(game, slot);
     if (!stats && kind == COMBAT_ENEMY_BOSS)
-        stats = &FOREST_GRAYBOX_BOSSES[game->stage < 1 ? 0 : 1];
+        stats = &FOREST_BOSSES[game->stage < 1 ? 0 : 1];
     const float resistance = stats ? stats->knockback_resistance : ENEMY_BASE[kind].knockback_resistance;
     const float length = sqrtf(length_squared(direction));
     if (knockback <= resistance || knockback <= 0 || length <= 0)
@@ -1817,13 +1817,8 @@ void combat_format_clock(unsigned ticks, char *out, unsigned size)
 static float boss_hp(const Combat *game)
 {
 #ifdef COMBAT_OFFLINE
-    static const float STAGE_SCALE[] = {1, 2.5f};
     const EncounterStats *stats = stage_boss_stats(game);
-    if (stats)
-        return stats->hp;
-    // The graybox Forest stage bosses stay sized in weapon hits until offensive stats apply.
-    const float hits = lroundf(COMBAT_OFFLINE_BOSS_HP * STAGE_SCALE[game->stage < 2 ? game->stage : 1]);
-    return lroundf(hits * game->character->weapon.damage);
+    return stats ? stats->hp : FOREST_BOSSES[game->stage < 1 ? 0 : 1].hp;
 #else
     (void)game;
     return COMBAT_BOSS_HP;
