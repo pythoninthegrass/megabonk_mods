@@ -81,6 +81,11 @@ typedef struct { CombatVec position; bool free, opened; } CombatChest;
 // A Borgar on the ground until that run tick; 0 is an empty slot.
 enum { BURGER_CAPACITY = 64 };
 typedef struct { CombatVec position; unsigned until; } CombatBurger;
+// An enemy's debuffs: half-second ticks left, stacks, and how often it has been stunned or frozen.
+typedef struct {
+    unsigned poison_ticks, poison_stacks, mark_ticks, mark_stacks, stun_ticks, freeze_ticks, stuns, freezes;
+    float mark_damage;
+} CombatStatus;
 #endif
 #ifdef COMBAT_HARNESS
 typedef struct { bool invulnerable, spawns_off, frozen, assisted; } CombatHarness;
@@ -116,6 +121,7 @@ typedef struct {
     float shield, health_regen, regen_ticks, regen_value, heal_leftover, lifesteal_pending;
     UpgradeRng defense_rng, offense_rng, loot_rng, proc_rng;
     CombatBurger burgers[BURGER_CAPACITY];
+    CombatStatus statuses[COMBAT_CAPACITY];
     // PlayerInventory keeps gold and the XP gain remainder as floats.
     float gold, xp_fraction;
     CombatChest chests[CHEST_CAPACITY];

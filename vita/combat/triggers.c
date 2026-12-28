@@ -43,6 +43,142 @@ static bool alive_within(const Combat *game, unsigned slot, CombatVec center, fl
     return game->enemies[slot].hp && within((CombatVec){at.x - center.x, at.z - center.z}, radius);
 }
 
+// Debuffs count in global half seconds, and Duration lengthens them.
+static unsigned debuff_ticks(const Combat *game, float seconds)
+{
+    return (unsigned)lrintf(stat(game, STAT_DURATION) * 2 * seconds);
+}
+
+static void refresh_ticks(unsigned *left, unsigned ticks_now)
+{
+    if (*left < ticks_now)
+        *left = ticks_now;
+}
+
+// EnemyStats.GetCapCC: 15 stuns or freezes an enemy, fading over half an hour once the final swarm is 20 minutes old.
+static unsigned control_cap(const Combat *game)
+{
+    const float late = (float)game->swarm_ticks / COMBAT_HZ - 1200;
+    const int cap = 15 - (late > 0 ? (int)(late / 1800 * 15) : 0);
+    return cap > 0 ? (unsigned)cap : 0;
+}
+
+// Stun or freeze: each application counts against the cap.
+static void control(Combat *game, unsigned slot, unsigned *left, unsigned *applied)
+{
+    if (!game->enemies[slot].hp || ++*applied > control_cap(game))
+        return;
+    refresh_ticks(left, debuff_ticks(game, 3));
+    game->knockback[slot] = (CombatVec){0, 0};
+}
+
+bool triggers_held(const Combat *game, unsigned slot)
+{
+    return game->statuses[slot].stun_ticks || game->statuses[slot].freeze_ticks;
+}
+
+static void detonate(Combat *game, unsigned slot)
+{
+    CombatStatus *status = &game->statuses[slot];
+    const unsigned damage = (unsigned)fmaxf(1, roundf(status->mark_damage));
+    status->mark_ticks = status->mark_stacks = 0;
+    status->mark_damage = 0;
+    combat_hit_enemy(game, slot, damage);
+}
+
+// DebuffBloodmark.OnEnemyDamaged: the mark goes off as soon as it can finish the enemy.
+void triggers_hurt(Combat *game, unsigned slot)
+{
+    const CombatStatus *status = &game->statuses[slot];
+    if (status->mark_stacks && game->enemies[slot].hp <= status->mark_damage)
+        detonate(game, slot);
+}
+
+static void poison(Combat *game, unsigned slot, unsigned stacks)
+{
+    if (!game->enemies[slot].hp || !stacks)
+        return;
+    game->statuses[slot].poison_stacks += stacks;
+    refresh_ticks(&game->statuses[slot].poison_ticks, debuff_ticks(game, 5));
+}
+
+// DebuffBloodmark.AddStacks.
+static void mark(Combat *game, unsigned slot, unsigned stacks)
+{
+    if (!game->enemies[slot].hp || !stacks)
+        return;
+    CombatStatus *status = &game->statuses[slot];
+    status->mark_stacks += stacks;
+    status->mark_damage = 0.75f * base_damage(game) * status->mark_stacks * stat(game, STAT_DAMAGE);
+    refresh_ticks(&status->mark_ticks, debuff_ticks(game, 5));
+    triggers_hurt(game, slot);
+}
+
+// Enemy.DebuffTick, every half second.
+static void tick_debuffs(Combat *game)
+{
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        CombatStatus *status = &game->statuses[i];
+        if (status->stun_ticks)
+            --status->stun_ticks;
+        if (status->freeze_ticks)
+            --status->freeze_ticks;
+        if (status->mark_ticks && !--status->mark_ticks && game->enemies[i].hp)
+            detonate(game, i);
+        if (!status->poison_ticks || !game->enemies[i].hp)
+            continue;
+        const float damage = status->poison_stacks * fmaxf(1, stat(game, STAT_DAMAGE));
+        if (!--status->poison_ticks)
+            status->poison_stacks = 0;
+        combat_hit_enemy(game, i, (unsigned)roundf(damage));
+    }
+}
+
+// The whole part of a chance is certain stacks; the rest is one roll.
+static unsigned rolled_stacks(Combat *game, float total, float proc_coefficient)
+{
+    const float whole = floorf(total);
+    return (unsigned)whole + (total > whole && try_proc(game, total - whole, proc_coefficient));
+}
+
+// ItemGlovesLightning.ProcOnHitEffects.
+static void lightning_strike(Combat *game, unsigned slot, CombatVec center)
+{
+    if (!game->items[ITEM_GloveLightning] || game->run_ticks < game->loot.stun_ready || !game->enemies[slot].hp)
+        return;
+    game->loot.stun_ready = game->run_ticks + 1;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!alive_within(game, i, center, 8))
+            continue;
+        game->loot.stun_ready = game->run_ticks + ticks(10);
+        combat_hit_enemy(game, i, combat_item_damage(game, 3 * base_damage(game), 0));
+        control(game, i, &game->statuses[i].stun_ticks, &game->statuses[i].stuns);
+    }
+}
+
+// ItemIceCube.ProcOnHitEffects; no weapon in the preview deals ice damage, so only its own hit can freeze.
+static void ice(Combat *game, unsigned slot, unsigned damage, float proc_coefficient)
+{
+    const unsigned held = game->items[ITEM_IceCube];
+    const float chance = 0.2f * held, freeze = 0.4f * held;
+    if (!held || !try_proc(game, chance / (chance + 0.5f), proc_coefficient))
+        return;
+    combat_hit_enemy(game, slot, (unsigned)fmaxf(1, roundf(0.4f * held * damage)));
+    if (try_proc(game, freeze / (freeze + 0.6f), 1))
+        control(game, slot, &game->statuses[slot].freeze_ticks, &game->statuses[slot].freezes);
+}
+
+// ItemMoldyCheese and ItemUnstableTransfusion.
+static void infect(Combat *game, unsigned slot, float proc_coefficient)
+{
+    const unsigned cheese = game->items[ITEM_MoldyCheese], transfusion = game->items[ITEM_UnstableTransfusion];
+    if (cheese)
+        poison(game, slot, rolled_stacks(game, 0.4f * cheese, proc_coefficient));
+    // The transfusion rolls its whole chance before it rolls for stacks.
+    if (transfusion && try_proc(game, 0.35f * transfusion, proc_coefficient))
+        mark(game, slot, rolled_stacks(game, 0.35f * transfusion, proc_coefficient));
+}
+
 // ItemBonker.ProcOnHitEffects: a bonk, then for the first four a tick the hit again on everything near.
 static void bonk(Combat *game, unsigned slot, unsigned damage, float proc_coefficient, float knockback)
 {
@@ -106,6 +242,7 @@ static void blood_drain(Combat *game, CombatVec center)
             continue;
         game->loot.blood_ready = game->run_ticks + ticks(9);
         combat_hit_enemy(game, i, combat_item_damage(game, 3.15f * base_damage(game), 0));
+        mark(game, i, game->items[ITEM_GloveBlood]);
         combat_heal(game, lrintf(game->max_health * 0.075f));
     }
 }
@@ -122,6 +259,9 @@ void combat_proc_hit(Combat *game, unsigned slot, unsigned damage, float proc_co
         explode_meatball(game, center, damage, proc_coefficient);
         power_blast(game, center, proc_coefficient);
         blood_drain(game, center);
+        lightning_strike(game, slot, center);
+        ice(game, slot, damage, proc_coefficient);
+        infect(game, slot, proc_coefficient);
     }
 }
 
@@ -205,6 +345,8 @@ void triggers_tick(Combat *game)
 {
     LootState *loot = &game->loot;
     loot->bonks = loot->explosions = 0;
+    if (game->run_ticks % (COMBAT_HZ / 2) == 0)
+        tick_debuffs(game);
     tick_burgers(game);
     if (loot->cloak_stacks && game->run_ticks > loot->cloak_until) {
         loot->cloak_stacks = 0;

@@ -266,6 +266,14 @@ static void borgar_drops_a_heal(void)
     assert(game.health == 1);
 }
 
+static void run_seconds(float seconds)
+{
+    for (unsigned i = 0; i < (unsigned)lroundf(seconds * COMBAT_HZ); ++i) {
+        game.health = game.max_health;
+        tick();
+    }
+}
+
 static unsigned dealt(unsigned slot)
 {
     return 100000 - game.enemies[slot].hp;
@@ -351,14 +359,96 @@ static void blood_gloves_drain(void)
     assert(game.health == 1 + 2 * 75);
     strike(1);
     assert(dealt(2) == 25);
-    idle_seconds(9.1f);
+    // Its own mark, a stack a copy, lands after 5 s.
+    run_seconds(5.5f);
+    assert(dealt(2) == 25 + 6);
+    idle_seconds(3.6f);
     line_up(9, 11);
     strike(1);
     assert(dealt(2) == 25);
 }
 
+// 0.4 a copy, the whole part certain: stacks tick twice a second for 5 s, at the damage stat apiece.
+static void moldy_cheese_poisons(void)
+{
+    start();
+    grant(ITEM_MoldyCheese, 5);
+    place(1, 20);
+    strike(1);
+    run_seconds(6);
+    assert(dealt(1) == 100 + 20);
+}
+
+// A stack is three quarters of the base damage, dealt when the mark runs out.
+static void transfusion_marks_with_blood(void)
+{
+    start();
+    game.items[ITEM_UnstableTransfusion] = 100;
+    place(1, 20);
+    strike(1);
+    run_seconds(4);
+    assert(dealt(1) == 100);
+    run_seconds(1.5f);
+    assert(dealt(1) == 100 + 210);
+    // At once when it would finish the enemy.
+    place(1, 20)->hp = 250;
+    strike(1);
+    assert(!game.enemies[1].hp);
+    place(1, 20)->hp = 400;
+    strike(1);
+    assert(game.enemies[1].hp == 300);
+    combat_hit_enemy(&game, 1, 100);
+    assert(!game.enemies[1].hp);
+}
+
+static bool stays_put(unsigned slot, float seconds)
+{
+    const CombatVec at = game.enemies[slot].position;
+    run_seconds(seconds);
+    return game.enemies[slot].position.x == at.x && game.enemies[slot].position.z == at.z;
+}
+
+// 3 times the base damage and a 3 s stun within 8 units, then 10 s of rest; an enemy takes 15 stuns.
+static void lightning_gloves_stun(void)
+{
+    start();
+    grant(ITEM_GloveLightning, 1);
+    line_up(7.5f, 8.5f);
+    strike(1);
+    assert(dealt(1) == 124 && dealt(2) == 24 && !dealt(3));
+    assert(stays_put(2, 2.5f) && !stays_put(3, 0.5f));
+    assert(!stays_put(2, 1));
+    strike(1);
+    assert(dealt(2) == 24);
+    for (unsigned i = 1; i < 15; ++i) {
+        game.loot.stun_ready = 0;
+        strike(1);
+    }
+    run_seconds(3.5f);
+    game.loot.stun_ready = 0;
+    place(2, 27.5f);
+    strike(1);
+    assert(!stays_put(2, 0.5f));
+}
+
+// An ice hit for 0.4 a copy of the damage, which may freeze for 3 s.
+static void ice_cube_freezes(void)
+{
+    start();
+    game.items[ITEM_IceCube] = 50;
+    place(1, 20);
+    strike(2);
+    assert(dealt(1) == 100 + 2000);
+    assert(stays_put(1, 2.5f));
+    assert(!stays_put(1, 1));
+}
+
 int main(void)
 {
+    moldy_cheese_poisons();
+    transfusion_marks_with_blood();
+    lightning_gloves_stun();
+    ice_cube_freezes();
     bonker_bonks();
     spicy_meatball_explodes();
     overpowered_lamp_repeats_the_procs();

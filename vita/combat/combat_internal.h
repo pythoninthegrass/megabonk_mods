@@ -21,6 +21,8 @@ bool triggers_reflect(Combat *game, unsigned attacker, float damage);
 void triggers_survive(Combat *game);
 void triggers_damaged(Combat *game);
 void triggers_killed(Combat *game, unsigned slot);
+void triggers_hurt(Combat *game, unsigned slot);
+bool triggers_held(const Combat *game, unsigned slot);
 // One of the player's hits: the damage, then the on-hit items its proc coefficient lets answer.
 void combat_proc_hit(Combat *game, unsigned slot, unsigned damage, float proc_coefficient, float knockback);
 float triggers_strike(Combat *game);

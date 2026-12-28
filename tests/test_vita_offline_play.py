@@ -99,6 +99,10 @@ def test_offline_triggered_items_fire_on_the_pinned_triggers(tmp_path):
     run_fixture(tmp_path, "test_offline_triggers")
 
 
+def test_offline_triggered_items_survive_a_full_field(tmp_path):
+    run_fixture(tmp_path, "test_offline_stress", "-O2")
+
+
 def test_offline_starter_sword_hits_nearby_enemies_on_its_attack_cycle(tmp_path):
     run_fixture(tmp_path, "test_offline_sword")
 

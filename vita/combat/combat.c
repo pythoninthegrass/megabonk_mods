@@ -462,6 +462,9 @@ static void set_run_enemy(Combat *game, unsigned slot, CombatVec position, float
 #endif
     game->enemies[slot] = (CombatEnemy){position, hp, kind};
 #ifdef COMBAT_OFFLINE
+    game->statuses[slot] = (CombatStatus){0};
+#endif
+#ifdef COMBAT_OFFLINE
     game->knockback[slot] = (CombatVec){0, 0};
 #endif
     ++game->live;
@@ -877,6 +880,9 @@ static float boss_hp(const Combat *game);
 static void clear_room(Combat *game)
 {
     memset(game->enemies, 0, sizeof game->enemies);
+#ifdef COMBAT_OFFLINE
+    memset(game->statuses, 0, sizeof game->statuses);
+#endif
     memset(game->drops, 0, sizeof game->drops);
     game->xp_banked = 0;
     memset(game->daggers, 0, sizeof game->daggers);
@@ -1126,6 +1132,9 @@ void combat_start_forest(Combat *game, uint32_t seed)
 static void enter_next_stage(Combat *game)
 {
     memset(game->enemies, 0, sizeof game->enemies);
+#ifdef COMBAT_OFFLINE
+    memset(game->statuses, 0, sizeof game->statuses);
+#endif
     memset(game->drops, 0, sizeof game->drops);
     game->xp_banked = 0;
     memset(game->daggers, 0, sizeof game->daggers);
@@ -1153,6 +1162,9 @@ bool combat_has_final_portal(const Combat *game)
 static void enter_final_arena(Combat *game)
 {
     memset(game->enemies, 0, sizeof game->enemies);
+#ifdef COMBAT_OFFLINE
+    memset(game->statuses, 0, sizeof game->statuses);
+#endif
     memset(game->drops, 0, sizeof game->drops);
     game->xp_banked = 0;
     memset(game->daggers, 0, sizeof game->daggers);
@@ -1505,6 +1517,9 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 #endif
     if (enemy->hp > damage) {
         enemy->hp -= damage;
+#ifdef COMBAT_OFFLINE
+        triggers_hurt(game, target);
+#endif
         return;
     }
     ++game->kills;
@@ -1512,6 +1527,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
     // Enemy.GetMoney is 1 for every enemy.
     game->gold += upgrades_stat(&game->upgrades, game->character, STAT_GOLD);
     triggers_killed(game, target);
+    game->statuses[target] = (CombatStatus){0};
     if (game->fight_active && target == game->fight_slot)
         finish_encounter(game);
     if (game->forest_active && game->run_ticks >= game->next_silver_tick) {
@@ -1703,6 +1719,9 @@ void combat_knock(Combat *game, unsigned slot, CombatVec direction, float knockb
         stats = &FOREST_BOSSES[game->stage < 1 ? 0 : 1];
     const float resistance = stats ? stats->knockback_resistance : ENEMY_BASE[kind].knockback_resistance;
     const float length = sqrtf(length_squared(direction));
+    // A stunned or frozen body is kinematic.
+    if (triggers_held(game, slot))
+        return;
     if (knockback <= resistance || knockback <= 0 || length <= 0)
         return;
     CombatVec *velocity = &game->knockback[slot];
@@ -1913,8 +1932,8 @@ static void chase(Combat *game)
         float length = length_squared(delta);
         bool stopped = false;
 #ifdef COMBAT_OFFLINE
-        // Stopped time holds every enemy where it is.
-        stopped = triggers_time_frozen(game);
+        // Stopped time holds every enemy where it is, as a stun or a freeze holds one.
+        stopped = triggers_time_frozen(game) || triggers_held(game, i);
         if (!stopped)
             drift(game, i, tiles);
 #endif
