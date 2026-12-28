@@ -708,6 +708,37 @@ static void shrines_are_reported_charged_and_chosen(void)
     assert(game.phase == COMBAT_PLAY && game.harness.assisted);
 }
 
+static void pressed_shrines_are_reported_used_and_chosen(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    clear_enemies();
+    combat_tick(&game, (CombatInput){0});
+    assert_ok("{\"command\":\"state\"}", "\"bossCurses\":0,\"altars\":");
+    assert(strstr(result, "\"nextAltar\":{\"type\":"));
+    game.altar_count = 1;
+    game.altars[0] = (CombatAltar){.position = game.player, .kind = ALTAR_MAGNET};
+    assert_ok("{\"command\":\"interact\",\"type\":\"magnet\"}", "\"interacted\":true,\"name\":\"magnet shrine\"");
+    assert(game.altars[0].used && game.harness.assisted);
+    assert_ok("{\"command\":\"interact\",\"type\":\"magnet\"}", "\"interacted\":false");
+    game.altars[0] = (CombatAltar){.position = game.player, .kind = ALTAR_BALANCE};
+    assert_ok("{\"command\":\"interact\",\"type\":\"balance\"}", "\"interacted\":true");
+    assert_ok("{\"command\":\"state\"}", "\"shrineOffers\":[\"x2 ");
+    assert(strstr(result, ", x0.5 "));
+    char reward[64], expected[128];
+    shrines_describe(&game, 1, reward, sizeof reward);
+    snprintf(expected, sizeof expected, "\"dialogWasOpen\":true,\"chosen\":\"%s\"", reward);
+    assert_ok("{\"command\":\"dismiss-levelup\",\"choice\":1}", expected);
+    assert(game.phase == COMBAT_PLAY);
+    game.altars[0] = (CombatAltar){.position = game.player, .kind = ALTAR_MOAI};
+    assert_ok("{\"command\":\"interact\",\"type\":\"moai\"}", "\"interacted\":true");
+    shrines_describe(&game, 0, reward, sizeof reward);
+    assert(!strcmp(reward, loot_item(game.shrine_offers[0].item)->name));
+    assert_ok("{\"command\":\"dismiss-levelup\",\"choice\":0}", "\"dialogWasOpen\":true");
+    game.altars[0] = (CombatAltar){.position = game.player, .kind = ALTAR_CURSED};
+    assert_ok("{\"command\":\"interact\",\"type\":\"cursed\"}", "\"interacted\":true");
+    assert_ok("{\"command\":\"state\"}", "\"bossCurses\":1,");
+}
+
 static void queue_runs_gameplay_commands(const char *root)
 {
     begin(COMBAT_CHARACTER_OOFIE, 0);
@@ -761,6 +792,7 @@ int main(int argc, char **argv)
     interact_starts_an_encounter_when_the_player_stands_at_it();
     load_level_refuses_what_the_preview_lacks();
     chests_are_reported_opened_and_taken();
+    pressed_shrines_are_reported_used_and_chosen();
     shrines_are_reported_charged_and_chosen();
     survives_every_truncation_of_every_command();
     queue_runs_gameplay_commands(argv[1]);

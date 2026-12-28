@@ -51,6 +51,8 @@ typedef struct {
     float item_multiplier[STAT_COUNT];
     // What the charge shrine rewards add.
     float shrine_flat[STAT_COUNT], shrine_addition[STAT_COUNT];
+    // Balance trades: each doubling is one, each halving minus one.
+    int shrine_doublings[STAT_COUNT];
 #endif
 } UpgradeState;
 
@@ -72,6 +74,7 @@ void upgrades_describe_reward(const UpgradeModifier *reward, char *out, unsigned
 #endif
 void upgrades_apply(UpgradeState *state, const UpgradeOffer *offer);
 float upgrades_stat(const UpgradeState *state, const CombatCharacter *character, UpgradeStat stat);
+const char *upgrades_stat_label(UpgradeStat stat);
 // The total before armor and evasion diminish.
 float upgrades_stat_raw(const UpgradeState *state, const CombatCharacter *character, UpgradeStat stat);
 

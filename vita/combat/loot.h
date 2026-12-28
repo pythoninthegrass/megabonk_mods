@@ -36,5 +36,7 @@ void loot_megacrit(const unsigned held[ITEM_COUNT], float *chance, float *multip
 int loot_chest_price(unsigned bought, float multiplier);
 void loot_rarity_weights(float luck, float weights[ITEM_RARITIES]);
 unsigned loot_roll_item(const unsigned held[ITEM_COUNT], UpgradeRng *rng, float luck);
+// Never rolls excluded; returns ITEM_COUNT when the rolled rarity has nothing else.
+unsigned loot_roll_item_except(const unsigned held[ITEM_COUNT], UpgradeRng *rng, float luck, unsigned excluded);
 
 #endif

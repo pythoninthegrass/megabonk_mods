@@ -8,6 +8,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage);
 void combat_knock(Combat *game, unsigned slot, CombatVec direction, float knockback);
 unsigned combat_item_damage(Combat *game, float base, float proc_coefficient);
 void combat_refresh_items(Combat *game, bool sample);
+void combat_collect_all_xp(Combat *game);
 void combat_heal(Combat *game, float amount);
 
 // The items' hooks, in the order PlayerHealth.Damage raises them.
@@ -33,5 +34,8 @@ void combat_place_shrines(Combat *game);
 bool combat_within_reach(const Combat *game, CombatVec at, float radius);
 void shrines_tick(Combat *game);
 void shrines_choose(Combat *game, unsigned choice);
+// The pressed shrines' spawn, and the press that pays the one in reach.
+void combat_place_altars(Combat *game);
+bool shrines_press(Combat *game);
 
 #endif

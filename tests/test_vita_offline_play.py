@@ -100,6 +100,10 @@ def test_offline_charge_shrines_charge_and_reward_as_on_the_pinned_build(tmp_pat
     run_fixture(tmp_path, "test_offline_shrines")
 
 
+def test_offline_pressed_shrines_pay_as_on_the_pinned_build(tmp_path):
+    run_fixture(tmp_path, "test_offline_altars")
+
+
 def test_offline_triggered_items_fire_on_the_pinned_triggers(tmp_path):
     run_fixture(tmp_path, "test_offline_triggers")
 

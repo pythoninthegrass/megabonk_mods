@@ -248,7 +248,7 @@ unsigned upgrades_roll(const UpgradeState *state, UpgradeRng *rng, float luck, U
     return count;
 }
 
-static const char *stat_label(UpgradeStat stat)
+const char *upgrades_stat_label(UpgradeStat stat)
 {
     switch (stat) {
     case STAT_MAX_HEALTH: return "Max Health";
@@ -293,7 +293,7 @@ void upgrades_describe(const UpgradeOffer *offer, char *out, unsigned size)
 #endif
         const int written = snprintf(out + used, size - used, "%s+%g%s %s", i ? ", " : "",
                                      percent ? modifier->value * 100 : modifier->value, percent ? "%" : "",
-                                     stat_label(modifier->stat));
+                                     upgrades_stat_label(modifier->stat));
         if (written < 0)
             return;
         used += (unsigned)written;
@@ -307,7 +307,7 @@ void upgrades_describe_reward(const UpgradeModifier *reward, char *out, unsigned
     // These flat stats are fractions.
     const bool percent = reward->type != MODIFY_FLAT || stat == STAT_ARMOR || stat == STAT_EVASION ||
         stat == STAT_LIFESTEAL || stat == STAT_CRIT_CHANCE || stat == STAT_LUCK;
-    snprintf(out, size, "+%g%s %s", percent ? reward->value * 100 : reward->value, percent ? "%" : "", stat_label(stat));
+    snprintf(out, size, "+%g%s %s", percent ? reward->value * 100 : reward->value, percent ? "%" : "", upgrades_stat_label(stat));
 }
 #endif
 
@@ -379,6 +379,7 @@ float upgrades_stat_raw(const UpgradeState *state, const CombatCharacter *charac
     flat += state->item_flat[stat] + state->shrine_flat[stat];
     addition += state->item_addition[stat] + state->shrine_addition[stat];
     multiplication *= 1 + state->item_multiplier[stat];
+    multiplication = ldexpf(multiplication, state->shrine_doublings[stat]);
 #endif
     return (base + flat) * (1 + addition) * multiplication;
 }

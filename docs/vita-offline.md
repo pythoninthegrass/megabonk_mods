@@ -342,6 +342,28 @@ Where the preview differs:
 
 A shrine is a pillar, gold if it is golden, over a charge bar at the bottom of the screen; once spent it is a stump, green while it heals. The harness `state` reply reports the shrine count, the next uncharged shrine's position, the highest charge and the offers, and `dismiss-levelup` picks one.
 
+### Pressed shrines
+
+The other shrines pay when Square is pressed beside one, and each pays once. Each stage draws 14 of them, or 28 on Graveyard (`SpawnInteractables.SpawnShrines`: 14 times the map's `numShrinesMultiplier`), each draw picking evenly among the map's `MapData.shrines` prefabs. Greed shrines are placed separately by the scene's `RandomObjectPlacer`: 8, or 12 on Graveyard.
+
+| Shrine | Maps | Expected a stage | Reward on the PC | Preview |
+| --- | --- | --- | --- | --- |
+| Magnet | all | 2.8 or 3.5 (Graveyard 4.7 or 5.6) | Picks up all XP on the ground | Applied |
+| Moai | all | 2.8 or 3.5 (Graveyard 4.7 or 5.6) | One of two items | Applied |
+| Balance | Graveyard | 4.7 or 5.6 | One of two Rare trades: one stat doubled, another halved | Applied |
+| Cursed | all | 0 or 2.8 (Graveyard 0 or 4.7) | One more stage boss | Forest and Desert only |
+| Challenge | all | 2.8 or 3.5 (Graveyard 4.7 or 5.6) | A free chest after a wave of enemies, half of the time elites | Missing: elite enemies and the credit-card summoner |
+| Greed | all | 8 (Graveyard 12) | 5% Difficulty, and gold of a tenth of the chest price or at least 25 | Missing: Difficulty |
+
+Where two figures are given, the first is after more than two finished runs and the second is up to then, when the Cursed shrine is not in the draw. Shady Guy is one of the prefabs too and takes the same share as each of these; it is not a shrine and the preview does not have it. A draw of a shrine the preview cannot place leaves nothing, so the others keep their stock numbers.
+
+- Moai: two different items, each rolled like a chest's but at half the player's luck (`InventoryUtility.GetRandomItemsMoai` with no Moai luck set, which nothing in the build sets). One must be taken. The PC screen also has skip, refresh and banish buttons, which need shop purchases the preview does not have.
+- Balance: two trades over four different stats, one stat of each multiplied by 2 and the other by 0.5 (`EncounterUtility.GetBalanceShrineOffers`). One must be taken. The stats are the charge shrine's without Projectiles and Extra Jumps, less the same ones the preview has no system for.
+- Cursed: each one used adds a stage boss when the boss is summoned, 7 PC units in a random direction from the one before (`InteractableShrineCursed`, `SummonerController.SpawnStageBoss`). The portal opens and the XP is collected when the last one falls. The curse ends with the stage. The finished runs counted are those in the preview's save.
+- Graveyard's boss is fought in the crypt rather than summoned at a stage boss spawner, and whether a curse reaches it was not established, so the preview places no Cursed shrine there.
+
+Shrines sit at random reachable spots by the charge shrines' placement rule, and are used from the same distance as a chest is opened, 2.5 world units; the PC player's interaction reach was not read. Each is a short post, blue for Magnet, gray for Moai, purple for Balance and red for Cursed, and a stump once used. The harness `state` reply reports the curse count, the shrine count and the next unused shrine, `interact` with a `type` of `magnet`, `moai`, `balance` or `cursed` uses one in reach, and `dismiss-levelup` takes an offer.
+
 ### Not scaled
 
 - Enemy health and damage take no tier, stage, elapsed-time or Difficulty multiplier, and bosses take no boss or final-boss multiplier.

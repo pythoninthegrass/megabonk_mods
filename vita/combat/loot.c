@@ -105,7 +105,7 @@ void loot_rarity_weights(float luck, float weights[ITEM_RARITIES])
         weights[i] /= total;
 }
 
-unsigned loot_roll_item(const unsigned held[ITEM_COUNT], UpgradeRng *rng, float luck)
+unsigned loot_roll_item_except(const unsigned held[ITEM_COUNT], UpgradeRng *rng, float luck, unsigned excluded)
 {
     float weights[ITEM_RARITIES];
     loot_rarity_weights(luck, weights);
@@ -116,7 +116,12 @@ unsigned loot_roll_item(const unsigned held[ITEM_COUNT], UpgradeRng *rng, float 
     unsigned available[ITEM_COUNT];
     unsigned count = 0;
     for (unsigned item = 0; item < ITEM_COUNT; ++item)
-        if (APPLIED[item] && ITEMS[item].rarity == (ItemRarity)rarity && (!ITEMS[item].max_amount || held[item] < ITEMS[item].max_amount))
+        if (item != excluded && APPLIED[item] && ITEMS[item].rarity == (ItemRarity)rarity && (!ITEMS[item].max_amount || held[item] < ITEMS[item].max_amount))
             available[count++] = item;
-    return available[upgrades_rng_below(rng, count)];
+    return count ? available[upgrades_rng_below(rng, count)] : ITEM_COUNT;
+}
+
+unsigned loot_roll_item(const unsigned held[ITEM_COUNT], UpgradeRng *rng, float luck)
+{
+    return loot_roll_item_except(held, rng, luck, ITEM_COUNT);
 }

@@ -113,6 +113,7 @@ static void start_forest_run_seeded(const CombatView *view, uint32_t seed)
 {
 #ifdef COMBAT_OFFLINE
     combat_start_slice(&game, seed, COMBAT_CHARACTERS[view->character], view->map, view->tier);
+    game.past_runs = view->progress.runs;
 #else
     (void)view;
     combat_start_forest(&game, seed);
@@ -171,8 +172,11 @@ static void choose_benchmark(CombatView *view, uint32_t pressed)
 
 static void press_interact(CombatView *view)
 {
-    if (combat_interact(&game))
+    if (combat_interact(&game)) {
+        // A shrine can open a menu from a press, so the cursor starts over.
+        view->choice = 0;
         return;
+    }
 #ifdef COMBAT_OFFLINE
     if (combat_exit(&game) &&
         forest_progress_desert_quest_met(game.character == &COMBAT_CL4NK, game.map, game.tier, game.stage))

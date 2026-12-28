@@ -865,6 +865,16 @@ static void draw_shrines(Scene *scene, const Combat *game)
     }
 }
 
+// A short post a kind; a used one is a stump.
+static void draw_altars(Scene *scene, const Combat *game)
+{
+    static const uint32_t COLORS[ALTAR_KINDS] = {0xffe0a040, 0xffc0c0b0, 0xffb050d0, 0xff3030c0};
+    for (unsigned i = 0; i < game->altar_count; ++i) {
+        const CombatAltar *altar = &game->altars[i];
+        box(scene, altar->position, 0, 0.6f, altar->used ? 0.3f : 1.4f, 0.6f, altar->used ? 0xff6a6a6a : COLORS[altar->kind]);
+    }
+}
+
 // The charge of the shrine furthest along.
 static void draw_charge(const Combat *game)
 {
@@ -1008,6 +1018,7 @@ static bool draw_world(const Combat *game, const CombatView *view)
 #ifdef COMBAT_OFFLINE
     if (!game->benchmark) {
         draw_chests(&scene, game);
+        draw_altars(&scene, game);
         draw_shrines(&scene, game);
     }
     draw_burgers(&scene, game);
@@ -1241,15 +1252,19 @@ static void draw_ui(const Combat *game, const CombatView *view)
         vita2d_pgf_draw_text(font, 228, 340, paper, 0.90f, CONFIRM ": Take     " SECONDARY ": Leave");
     } else if (game->phase == COMBAT_SHRINE) {
         static const char *const rarity_names[RARITY_COUNT] = {"NEW", "Common", "Uncommon", "Rare", "Epic", "Legendary"};
-        panel("CHARGE SHRINE");
+        static const char *const titles[] = {"CHARGE SHRINE", "MOAI SHRINE", "BALANCE SHRINE"};
+        static const char *const item_rarity_names[ITEM_RARITIES] = {"Common", "Rare", "Epic", "Legendary"};
+        panel(titles[game->reward]);
         vita2d_draw_rectangle(196, 394, 568, 66, ink);
         for (unsigned i = 0; i < game->offer_count; ++i) {
             const CombatShrineOffer *offer = &game->shrine_offers[i];
             char reward[64];
-            upgrades_describe_reward(&(UpgradeModifier){offer->stat, offer->type, offer->value}, reward, sizeof reward);
+            shrines_describe(game, i, reward, sizeof reward);
             const unsigned y = 242 + i * 62;
+            const char *detail = game->reward == REWARD_BALANCE ? "Trade" :
+                game->reward == REWARD_MOAI ? item_rarity_names[loot_item(offer->item)->rarity] : rarity_names[offer->rarity];
             vita2d_pgf_draw_text(font, 228, y, view->choice == i ? accent : paper, 1, reward);
-            vita2d_pgf_draw_text(font, 228, y + 24, view->choice == i ? accent : paper, 0.82f, rarity_names[offer->rarity]);
+            vita2d_pgf_draw_text(font, 228, y + 24, view->choice == i ? accent : paper, 0.82f, detail);
         }
         vita2d_pgf_draw_text(font, 228, 436, paper, 0.90f, "Up / Down: Choose     " CONFIRM ": Confirm");
 #endif
@@ -1343,6 +1358,11 @@ static void draw_ui(const Combat *game, const CombatView *view)
             draw_loot(game);
         if (game->phase == COMBAT_PLAY && game->crypt.area == CRYPT_OUTDOOR)
             draw_charge(game);
+        static const char *const ALTAR_PROMPTS[ALTAR_KINDS] = {
+            ACTION ": Magnet shrine", ACTION ": Moai shrine", ACTION ": Balance shrine", ACTION ": Cursed shrine"};
+        const int altar = combat_nearby_altar(game);
+        if (altar >= 0)
+            prompt = ALTAR_PROMPTS[game->altars[altar].kind];
         const int chest = combat_nearby_chest(game);
         char chest_prompt[48];
         if (chest >= 0) {

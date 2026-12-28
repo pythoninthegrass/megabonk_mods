@@ -1,7 +1,8 @@
-// Charge shrines: ChargeShrine, its RandomStats reward and Beacon's healing zone in the pinned build.
+// The charge and pressed shrines, their rewards and Beacon's healing zone in the pinned build.
 #include "combat_internal.h"
 
 #include <math.h>
+#include <stdio.h>
 
 // GetRandomStatValue over the upgradable shrine stats, less those the preview has no system for.
 static const UpgradeModifier POOL[] = {
@@ -28,6 +29,13 @@ static unsigned charge_ticks(const Combat *game)
     return (unsigned)lrintf(fmaxf(FASTEST_SECONDS, seconds) * COMBAT_HZ);
 }
 
+static void open_reward(Combat *game, ShrineReward reward, unsigned offers)
+{
+    game->reward = reward;
+    game->offer_count = offers;
+    game->phase = COMBAT_SHRINE;
+}
+
 static void offer_rewards(Combat *game, const CombatShrine *shrine)
 {
     const float luck = upgrades_stat(&game->upgrades, game->character, STAT_LUCK);
@@ -43,15 +51,94 @@ static void offer_rewards(Combat *game, const CombatShrine *shrine)
         if (shrine->golden)
             rarity = RARITY_LEGENDARY;
         const float value = roundf(stat->value * upgrades_rarity_multiplier(rarity) * 1000) / 1000;
-        game->shrine_offers[i] = (CombatShrineOffer){stat->stat, stat->type, rarity, value * wrenches};
+        game->shrine_offers[i] =
+            (CombatShrineOffer){.stat = stat->stat, .type = stat->type, .rarity = rarity, .value = value * wrenches};
     }
-    game->offer_count = SHRINE_OFFERS;
-    game->phase = COMBAT_SHRINE;
+    open_reward(game, REWARD_CHARGE, SHRINE_OFFERS);
+}
+
+// GetRandomItemsMoai with no Moai luck set: two different items, each rolled at half the player's luck.
+static void offer_items(Combat *game)
+{
+    const float luck = 0.5f * upgrades_stat(&game->upgrades, game->character, STAT_LUCK);
+    unsigned count = 0, first = ITEM_COUNT;
+    for (unsigned i = 0; i < 2; ++i) {
+        const unsigned item = loot_roll_item_except(game->items, &game->loot_rng, luck, first);
+        if (item == ITEM_COUNT)
+            continue;
+        first = item;
+        game->shrine_offers[count++] = (CombatShrineOffer){.item = item};
+    }
+    if (count)
+        open_reward(game, REWARD_MOAI, count);
+}
+
+// GetBalanceShrineOffers: two trades over four different stats, the charge pool less the whole-number ones.
+static void offer_trades(Combat *game)
+{
+    UpgradeStat left[POOL_SIZE];
+    unsigned count = 0;
+    for (unsigned i = 0; i < POOL_SIZE; ++i)
+        if (POOL[i].stat != STAT_PROJECTILES && POOL[i].stat != STAT_EXTRA_JUMPS)
+            left[count++] = POOL[i].stat;
+    UpgradeStat drawn[4];
+    for (unsigned i = 0; i < 4; ++i) {
+        const unsigned at = upgrades_rng_below(&game->shrine_rng, count);
+        drawn[i] = left[at];
+        left[at] = left[--count];
+    }
+    for (unsigned i = 0; i < 2; ++i)
+        game->shrine_offers[i] = (CombatShrineOffer){.stat = drawn[2 * i], .lowered = drawn[2 * i + 1]};
+    open_reward(game, REWARD_BALANCE, 2);
+}
+
+bool shrines_press(Combat *game)
+{
+    const int at = combat_nearby_altar(game);
+    if (at < 0)
+        return false;
+    CombatAltar *altar = &game->altars[at];
+    altar->used = true;
+    switch (altar->kind) {
+    case ALTAR_MAGNET:
+        combat_collect_all_xp(game);
+        break;
+    case ALTAR_MOAI:
+        offer_items(game);
+        break;
+    case ALTAR_BALANCE:
+        offer_trades(game);
+        break;
+    default:
+        ++game->boss_curses;
+        break;
+    }
+    return true;
+}
+
+void shrines_describe(const Combat *game, unsigned choice, char *out, unsigned size)
+{
+    const CombatShrineOffer *offer = &game->shrine_offers[choice];
+    if (game->reward == REWARD_MOAI)
+        snprintf(out, size, "%s", loot_item(offer->item)->name);
+    else if (game->reward == REWARD_BALANCE)
+        snprintf(out, size, "x2 %s, x0.5 %s", upgrades_stat_label(offer->stat), upgrades_stat_label(offer->lowered));
+    else
+        upgrades_describe_reward(&(UpgradeModifier){offer->stat, offer->type, offer->value}, out, size);
 }
 
 void shrines_choose(Combat *game, unsigned choice)
 {
     const CombatShrineOffer *offer = &game->shrine_offers[choice];
+    if (game->reward == REWARD_MOAI) {
+        combat_grant_item(game, offer->item);
+        return;
+    }
+    if (game->reward == REWARD_BALANCE) {
+        ++game->upgrades.shrine_doublings[offer->stat];
+        --game->upgrades.shrine_doublings[offer->lowered];
+        return;
+    }
     float *total = offer->type == MODIFY_FLAT ? game->upgrades.shrine_flat : game->upgrades.shrine_addition;
     total[offer->stat] += offer->value;
 }
@@ -91,6 +178,7 @@ void shrines_tick(Combat *game)
 {
     if (game->phase != COMBAT_PLAY || game->crypt.area != CRYPT_OUTDOOR)
         return;
+    combat_place_altars(game);
     for (unsigned i = 0; i < game->shrine_count; ++i) {
         CombatShrine *shrine = &game->shrines[i];
         if (!shrine->completed) {

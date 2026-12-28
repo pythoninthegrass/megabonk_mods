@@ -79,14 +79,19 @@ typedef enum { COMBAT_PLAY, COMBAT_UPGRADE, COMBAT_DEFEAT, COMBAT_EXITED,
 enum { CHEST_CAPACITY = 69 };
 typedef struct { CombatVec position; bool free, opened; } CombatChest;
 // Graveyard's 1.5 multiplier leaves room for 13 Beacons.
-enum { SHRINE_CAPACITY = 64, SHRINE_OFFERS = 3 };
+enum { SHRINE_CAPACITY = 64, SHRINE_OFFERS = 3, ALTAR_CAPACITY = 32 };
 typedef struct {
     CombatVec position;
     float progress;
     bool golden, charging, completed, rewarded, heals;
     unsigned charge_ticks, reward_wait, heal_wait;
 } CombatShrine;
-typedef struct { UpgradeStat stat; UpgradeModify type; UpgradeRarity rarity; float value; } CombatShrineOffer;
+// A Balance trade doubles stat and halves lowered; a Moai offers item.
+typedef struct { UpgradeStat stat; UpgradeModify type; UpgradeRarity rarity; float value; UpgradeStat lowered; unsigned item; } CombatShrineOffer;
+// The shrines paid by a press.
+typedef enum { ALTAR_MAGNET, ALTAR_MOAI, ALTAR_BALANCE, ALTAR_CURSED, ALTAR_KINDS } AltarKind;
+typedef struct { CombatVec position; AltarKind kind; bool used; } CombatAltar;
+typedef enum { REWARD_CHARGE, REWARD_MOAI, REWARD_BALANCE } ShrineReward;
 // A Borgar on the ground until that run tick; 0 is an empty slot.
 enum { BURGER_CAPACITY = 64 };
 typedef struct { CombatVec position; unsigned until; } CombatBurger;
@@ -133,6 +138,11 @@ typedef struct {
     CombatShrineOffer shrine_offers[SHRINE_OFFERS];
     unsigned shrine_count;
     bool shrines_placed;
+    ShrineReward reward;
+    CombatAltar altars[ALTAR_CAPACITY];
+    // Runs finished before this one, which unlock the Cursed shrine.
+    unsigned altar_count, boss_curses, past_runs;
+    bool altars_placed;
     CombatBurger burgers[BURGER_CAPACITY];
     CombatStatus statuses[COMBAT_CAPACITY];
     // PlayerInventory keeps gold and the XP gain remainder as floats.
@@ -178,6 +188,10 @@ CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsign
 bool combat_graveyard_card_eligible(CombatEnemyKind kind, unsigned seconds, float budget);
 // Where encounter i stands: a Graveyard coffin (0-3) or a Desert Tier 2 grave-chain step (0-4).
 CombatVec combat_encounter_position(const Combat *game, unsigned index);
+// The unused pressed shrine in reach, or -1.
+int combat_nearby_altar(const Combat *game);
+// What a shrine offer gives, as the reward screen and the harness name it.
+void shrines_describe(const Combat *game, unsigned choice, char *out, unsigned size);
 // The encounter interact would start next (the first unfinished coffin or the chain's next step); false when there is none.
 bool combat_next_encounter(const Combat *game, CombatVec *at);
 bool combat_has_final_portal(const Combat *game);

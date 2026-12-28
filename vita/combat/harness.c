@@ -126,10 +126,19 @@ static void write_enemy_counts(Out *out, const Combat *game)
 }
 
 #ifdef COMBAT_OFFLINE
-static void shrine_reward(const Combat *game, unsigned choice, char *out, unsigned size)
+static const char *const ALTAR_NAMES[ALTAR_KINDS] = {"magnet shrine", "moai shrine", "balance shrine", "cursed shrine"};
+
+static void write_altars(Out *out, const Combat *game)
 {
-    const CombatShrineOffer *offer = &game->shrine_offers[choice];
-    upgrades_describe_reward(&(UpgradeModifier){offer->stat, offer->type, offer->value}, out, size);
+    out_format(out, "\"bossCurses\":%u,\"altars\":%u,\"nextAltar\":", game->boss_curses, game->altar_count);
+    unsigned next = 0;
+    while (next < game->altar_count && game->altars[next].used)
+        ++next;
+    if (next < game->altar_count)
+        out_format(out, "{\"type\":\"%s\",\"position\":[%.2f,%.2f]},", ALTAR_NAMES[game->altars[next].kind],
+                   game->altars[next].position.x, game->altars[next].position.z);
+    else
+        out_format(out, "null,");
 }
 
 static void write_shrines(Out *out, const Combat *game)
@@ -154,7 +163,7 @@ static void write_shrines(Out *out, const Combat *game)
     out_format(out, "[");
     for (unsigned i = 0; i < game->offer_count; ++i) {
         char reward[64];
-        shrine_reward(game, i, reward, sizeof reward);
+        shrines_describe(game, i, reward, sizeof reward);
         out_format(out, i ? "," : "");
         out_string(out, reward);
     }
@@ -225,6 +234,7 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
 #ifdef COMBAT_OFFLINE
     write_loot(out, game);
     write_shrines(out, game);
+    write_altars(out, game);
 #endif
     write_encounter(out, game);
     write_enemy_counts(out, game);
@@ -558,6 +568,35 @@ static const char *interact_encounter(const HarnessHost *host, const char *type,
 #endif
 
 #ifdef COMBAT_OFFLINE
+// The pressed shrine kind that type names, or ALTAR_KINDS.
+static unsigned altar_named(const char *type)
+{
+    unsigned kind = 0;
+    while (kind < ALTAR_KINDS && !contains_ignoring_case(ALTAR_NAMES[kind], type))
+        ++kind;
+    // "shrine" alone means the boss shrine.
+    return contains_ignoring_case("shrine", type) ? ALTAR_KINDS : kind;
+}
+
+static const char *interact_altar(const HarnessHost *host, unsigned kind, Out *out)
+{
+    Combat *game = host->game;
+    const int at = combat_nearby_altar(game);
+    bool interacted = false;
+    if (at >= 0 && game->altars[at].kind == (AltarKind)kind) {
+        host->interact(host->view);
+        interacted = game->altars[at].used;
+        game->harness.assisted |= interacted;
+    }
+    out_format(out, "{\"interacted\":%s,", bool_text(interacted));
+    if (!interacted)
+        out_format(out, "\"reason\":\"no unused shrine of that type in reach\",");
+    out_format(out, "\"name\":\"%s\",\"type\":\"shrine\",", ALTAR_NAMES[kind]);
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
 static const char *interact_chest(const HarnessHost *host, Out *out)
 {
     Combat *game = host->game;
@@ -601,6 +640,8 @@ static const char *handle_interact(const HarnessHost *host, const Args *args, Ou
 #ifdef COMBAT_OFFLINE
     if (*type && contains_ignoring_case("chest", type))
         return interact_chest(host, out);
+    if (*type && altar_named(type) < ALTAR_KINDS)
+        return interact_altar(host, altar_named(type), out);
     if (*type && contains_ignoring_case("encounter", type))
         return interact_encounter(host, type, limited, limit, out, error);
 #endif
@@ -665,9 +706,9 @@ static const char *handle_dismiss_levelup(const HarnessHost *host, const Args *a
 #ifdef COMBAT_OFFLINE
     if (game->phase == COMBAT_SHRINE) {
         if ((unsigned long)choice >= game->offer_count)
-            return "choice is out of range; a shrine offers three rewards";
+            return "choice is out of range for this shrine";
         char reward[64];
-        shrine_reward(game, (unsigned)choice, reward, sizeof reward);
+        shrines_describe(game, (unsigned)choice, reward, sizeof reward);
         if (!combat_choose(game, (unsigned)choice))
             return "the game refused the choice";
         game->harness.assisted = true;

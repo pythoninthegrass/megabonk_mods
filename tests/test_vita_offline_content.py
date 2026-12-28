@@ -245,6 +245,7 @@ def sample_catalog():
         "price": 0,
         "numChestsMultiplier": 1.0,
         "numShrinesPotsAndOtherMultiplier": 1.0,
+        "numShrinesMultiplier": 1.0,
         "stages.#": 1,
         f"{timeline}.stageTime": 600.0,
         f"{timeline}.startEnemies.#": 1,
@@ -318,6 +319,7 @@ def test_tables_header_carries_the_values_the_preview_plays():
         "STAGE_Desert_1_SWARM_Scorpion_DURATION 30",
         "MAP_Desert_CHEST_MULTIPLIER 1.0f",
         "MAP_Desert_SHRINE_MULTIPLIER 1.0f",
+        "MAP_Desert_ALTAR_MULTIPLIER 1.0f",
         'ITEM_POOL(X) X(Clover, "Clover", ITEM_COMMON, 0)',
     ):
         assert f"#define CONTENT_{line}\n" in header

@@ -1152,6 +1152,8 @@ static void enter_next_stage(Combat *game)
     game->chests_placed = false;
     game->shrine_count = 0;
     game->shrines_placed = false;
+    game->altar_count = game->boss_curses = 0;
+    game->altars_placed = false;
     start_forest_map(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX);
 }
 
@@ -1182,6 +1184,8 @@ static void enter_final_arena(Combat *game)
     game->chests_placed = false;
     game->shrine_count = 0;
     game->shrines_placed = false;
+    game->altar_count = game->boss_curses = 0;
+    game->altars_placed = false;
     game->phase = COMBAT_PLAY;
     start_forest_map_with(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX, 0);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -1327,10 +1331,46 @@ static bool shrine_spot_is_clear(const Combat *game, CombatVec at)
     for (unsigned i = 0; i < game->shrine_count; ++i)
         if (length_squared(subtract(at, game->shrines[i].position)) < apart * apart)
             return false;
+    for (unsigned i = 0; i < game->altar_count; ++i)
+        if (length_squared(subtract(at, game->altars[i].position)) < apart * apart)
+            return false;
     for (unsigned i = 0; i < game->chest_count; ++i)
         if (length_squared(subtract(at, game->chests[i].position)) < apart * apart)
             return false;
     return chest_spot_is_clear(game, at);
+}
+
+void combat_place_altars(Combat *game)
+{
+    if (game->altars_placed || game->final_boss)
+        return;
+    game->altars_placed = true;
+    // MapData.shrines; -1 is a prefab the preview has nothing for, which still takes its share of the draws.
+    static const int PREFABS[] = {-1, ALTAR_MAGNET, ALTAR_MOAI, -1, ALTAR_CURSED};
+    static const int GRAVEYARD[] = {-1, ALTAR_MAGNET, ALTAR_MOAI, -1, ALTAR_BALANCE, -1};
+    const bool graveyard = game->map == PROGRESS_MAP_GRAVEYARD;
+    unsigned prefabs = graveyard ? sizeof GRAVEYARD / sizeof *GRAVEYARD : sizeof PREFABS / sizeof *PREFABS;
+    // The Cursed shrine comes after two finished runs; it is last in each list.
+    prefabs -= game->past_runs <= 2;
+    const float multiplier = graveyard ? CONTENT_MAP_Graveyard_ALTAR_MULTIPLIER :
+                             game->map == PROGRESS_MAP_DESERT ? CONTENT_MAP_Desert_ALTAR_MULTIPLIER :
+                                                                CONTENT_MAP_Forest_ALTAR_MULTIPLIER;
+    const unsigned draws = (unsigned)(multiplier * 14);
+    int16_t reach[FOREST_CELLS];
+    if (!game->desert_active)
+        forest_routes(&game->forest, game->forest.start, reach);
+    for (unsigned i = 0; i < draws && game->altar_count < ALTAR_CAPACITY; ++i) {
+        const int kind = (graveyard ? GRAVEYARD : PREFABS)[upgrades_rng_below(&game->shrine_rng, prefabs)];
+        if (kind < 0)
+            continue;
+        CombatVec at;
+        for (unsigned attempt = 0; attempt < 50; ++attempt) {
+            if (random_spot(game, &game->shrine_rng, reach, &at) && shrine_spot_is_clear(game, at)) {
+                game->altars[game->altar_count++] = (CombatAltar){.position = at, .kind = (AltarKind)kind};
+                break;
+            }
+        }
+    }
 }
 
 void combat_place_shrines(Combat *game)
@@ -1362,14 +1402,28 @@ bool combat_within_reach(const Combat *game, CombatVec at, float radius)
     return length_squared(away) + rise * rise <= reach * reach;
 }
 
+static bool in_press_reach(const Combat *game, CombatVec at)
+{
+    return length_squared(subtract(at, game->player)) <= 2.5f * 2.5f &&
+           fabsf(surface_at(game, at) - game->player_height) <= 2;
+}
+
+int combat_nearby_altar(const Combat *game)
+{
+    if (game->phase != COMBAT_PLAY || game->crypt.area != CRYPT_OUTDOOR)
+        return -1;
+    for (unsigned i = 0; i < game->altar_count; ++i)
+        if (!game->altars[i].used && in_press_reach(game, game->altars[i].position))
+            return (int)i;
+    return -1;
+}
+
 int combat_nearby_chest(const Combat *game)
 {
     if (game->phase != COMBAT_PLAY || game->crypt.area != CRYPT_OUTDOOR)
         return -1;
     for (unsigned i = 0; i < game->chest_count; ++i) {
-        const CombatVec at = game->chests[i].position;
-        if (!game->chests[i].opened && length_squared(subtract(at, game->player)) <= 2.5f * 2.5f &&
-            fabsf(surface_at(game, at) - game->player_height) <= 2)
+        if (!game->chests[i].opened && in_press_reach(game, game->chests[i].position))
             return (int)i;
     }
     return -1;
@@ -1540,7 +1594,17 @@ static void collect_xp(Combat *game)
     }
 }
 
-static void collect_all_xp(Combat *game)
+#ifdef COMBAT_OFFLINE
+static bool boss_standing(const Combat *game)
+{
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        if (game->enemies[i].hp && game->enemies[i].kind == COMBAT_ENEMY_BOSS)
+            return true;
+    return false;
+}
+#endif
+
+void combat_collect_all_xp(Combat *game)
 {
     int amount = 0;
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -1591,6 +1655,11 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
     if (enemy->kind == COMBAT_ENEMY_BOSS) {
         enemy->hp = 0;
         --game->live;
+#ifdef COMBAT_OFFLINE
+        // The portal waits for the last of a cursed stage's bosses.
+        if (boss_standing(game))
+            return;
+#endif
         game->boss_defeated = true;
 #ifdef COMBAT_OFFLINE
         if (game->crypt.area == CRYPT_BOSS_ROOM) {
@@ -1603,7 +1672,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 #else
         game->portal_open = true;
 #endif
-        collect_all_xp(game);
+        combat_collect_all_xp(game);
 #ifdef COMBAT_OFFLINE
         if (!game->final_boss && game->ticks < combat_stage_ticks(game) - COMBAT_BOSS_GRACE_TICKS)
             game->ticks = combat_stage_ticks(game) - COMBAT_BOSS_GRACE_TICKS;
@@ -2158,6 +2227,26 @@ static float boss_hp(const Combat *game)
 #endif
 }
 
+#ifdef COMBAT_OFFLINE
+// SpawnStageBoss: one more boss a curse, each a 7 PC step in a random direction from the last.
+static void spawn_cursed_bosses(Combat *game)
+{
+    CombatVec at = game->spawner;
+    unsigned left = game->boss_curses;
+    for (unsigned i = 0; i < COMBAT_CAPACITY && left; ++i) {
+        if (game->enemies[i].hp)
+            continue;
+        const float up = 2 * upgrades_rng_unit(&game->shrine_rng) - 1;
+        const float turn = 6.2831853f * upgrades_rng_unit(&game->shrine_rng);
+        const float reach = 7 / COMBAT_PC_UNITS_PER_WORLD_UNIT * sqrtf(1 - up * up);
+        at.x += reach * cosf(turn);
+        at.z += reach * sinf(turn);
+        set_run_enemy(game, i, at, boss_hp(game), COMBAT_ENEMY_BOSS);
+        --left;
+    }
+}
+#endif
+
 bool combat_interact(Combat *game)
 {
 #ifdef COMBAT_OFFLINE
@@ -2168,7 +2257,7 @@ bool combat_interact(Combat *game)
     }
     if (game->phase == COMBAT_PLAY && interact_encounter(game))
         return true;
-    if (open_chest(game))
+    if (shrines_press(game) || open_chest(game))
         return true;
 #endif
     if (!combat_can_interact(game))
@@ -2184,6 +2273,9 @@ bool combat_interact(Combat *game)
             continue;
         set_run_enemy(game, i, game->spawner, boss_hp(game), COMBAT_ENEMY_BOSS);
         game->boss_spawned = true;
+#ifdef COMBAT_OFFLINE
+        spawn_cursed_bosses(game);
+#endif
         return true;
     }
     return false;

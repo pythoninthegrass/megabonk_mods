@@ -260,6 +260,8 @@ def tables_header(catalog):
             defines.append((f"MAP_{identifier(key)}_CHEST_MULTIPLIER", c_value(float(row["numChestsMultiplier"]))))
         if "numShrinesPotsAndOtherMultiplier" in row:
             defines.append((f"MAP_{identifier(key)}_SHRINE_MULTIPLIER", c_value(float(row["numShrinesPotsAndOtherMultiplier"]))))
+        if "numShrinesMultiplier" in row:
+            defines.append((f"MAP_{identifier(key)}_ALTAR_MULTIPLIER", c_value(float(row["numShrinesMultiplier"]))))
     defines += item_pool(rows["items"])
     return "\n".join([BANNER, *(f"#define CONTENT_{name} {value}" for name, value in defines)]) + "\n"
 

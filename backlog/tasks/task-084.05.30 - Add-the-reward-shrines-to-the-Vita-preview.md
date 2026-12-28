@@ -4,7 +4,7 @@ title: Add the reward shrines to the Vita preview
 status: In Progress
 assignee: []
 created_date: '2026-12-28T18:35:25Z'
-updated_date: '2026-12-28T18:56:03Z'
+updated_date: '2026-12-28T19:29:36Z'
 labels:
   - ps-vita
 dependencies:
@@ -23,10 +23,10 @@ The preview has the boss shrine and the Desert grave chain but no reward shrines
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Every shrine type the pinned build places on the preview's maps is listed with its reward, spawn count and whether the preview can apply it
+- [x] #1 Every shrine type the pinned build places on the preview's maps is listed with its reward, spawn count and whether the preview can apply it
 - [x] #2 Charge shrines spawn, charge and grant their reward as on the pinned build, with host fixtures written red first
 - [x] #3 Beacon and Wrench are applied and offered by chests
-- [ ] #4 Each other shrine type is implemented or listed with the missing system
+- [x] #4 Each other shrine type is implemented or listed with the missing system
 - [x] #5 Other builds keep their behavior and docs/vita-offline.md is updated
 - [x] #6 A Vita3K check shows the shrines drawn and usable
 <!-- AC:END -->
@@ -34,9 +34,9 @@ The preview has the boss shrine and the Desert grave chain but no reward shrines
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -46,10 +46,14 @@ The preview has the boss shrine and the Desert grave chain but no reward shrines
 2. Host fixtures red first, then charge shrines in the offline preview, their reward screen, and Beacon and Wrench.
 3. Traces for the other builds, desktop, VPK, Vita3K, docs.
 4. List the other shrine types with their rewards and counts, and implement or list each.
+
+Other shrines: implement Magnet (collect all XP), Moai (pick one of two items, luck halved), Balance (two Rare offers, one stat x2 and another x0.5) and Cursed (one extra stage boss per curse, offered after more than 2 runs). List Challenge (no elite enemies or credit-card summoner) and Greed (no Difficulty) with their counts and rewards.
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
 Charge shrines are in the offline preview, with Beacon and Wrench. Rules come from the pinned build's ChargeShrine, RandomObjectSpawner, EncounterData, EncounterUtility, HealingZone, ItemBeacon and ItemWrench; spawn amounts and the trigger radius from the installed scene and prefab. Five pool stats have no preview system and are not offered. Vita3K scratch profile showed the pillar, charge bar, reward screen and a choice. No physical Vita. Open: list the other shrine types (criterion 1) and implement or list each (criterion 4).
+
+Pressed shrines: Magnet, Moai, Balance and Cursed are applied; Challenge needs elite enemies and the credit-card summoner, Greed needs Difficulty. All are listed with rewards and stage counts in docs/vita-offline.md. Cursed is not placed on Graveyard because whether a curse reaches the crypt boss was not established. Vita3K scratch profile showed Magnet, Moai and Balance; Cursed was not seen on screen. No physical Vita. task check fails only in deno lint, as on main.
 <!-- SECTION:NOTES:END -->
