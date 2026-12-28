@@ -3,10 +3,10 @@ id: TASK-084.05.15
 title: >-
   Use PC health and damage units with working defensive stats in the Vita
   preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T21:21:48Z'
-updated_date: '2026-12-28T06:23:07Z'
+updated_date: '2026-12-28T06:30:56Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -91,4 +91,12 @@ Time to kill per first boss, host fixture, starting weapon, boss held, player in
 Difficulty effects: CL4NK (40 HP, shield starts empty) dies to one Forest stage boss hit before the shield charges; the overtime ghost kills an unshielded, unevaded player on touch; fall damage is reduced by armor and can be evaded.
 
 Verification: focused pytest 39 passed; offline, forest and combat desktop fixtures and VPK builds passed; before/after whole-state traces for combat, profile and forest are identical. Vita3K check was harness-assisted in a copied isolated profile (HUD in PC units); no hardware or unassisted play test. task check fails only in deno lint on site/scripts/dev-api.mjs, as on main; its pytest step passed (3607 passed, 1 skipped, 1 xfailed).
+
+Closed with the Definition of Done item 'task check passes' unchecked, by maintainer decision: task check fails in deno lint (no-node-globals in site/scripts/dev-api.mjs), a failure that predates this work and is unrelated to it.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The offline preview now counts health, shield and damage in PC units with base EnemyData stats, and applies armor, evasion, max health, regeneration, shield recharge and lifesteal from the pinned build's formulas. Forest Stage 1 and 2 bosses keep graybox health. Offensive stats and the XP curve remain for TASK-084.05.16, and the PC contact cadence for TASK-084.05.25. Focused pytest, desktop fixtures and VPK builds passed; task check fails only on the pre-existing deno lint error.
+<!-- SECTION:FINAL_SUMMARY:END -->
