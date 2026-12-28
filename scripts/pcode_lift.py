@@ -229,7 +229,7 @@ def site_frame(fn: dict) -> dict[int, dict]:
     if not order:
         return {}
     by_addr = {insn["a"]: insn for insn in fn["insns"]}
-    follows = {addr: nxt for addr, nxt in zip(order, order[1:])}
+    follows = {addr: nxt for addr, nxt in zip(order, order[1:], strict=False)}
     state: dict[int, int | None] = {order[0]: 0}
     called: dict[int, bool] = {order[0]: False}
     todo = [order[0]]
@@ -269,7 +269,7 @@ def site_proof(fn: dict) -> dict[int, dict]:
     if not order:
         return {}
     by_addr = {insn["a"]: insn for insn in fn["insns"]}
-    follows = {addr: nxt for addr, nxt in zip(order, order[1:])}
+    follows = {addr: nxt for addr, nxt in zip(order, order[1:], strict=False)}
     state: dict[int, int | None] = {order[0]: 0}
     todo = [order[0]]
     while todo:
@@ -333,7 +333,7 @@ def lazily_resolved_target(fn: dict, site: int, k: int) -> bool:
     insns = sorted(fn["insns"], key=lambda insn: insn["a"])
     order = [insn["a"] for insn in insns]
     by_addr = {insn["a"]: insn for insn in insns}
-    follows = dict(zip(order, order[1:]))
+    follows = dict(zip(order, order[1:], strict=False))
     if site not in by_addr:
         return False
     state: dict[int, set[tuple]] = {order[0]: {("other", None)}}
@@ -427,7 +427,7 @@ def guards_prove(fn: dict, proof: dict, count: int, table_base: int) -> bool:
         return False
     order = [insn["a"] for insn in insns]
     by_addr = {insn["a"]: insn for insn in insns}
-    follows = dict(zip(order, order[1:]))
+    follows = dict(zip(order, order[1:], strict=False))
     guards = {
         (g["at"], g["edge"]): (REGISTER_OFFSET[g["register"]], g["bound"], g["width"])
         for g in proof["guards"]
@@ -1004,7 +1004,9 @@ class BodyLifter:
     def lift_op(self, insn: dict, k: int, op: dict) -> bool:
         """Emits one op; returns True when the op ended the block."""
         name, out, ins = op["op"], op["out"], op.get("in") or []
-        sz = lambda t: parse_varnode(t)[2]
+        def sz(t):
+            return parse_varnode(t)[2]
+
         if name == "INT_ADD" and sorted(parse_varnode(t)[0] for t in ins) == ["cptr", "register"]:
             # The dump rebased a displacement constant that fell inside the image; add the base back.
             ins = [f"const,{parse_varnode(t)[1] + IMAGE_BASE:x},{sz(t)}" if t.startswith("cptr,") else t for t in ins]
@@ -1061,10 +1063,10 @@ class BodyLifter:
             hi, lo = self.read(ins[0]), self.read(ins[1])
             n = sz(out) * 8
             h = self.fit(hi, sz(ins[0]) * 8, n)
-            l = self.fit(lo, sz(ins[1]) * 8, n)
+            low = self.fit(lo, sz(ins[1]) * 8, n)
             s, v = self.tmp(), self.tmp()
             self.emit(f"{s} = shl i{n} {h}, {sz(ins[1]) * 8}")
-            self.emit(f"{v} = or i{n} {s}, {l}")
+            self.emit(f"{v} = or i{n} {s}, {low}")
             self.write(out, v)
         elif name == "LOAD":
             p = self.pointer(ins[1])

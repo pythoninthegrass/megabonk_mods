@@ -210,7 +210,7 @@ def parse_lighting(text):
     for props in sky_meshes:
         part = _card(props)
         location = _components(props.get("Location"), ("X", "Y", "Z"))
-        part["offset"] = None if sky_location is None else _port_point(tuple(a - b for a, b in zip(location, sky_location)))
+        part["offset"] = None if sky_location is None else _port_point(tuple(a - b for a, b in zip(location, sky_location, strict=False)))
         parts.append(part)
 
     return {
@@ -560,8 +560,9 @@ def ray_fractions(camera, elevation, azimuth):
     return column, row
 
 
-def shared_bands(cameras, bands=len(RAY_REGIONS)):
+def shared_bands(cameras, bands=None):
     """Elevation thirds of the range every side can see, inside the azimuth window the narrowest frame allows."""
+    bands = len(RAY_REGIONS) if bands is None else bands
     floor = max(visible_elevation(camera)[0] for camera in cameras.values())
     ceiling = min(visible_elevation(camera)[1] for camera in cameras.values())
     if ceiling <= floor:

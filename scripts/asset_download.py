@@ -7,6 +7,7 @@ is touched, redirects stay on the original host, and TLS has a floor.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import ssl
@@ -210,7 +211,6 @@ def _host(url: str) -> tuple[str, int]:
 
 
 def _close(response) -> None:
-    try:
+    # A failed close must not replace the real outcome.
+    with contextlib.suppress(Exception):
         response.close()
-    except Exception:  # noqa: BLE001 - a failed close must not replace the real outcome
-        pass

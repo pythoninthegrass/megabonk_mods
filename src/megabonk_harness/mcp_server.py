@@ -9,6 +9,7 @@ Run: uv run --script scripts/mcp_server.py
 """
 
 import anyio
+import contextlib
 import io
 import jq
 import json
@@ -141,10 +142,8 @@ async def relaunch(
 
     def on_step(message: str) -> None:
         progress["step"] += 1
-        try:
+        with contextlib.suppress(Exception):
             anyio.from_thread.run(ctx.report_progress, float(progress["step"]), None, message)
-        except Exception:
-            pass
 
     overrides = {k: v for k, v in (("map", map), ("stage", stage), ("tier", tier), ("seed", seed)) if v is not None}
     if unseeded:

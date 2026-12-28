@@ -143,7 +143,7 @@ TABLE = Builder()
 LSDA_ONE_PAD = lsda_at(TABLE, 0, [(4, 4, 0x20), (10, 4, 0)])
 LSDA_THREE_PADS = lsda_at(TABLE, 0x20, [(1, 4, 0x30), (8, 4, 0x34), (20, 4, 0x40)], ttype=0x02)
 LSDA_FIVE_PADS = lsda_at(
-    TABLE, 0x40, [(i, 4, pad) for i, pad in zip((2, 9, 16, 23, 30), (0x50, 0x58, 0x60, 0x68, 0x70))], lpstart=UDATA4
+    TABLE, 0x40, [(i, 4, pad) for i, pad in zip((2, 9, 16, 23, 30), (0x50, 0x58, 0x60, 0x68, 0x70), strict=False)], lpstart=UDATA4
 )
 LSDA_WIDE_FIELDS = lsda_at(TABLE, 0x80, [(4, 4, 0x60), (12, 4, 0x64)], fields=UDATA4)
 LSDA_REPEAT_PAD = lsda_at(TABLE, 0xC0, [(2, 4, 0x70), (9, 4, 0x70), (16, 4, 0x70)])

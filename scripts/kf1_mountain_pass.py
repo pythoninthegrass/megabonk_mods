@@ -933,7 +933,7 @@ def deco_primitives(meshes, instances, mesh_reference, materials, skins=None):
     path, gltf, data = load_mesh(meshes, mesh_reference, {})
     index = material_index(meshes)
     merged = []
-    for slot, primitive in enumerate(gltf["meshes"][0]["primitives"]):
+    for _slot, primitive in enumerate(gltf["meshes"][0]["primitives"]):
         source = gltf.get("materials", [{}])[primitive.get("material", 0)]
         reference, qualified = primitive_reference(mesh_reference, primitive.get("material", 0), source, skins or {})
         materials.append(static_material(index, meshes, reference, source, qualified=qualified))
@@ -1522,9 +1522,9 @@ def resolve_surface(index, meshes, reference, qualified, ancestors):
         if key := color_key(diffuse):
             material["colorKey"] = key
             material["texture"] = str(keyed_texture(meshes, diffuse, key))
-    if material.get("alphaMode") in ALPHA_COVERAGE_MODES and material.get("texture"):
-        if alpha_coverage(meshes.parent / material["texture"]):
-            material["alphaCoverage"] = True
+    covered = material.get("alphaMode") in ALPHA_COVERAGE_MODES and material.get("texture")
+    if covered and alpha_coverage(meshes.parent / material["texture"]):
+        material["alphaCoverage"] = True
     return material
 
 

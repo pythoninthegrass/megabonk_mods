@@ -346,7 +346,9 @@ def test_a_full_build_refuses_a_scored_shard_from_a_different_lifter(tmp_path, m
 def test_scored_shard_identity_changes_with_the_tool_timeout():
     """`score_row` bounds clang and llc by it, so a cached verdict made under another timeout is not valid."""
     part = [Fde(1, 1)]
-    keyed = lambda timeout: li.scored_shard_identity("a", "b", "c", part, "", timeout, "scorer")
+    def keyed(timeout):
+        return li.scored_shard_identity("a", "b", "c", part, "", timeout, "scorer")
+
     assert keyed(10) != keyed(11)
     assert keyed(10) == keyed(10)
 

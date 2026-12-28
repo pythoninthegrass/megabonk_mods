@@ -48,7 +48,7 @@ def test_all_legacy_paths_have_one_owner_per_subpath_and_no_short_segments():
         segments = [p for p in paths if p["name"].split("/")[0] == f"added-grind-coping-{i}"]
         assert segments[0]["start"] == pytest.approx(start)
         assert segments[-1]["end"] == pytest.approx(end)
-        for a, b in zip(segments, segments[1:]):
+        for a, b in zip(segments, segments[1:], strict=False):
             assert a["end"] == b["start"]
 
 

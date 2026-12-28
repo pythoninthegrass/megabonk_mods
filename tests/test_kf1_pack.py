@@ -300,7 +300,7 @@ def test_the_native_alpha_flags_reach_the_exported_materials():
         parts = line.split()
         if len(parts) == 5 and parts[0] == "TEXTURE":
             keys = ("masked", "alphaTexture", "twoSided")
-            flags[parts[1].lower()] = dict(zip(keys, (part == "True" for part in parts[2:])))
+            flags[parts[1].lower()] = dict(zip(keys, (part == "True" for part in parts[2:]), strict=False))
     assert flags, log
     mesh = json.loads((kf1.WORK / kf1.MESH_NAME).read_text())
     offenders = []

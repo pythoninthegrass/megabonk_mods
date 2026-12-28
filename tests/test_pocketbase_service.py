@@ -447,7 +447,9 @@ def listed(api, level: dict, user: dict | None = None) -> bool:
 
 
 def test_only_allowlisted_emails_are_site_owners(api, admin, owner, alice):
-    fetch = lambda user: api.request("GET", f"/api/collections/users/records/{user['id']}")[2]["admin"]
+    def fetch(user):
+        return api.request("GET", f"/api/collections/users/records/{user['id']}")[2]["admin"]
+
     assert fetch(owner) is True
     assert fetch(alice) is False
 

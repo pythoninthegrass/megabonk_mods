@@ -46,6 +46,7 @@ Note:
 """
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -234,7 +235,7 @@ class Candidate:
 
     @property
     def invoke_args(self) -> tuple[str, ...]:
-        return tuple(f"{ARG_KINDS.get(type_, 's')}:{value}" for type_, value in zip(self.param_types, self.args))
+        return tuple(f"{ARG_KINDS.get(type_, 's')}:{value}" for type_, value in zip(self.param_types, self.args, strict=False))
 
 
 DEFAULT_CANDIDATES = (
@@ -723,10 +724,7 @@ def type_name(param_type: str) -> str:
     """The name the host's type table understands for a dump.cs parameter type."""
     if param_type in TYPE_NAMES:
         return TYPE_NAMES[param_type]
-    if "[" in param_type or "." not in param_type:
-        simple = param_type
-    else:
-        simple = param_type.rsplit(".", 1)[-1]
+    simple = param_type if "[" in param_type or "." not in param_type else param_type.rsplit(".", 1)[-1]
     return TYPE_NAMES.get(simple, simple)
 
 
@@ -957,10 +955,8 @@ def player_argv(executable: Path, log_path: Path) -> list[str]:
 
 
 def stop_player(pid: int) -> None:
-    try:
+    with contextlib.suppress(ProcessLookupError):
         os.kill(pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
 
 
 def linux_build_pull_command(local_dir: Path, remote_host: str, remote_dir: str) -> list[str]:

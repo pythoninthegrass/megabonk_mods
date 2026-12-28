@@ -647,8 +647,8 @@ def test_source_slots_and_actor_skins_keep_materials_scoped(tmp_path):
     other.parent.mkdir()
     Image.new("RGB", (1, 1)).save(other)
     actors = [vehicle_actor(name, "Props.Crate") for name in ("Default", "Red", "Blue", "BlueAgain")]
-    for actor, reference in zip(actors[1:], (*references, references[1]), strict=True):
-        actor["skins"] = {0: reference}
+    for crate, reference in zip(actors[1:], (*references, references[1]), strict=True):
+        crate["skins"] = {0: reference}
     heights = [[32768] * 2 for _ in range(2)]
     mesh = kf1.unpack_map(
         meshes,
@@ -1817,7 +1817,7 @@ def test_paintable_layers_drop_the_layer_whose_diffuse_is_a_mask():
 def terrain_layer_fixture(meshes, slots=(0, 1), coverages=(255, 128), sizes=(4, 4)):
     """Parsed layers with their masks and diffuses on disk, one constant coverage per slot."""
     layers = {}
-    for slot, coverage, size in zip(slots, coverages, sizes):
+    for slot, coverage, size in zip(slots, coverages, sizes, strict=False):
         layers[slot] = layer_spec(slot, f"KF-MountainPass.Main_L{slot}", 2.0, 2.0)
         write_tga(meshes, layers[slot]["mask"], constant_mask(coverage, size))
         write_tga(meshes, layers[slot]["diffuse"], Image.new("RGB", (16, 16)))
@@ -1998,9 +1998,9 @@ def test_unpack_map_layers_the_terrain_without_moving_a_vertex(tmp_path):
     assert terrain_node["name"] == "Terrain"
     assert len(terrain_node["primitives"]) == 3
     assert not others
-    base = set(zip(*(iter([round(n, 4) for n in positions]),) * 3))
+    base = set(zip(*(iter([round(n, 4) for n in positions]),) * 3, strict=False))
     for primitive in terrain_node["primitives"]:
-        every = set(zip(*(iter(primitive["positions"]),) * 3))
+        every = set(zip(*(iter(primitive["positions"]),) * 3, strict=False))
         assert every <= base
     assert mesh["collision"]["indices"] == indices
     assert mesh["collision"]["positions"] == [round(n, 4) for n in positions]
@@ -2036,7 +2036,7 @@ def weighted_mean(values, weights):
     total = sum(weights)
     if not total:
         return 0.0
-    return sum(weight * value for weight, value in zip(weights, values)) / total
+    return sum(weight * value for weight, value in zip(weights, values, strict=False)) / total
 
 
 def flat(coverage):
@@ -2439,7 +2439,7 @@ def test_both_native_sky_fog_rings_bypass_the_backdrop_size_gate(tmp_path):
     pitched = nodes["StaticMeshActor3406"]["primitives"][0]["positions"]
     assert pitched[:3] == pytest.approx(upright[:3])  # Both copies ride on the eye, so they share one origin.
     offset = upright[:3]
-    assert [p - u for p, u in zip(pitched, upright)] == pytest.approx([-2 * (u - o) for u, o in zip(upright, offset * 3)])
+    assert [p - u for p, u in zip(pitched, upright, strict=False)] == pytest.approx([-2 * (u - o) for u, o in zip(upright, offset * 3, strict=False)])
     valley = nodes["Valley"]
     assert not valley.get("sky")
     assert not mesh["materials"][valley["primitives"][0]["material"]].get("skyFogRing")

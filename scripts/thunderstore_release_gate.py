@@ -96,10 +96,7 @@ def release_affects_package(changed: dict[str, list[str]]) -> bool:
     A shared-version bump rewrites the package version in every release, so files that changed only
     on their version line do not count.
     """
-    for path, lines in changed.items():
-        if _matches_any(path, ARTIFACT_PATHS) and not _version_line_only(path, lines):
-            return True
-    return False
+    return any(_matches_any(path, ARTIFACT_PATHS) and not _version_line_only(path, lines) for path, lines in changed.items())
 
 
 def previous_stable_tag(tag: str, tags: Iterable[str]) -> str | None:

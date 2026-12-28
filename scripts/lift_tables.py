@@ -11,9 +11,9 @@ from pathlib import Path
 MAX_CASES = 4096
 
 _GPR64 = ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp"] + [f"r{i}" for i in range(8, 16)]
-_LOW32 = dict(zip(_GPR64, ["eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp"] + [f"r{i}d" for i in range(8, 16)]))
-_LOW16 = dict(zip(_GPR64, ["ax", "bx", "cx", "dx", "si", "di", "bp", "sp"] + [f"r{i}w" for i in range(8, 16)]))
-_LOW8 = dict(zip(_GPR64, ["al", "bl", "cl", "dl", "sil", "dil", "bpl", "spl"] + [f"r{i}b" for i in range(8, 16)]))
+_LOW32 = dict(zip(_GPR64, ["eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp"] + [f"r{i}d" for i in range(8, 16)], strict=False))
+_LOW16 = dict(zip(_GPR64, ["ax", "bx", "cx", "dx", "si", "di", "bp", "sp"] + [f"r{i}w" for i in range(8, 16)], strict=False))
+_LOW8 = dict(zip(_GPR64, ["al", "bl", "cl", "dl", "sil", "dil", "bpl", "spl"] + [f"r{i}b" for i in range(8, 16)], strict=False))
 
 
 def _register(operand):

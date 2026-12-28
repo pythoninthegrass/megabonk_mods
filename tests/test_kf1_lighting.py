@@ -1227,7 +1227,7 @@ def oracle_fixture(tmp_path, poses=("spawn", "trader")):
     (oracle / "replay-final" / "shots").mkdir(parents=True)
     port_dir = oracle / "replay-final" / "port"
     port_dir.mkdir()
-    for index, pose in enumerate(poses):
+    for _index, pose in enumerate(poses):
         native.save(oracle / "guest-native" / "png" / f"{pose}.png")
         port.save(oracle / "replay-final" / "shots" / lighting.WINE_SHOTS[pose])
         port.save(port_dir / f"{pose}.png")
@@ -1251,7 +1251,7 @@ def test_recording_the_oracle_cameras_gives_every_side_a_camera_written_down(tmp
     written = lighting.record_oracle_cameras(oracle, record, fov=73.74, port_dir=port_dir, port_fov=85.0)
 
     assert len(written) == 6
-    for side, pose, pitch in (("native", "trader", -4.4), ("wine", "trader", -4.4), ("port", "trader", -4.4)):
+    for side, _pose, pitch in (("native", "trader", -4.4), ("wine", "trader", -4.4), ("port", "trader", -4.4)):
         path = {"native": oracle / "guest-native" / "png" / "trader.png", "wine": oracle / "replay-final" / "shots" / lighting.WINE_SHOTS["trader"], "port": port_dir / "trader.png"}[side]
         camera = lighting.load_camera(path)
         assert camera["side"] == side and camera["axis"] == "vertical"

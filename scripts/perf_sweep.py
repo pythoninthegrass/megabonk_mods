@@ -15,6 +15,7 @@ Run on the machine hosting the game:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import shlex
 import shutil
@@ -207,22 +208,6 @@ def plan(counts: list[int] | tuple[int, ...]) -> list[tuple[str, int, bool | Non
     return windows
 
 
-def render_plan(counts: list[int] | tuple[int, ...], repeats: int) -> list[tuple[str, int, bool]]:
-    """Two windows per count per repeat, arms strictly alternating and the leading arm flipped every repeat.
-
-    rendon is the ordinary run, rendoff hides only the enemy renderers with AI, physics and animation still
-    running. The window names carry the repeat so the two arms are never confused across sessions. Cost walks
-    upward through a session, so an arm that is always measured second would absorb that drift alone.
-    """
-    windows: list[tuple[str, int, bool]] = []
-    for count in counts:
-        for repeat in range(1, repeats + 1):
-            for render_on in (True, False) if repeat % 2 else (False, True):
-                arm = "rendon" if render_on else "rendoff"
-                windows.append((f"count_{count}_{arm}_r{repeat}", count, render_on))
-    return windows
-
-
 def origin_from_state(state: dict) -> tuple[float, float, float]:
     """The player's position, to stand the swarm at and return them to between windows."""
     player = state.get("player")
@@ -330,10 +315,8 @@ class Sweeper:
     def launch_fresh(self) -> None:
         """Quit whatever is running and bring up a session with the harness and Steamworks answering."""
         if self.game_alive():
-            try:
+            with contextlib.suppress(SystemExit):
                 self.send({"command": "quit"})
-            except SystemExit:
-                pass
             for _ in range(30):
                 if not self.game_alive():
                     break

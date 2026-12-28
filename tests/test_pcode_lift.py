@@ -422,11 +422,7 @@ def test_movmskps_matches_explicit_sign_bit_reference(tmp_path):
     assert result.holes == []
     cases = movmskps_cases()
     rows = ",\n".join(
-        "{%s, %d}"
-        % (
-            ", ".join(f"0x{word:08x}u" for word in words),
-            sum(((word >> 31) & 1) << i for i, word in enumerate(words)),
-        )
+        f"{{{', '.join(f'0x{word:08x}u' for word in words)}, {sum(((word >> 31) & 1) << i for i, word in enumerate(words))}}}"
         for words in cases
     )
     source = tmp_path / "movmskps.c"
@@ -660,7 +656,7 @@ def test_movmskpd_matches_explicit_sign_bit_reference(tmp_path):
     result = pl.lift_body(movmskpd_body())
     assert result.holes == []
     rows = ",\n".join(
-        "{0x%016xULL, 0x%016xULL, %d}" % (low, high, (low >> 63) | ((high >> 63) << 1)) for low, high in movmskpd_cases()
+        f"{{0x{low:016x}ULL, 0x{high:016x}ULL, {(low >> 63) | ((high >> 63) << 1)}}}" for low, high in movmskpd_cases()
     )
     source = tmp_path / "movmskpd.c"
     source.write_text(
@@ -937,7 +933,7 @@ def test_the_helper_result_block_avoids_the_body_own_temporaries():
     slots = uniq_slots(result.ir)
     buffer = next(line for line in result.ir.splitlines() if "call void @lift_cpuid" in line)
     buffer = buffer.rsplit("ptr ", 1)[1].rstrip(")")
-    written = [line.rsplit("ptr ", 1)[1].rstrip(", align 1") for line in result.ir.splitlines() if " store " in line]
+    written = [line.rsplit("ptr ", 1)[1].removesuffix(", align 1") for line in result.ir.splitlines() if " store " in line]
     assert slots[buffer] not in [slots[temp] for temp in written]
 
 
@@ -1025,7 +1021,7 @@ def test_divpd_lifts_two_double_lanes_without_a_hole():
 
 def test_packed_division_divides_the_destination_by_the_source():
     result = pl.lift_body(packed_body("divpd", DIVPD_ID))
-    line = next(l for l in result.ir.splitlines() if "fdiv double" in l)
+    line = next(ln for ln in result.ir.splitlines() if "fdiv double" in ln)
     dividend, divisor = (t.strip().rstrip(",") for t in line.split("fdiv double")[1].split(","))
     assert str(XMM0_BYTES) in origin(result.ir, dividend)
     assert str(XMM2_BYTES) in origin(result.ir, divisor)
@@ -1033,7 +1029,7 @@ def test_packed_division_divides_the_destination_by_the_source():
 
 def test_packed_division_result_lands_back_in_the_destination():
     result = pl.lift_body(packed_body("divps", DIVPS_ID))
-    stores = [l for l in result.ir.splitlines() if l.strip().startswith("store i128")]
+    stores = [ln for ln in result.ir.splitlines() if ln.strip().startswith("store i128")]
     assert len(stores) == 1
     pointer = stores[0].split("ptr")[1].split(",")[0].strip()
     assert f"i64 {XMM0_BYTES}" in producer(result.ir, pointer)
@@ -1260,7 +1256,7 @@ def test_maxps_lifts_four_float_lanes_without_a_hole():
 
 def test_minps_reads_both_packed_sources():
     result = pl.lift_body(packed_body("minps", MINPS_ID))
-    line = next(l for l in result.ir.splitlines() if "fcmp olt float" in l)
+    line = next(ln for ln in result.ir.splitlines() if "fcmp olt float" in ln)
     first, second = (t.strip().rstrip(",") for t in line.split("fcmp olt float")[1].split(","))
     assert str(XMM0_BYTES) in origin(result.ir, first)
     assert str(XMM2_BYTES) in origin(result.ir, second)
@@ -1268,7 +1264,7 @@ def test_minps_reads_both_packed_sources():
 
 def test_maxps_result_lands_back_in_the_destination():
     result = pl.lift_body(packed_body("maxps", MAXPS_ID))
-    stores = [l for l in result.ir.splitlines() if l.strip().startswith("store i128")]
+    stores = [ln for ln in result.ir.splitlines() if ln.strip().startswith("store i128")]
     assert len(stores) == 1
     pointer = stores[0].split("ptr")[1].split(",")[0].strip()
     assert f"i64 {XMM0_BYTES}" in producer(result.ir, pointer)

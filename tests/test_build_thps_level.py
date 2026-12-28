@@ -601,7 +601,7 @@ def test_the_shortys_ledge_edge_runs_from_the_kicker_end_to_the_west_wall() -> N
 
 
 def test_the_ledge_lips_join_end_to_end_with_gentle_turns() -> None:
-    for (_, end), (start, nxt) in zip(b.LEDGE_LIPS, b.LEDGE_LIPS[1:], strict=False):
+    for (_, end), (start, _nxt) in zip(b.LEDGE_LIPS, b.LEDGE_LIPS[1:], strict=False):
         assert end == start
     for (a, mid), (_, c) in zip(b.LEDGE_LIPS, b.LEDGE_LIPS[1:], strict=False):
         before = math.atan2(mid[2] - a[2], mid[0] - a[0])

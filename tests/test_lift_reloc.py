@@ -67,7 +67,7 @@ def test_a_word_with_no_relocation_is_rejected():
         rl.word_patch(image(), 0x4300)
 
 
-def test_a_target_outside_every_section_is_rejected():
+def test_word_patch_rejects_a_target_outside_every_section():
     with pytest.raises(rl.RelocError, match="RELOC_TARGET_UNMAPPED"):
         rl.word_patch(image([(0x4300, rl.R_X86_64_RELATIVE, 0, 0x9000)]), 0x4300)
 

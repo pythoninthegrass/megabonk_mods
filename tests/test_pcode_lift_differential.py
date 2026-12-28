@@ -220,7 +220,7 @@ def harness_source(syms):
     lines = ["#include <stdint.h>", "#include <stdio.h>", "#include <string.h>", "#include <math.h>"]
     for name in FUNCTIONS:
         lines.append(f"extern void sub_{syms[name][0]:x}(unsigned char *reg);")
-    lines.append(open(SOURCE).read().replace("#include <stdint.h>", ""))
+    lines.append(Path(SOURCE).read_text().replace("#include <stdint.h>", ""))
     lines += [
         "static unsigned char stack[1 << 16];",
         "static uint64_t lcg = 88172645463325252ull;",
@@ -242,8 +242,8 @@ def harness_source(syms):
         "static float vsrc[4];",
         *conversion_pickers(),
         "static unsigned char reg[8192];",
-        "static void reset(void) { memset(reg, 0, sizeof reg); *(uint64_t *)(reg + %d) = (uint64_t)(stack + sizeof stack - 64); }"
-        % REG["rsp"],
+        "static void reset(void) { memset(reg, 0, sizeof reg);"
+        f" *(uint64_t *)(reg + {REG['rsp']}) = (uint64_t)(stack + sizeof stack - 64); }}",
         "int main(void) { int bad = 0; setvbuf(stdout, NULL, _IONBF, 0);",
     ]
     for name, (args, ret) in FUNCTIONS.items():
@@ -278,7 +278,7 @@ def harness_source(syms):
                     lanes = ", ".join(f"{pick}()" for _ in range(n))
                 decl.append(f"{ty} t{idx}[{n}] = {{ {lanes} }};")
                 decl.append(
-                    f"__attribute__((vector_size(16))) {ty} a{idx} = {{ {', '.join(f't{idx}[{l}]' for l in range(n))} }};"
+                    f"__attribute__((vector_size(16))) {ty} a{idx} = {{ {', '.join(f't{idx}[{lane}]' for lane in range(n))} }};"
                 )
                 setup.append(f"memcpy(reg + {REG[['xmm0', 'xmm1'][sse_arg]]}, &a{idx}, 16);")
                 sse_arg += 1
@@ -320,7 +320,7 @@ def harness_source(syms):
 def test_lifted_arm64_matches_native_arm64(tmp_path):
     syms, bodies, sections, images = lift_x86_symbols(tmp_path)
     lifted = [pl.lift_body(b, sections) for b in bodies]
-    for result, body in zip(lifted, bodies):
+    for result, body in zip(lifted, bodies, strict=False):
         assert result.holes == [], (hex(body["start"]), result.holes)
     ir = tmp_path / "lifted.ll"
     ir.write_text(pl.module_for(lifted, images))
@@ -397,7 +397,7 @@ def test_best_opt_pipeline_preserves_lifted_arm64_semantics(tmp_path):
     """Run the winning pipeline through the unchanged native-arm64 oracle."""
     syms, bodies, sections, images = lift_x86_symbols(tmp_path)
     lifted = [pl.lift_body(b, sections) for b in bodies]
-    for result, body in zip(lifted, bodies):
+    for result, body in zip(lifted, bodies, strict=False):
         assert result.holes == [], (hex(body["start"]), result.holes)
     ir = tmp_path / "lifted.ll"
     ir.write_text(pl.module_for(lifted, images))

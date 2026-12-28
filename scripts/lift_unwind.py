@@ -62,7 +62,7 @@ def address_bias(rows: list[dict]) -> int:
     for row in rows:
         for insn in row["insns"]:
             ops = insn["ops"]
-            for before, op in zip(ops, ops[1:]):
+            for before, op in zip(ops, ops[1:], strict=False):
                 if before["op"] == "STORE" and op["op"] in ("CALL", "CALLIND"):
                     space, value = before["in"][2].split(",")[:2]
                     if space == "const":

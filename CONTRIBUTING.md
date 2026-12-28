@@ -60,7 +60,7 @@ Nothing runs on pull requests: the only workflow is release-please on push to
 | `task mod:test` | .NET unit tests | no |
 | `task scripts:test` | Python tests under `tests/` | no |
 | `task installer:test` | `gofmt`, `go vet`, and Go tests | no |
-| `task lint` | markdownlint, ruff over `scripts/`, `tests/` and `tools/`, and the site checks | no |
+| `task lint` | markdownlint, ruff over `scripts/`, `src/`, `tests/` and `tools/`, and the site checks | no |
 | `task site:lint` | `deno fmt --check` and `deno lint` over the site's JavaScript | no |
 | `task site:dev` / `task site:serve` | Run the Astro dev server, or build and serve the production site on port 8080 | no |
 | `npm run check` | Astro types and the wiki sync, run from `site/` | no |
@@ -98,7 +98,7 @@ spaces in Python and C#, two in YAML and JSON.
 - Comments run at most one or two lines above a function, method, or field, and
   only when the name does not already say what it is. No section banners or
   multi-paragraph blocks: rationale belongs in `docs/`.
-- Python follows `ruff.toml`: line length 130, target Python 3.13, autofix on.
+- Python follows `ruff.toml`: line length 130, target Python 3.13. `task lint` runs the ruff version `pyproject.toml` pins through `uv run` and only reports; the commit hook also applies safe fixes.
   Helpers under `scripts/` and `tools/` are invoked as `uv run scripts/x.py`, so
   the executable bit and the shebang are not load-bearing.
 - JavaScript and TypeScript under `site/` are checked by Deno against

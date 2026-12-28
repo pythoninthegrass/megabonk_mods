@@ -32,8 +32,11 @@ requires_llvm = pytest.mark.skipif(
 class GuestAddress(int):
     """A guest address the host buffer stands in for; `call` biases it to the buffer's real address."""
 
-    __add__ = lambda self, other: GuestAddress(int(self) + other)
-    __sub__ = lambda self, other: GuestAddress(int(self) - other)
+    def __add__(self, other):
+        return GuestAddress(int(self) + other)
+
+    def __sub__(self, other):
+        return GuestAddress(int(self) - other)
 
 
 CF, PF, ZF, SF, OF = 0x200, 0x202, 0x206, 0x207, 0x20B
@@ -403,7 +406,9 @@ def test_a_region_that_keeps_its_hole_reports_no_atomics():
 
 def test_an_instruction_carrying_two_locked_regions_keeps_both_holes():
     """One region per instruction is the shape the rewrite understands; a second pair fails the whole instruction."""
-    marker = lambda user: op("CALLOTHER", None, "const,11,4" if user == "LOCK" else "const,12,4", user=user)
+    def marker(user):
+        return op("CALLOTHER", None, "const,11,4" if user == "LOCK" else "const,12,4", user=user)
+
     pair = xchg_memory()
     result = pl.lift_body(
         body(

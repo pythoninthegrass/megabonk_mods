@@ -162,9 +162,8 @@ class AddressMap:
         """The tightest allocated section holding the address, so a wrapper cannot swallow one."""
         best = None
         for section in self._alloc:
-            if section.addr <= addr < section.addr + section.size:
-                if best is None or section.size < best.size:
-                    best = section
+            if section.addr <= addr < section.addr + section.size and (best is None or section.size < best.size):
+                best = section
         return best
 
     def section_name(self, addr: int) -> str | None:

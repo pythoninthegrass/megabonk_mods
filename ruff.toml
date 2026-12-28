@@ -1,6 +1,3 @@
-# Fix without reporting on leftover violations
-fix-only = true
-
 # Enumerate all fixed violations
 show-fixes = true
 
@@ -86,6 +83,10 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
 
 # Allow autofix for all enabled rules (when `--fix`) is provided.
 fixable = ["A", "B", "C", "D", "E", "F", "G", "I", "N", "Q", "S", "T", "W", "ANN", "ARG", "BLE", "COM", "DJ", "DTZ", "EM", "ERA", "EXE", "FBT", "ICN", "INP", "ISC", "NPY", "PD", "PGH", "PIE", "PL", "PT", "PTH", "PYI", "RET", "RSE", "RUF", "SIM", "SLF", "TID", "TRY", "UP", "YTT"]
+
+[lint.per-file-ignores]
+# These import pytest fixtures by name, so each test parameter reads as a redefinition.
+"tests/test_pocketbase_{packs,reports,security_headers}.py" = ["F811"]
 
 [lint.isort]
 combine-as-imports = true

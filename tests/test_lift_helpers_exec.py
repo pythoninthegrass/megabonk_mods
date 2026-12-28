@@ -42,7 +42,7 @@ def lifted(function):
 def fields(exe):
     """The driver's printf output as a mapping."""
     words = base.execute(exe, "run").stdout.split()
-    return dict(zip(words[::2], words[1::2]))
+    return dict(zip(words[::2], words[1::2], strict=False))
 
 
 def cpuid_probe_body():

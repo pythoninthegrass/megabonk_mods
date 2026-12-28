@@ -328,7 +328,7 @@ def generate(
             "  unsigned char *sp = (unsigned char *)rsp;",
             "  (void)sp;",
         ]
-        for i, (kind, slot) in enumerate(zip(sig.args, argument_layout(sig.args))):
+        for i, (kind, slot) in enumerate(zip(sig.args, argument_layout(sig.args), strict=False)):
             lines += [
                 f"  {TYPES[kind][0]} a{i};",
                 f"  memcpy(&a{i}, {location(slot)}, {slot.size});",

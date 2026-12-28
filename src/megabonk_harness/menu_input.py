@@ -6,7 +6,7 @@ import json
 import os
 import socket
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from pathlib import Path
 
 KEYS = ("KEY_ENTER", "KEY_ESC", "KEY_UP", "KEY_DOWN", "KEY_LEFT", "KEY_RIGHT", "KEY_TAB", "KEY_SPACE", "KEY_F12")
@@ -237,10 +237,8 @@ def serve(path: Path, display=None, gamepad=True, *, factory=InputDevices, on_re
                             reply = {"ok": True, "result": {"pid": os.getpid(), "gamepad": gamepad, "display": display}}
                         except (OSError, ValueError, RuntimeError) as error:
                             reply = {"ok": False, "error": str(error)}
-                        try:
+                        with suppress(OSError):
                             connection.sendall(json.dumps(reply).encode() + b"\n")
-                        except OSError:
-                            pass
             finally:
                 devices.close()
     finally:

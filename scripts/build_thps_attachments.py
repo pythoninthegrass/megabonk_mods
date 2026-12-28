@@ -66,7 +66,7 @@ def split_path(start, end, cuts, axis):
     if parameters != sorted(parameters) or len(set(parameters)) != len(parameters) or parameters[0] != 0 or parameters[-1] != 1:
         raise ValueError("path cuts must lie strictly inside the ordered path")
     points = [tuple(a + (b - a) * t for a, b in zip(start, end, strict=True)) for t in parameters]
-    segments = list(zip(points, points[1:]))
+    segments = list(zip(points, points[1:], strict=False))
     if any(math.dist(a, b) <= 3.5 for a, b in segments):
         raise ValueError("a split creates a path too short for the 3.5-unit handoff radius")
     return segments

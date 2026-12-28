@@ -150,7 +150,6 @@ def sample_weapon():
         "onlySpawnWhenCloseEnemies": True,
         "isEnabled": True,
         "element": "Neutral",
-        "procCoefficient": 0.9,
         "effectDuration": 1.5,
         "maxSizeMultiplier": 4.0,
         "canMultiHit": True,

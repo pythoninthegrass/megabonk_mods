@@ -28,7 +28,7 @@ repos:
 
       - id: ruff
         name: ruff check
-        entry: ruff check
+        entry: uv run ruff check --fix
         language: system
         files: ^(scripts|tests|tools)/.*\.py$
 

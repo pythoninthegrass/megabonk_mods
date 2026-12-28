@@ -41,7 +41,7 @@ def clip(name, seconds, keys):
 
 def cycle(values, times=None):
     times = times or [i / (len(values) - 1) for i in range(len(values))]
-    return [(t, v) for t, v in zip(times, values)]
+    return [(t, v) for t, v in zip(times, values, strict=False)]
 
 
 def bob(*heights):

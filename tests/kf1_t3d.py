@@ -30,7 +30,9 @@ def polygon(vertices, texture, outward=None, wind_backwards=False):
 def box_polygons(lo, hi, texture, backwards=()):
     """The six outward polygons of an axis-aligned box, some wound backwards on purpose."""
     lo, hi = [float(n) for n in lo], [float(n) for n in hi]
-    corner = lambda i, j, k: tuple(lo[n] if flag == 0 else hi[n] for n, flag in enumerate((i, j, k)))
+    def corner(i, j, k):
+        return tuple(lo[n] if flag == 0 else hi[n] for n, flag in enumerate((i, j, k)))
+
     centre = [(lo[n] + hi[n]) / 2 for n in range(3)]
     faces = [
         [corner(0, 0, 0), corner(1, 0, 0), corner(1, 1, 0), corner(0, 1, 0)],

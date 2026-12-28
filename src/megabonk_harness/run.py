@@ -95,6 +95,7 @@ dead boot's logs are copied).
 """
 
 import argparse
+import contextlib
 import csv
 import json
 import os
@@ -1021,10 +1022,8 @@ def wait_for_wineserver_to_exit(timeout: float = WINESERVER_EXIT_TIMEOUT_SECONDS
     if not running_wineserver_pids():
         return True
     cmd = [str(wineserver_binary()), "-w"]
-    try:
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
         subprocess.run(cmd, env={**os.environ, "WINEPREFIX": str(resolve_wine_prefix())}, timeout=timeout, check=False)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
     if not running_wineserver_pids():
         return not running_game_pids()
     leftover_servers = running_wineserver_pids()
@@ -1210,10 +1209,8 @@ def find_wine_leftovers(table: list[ProcessInfo], prefix: str | None = None) -> 
 
 def signal_process(pid: int, sig: int, killer: Callable[[int, int], None] | None = None) -> None:
     """Send a signal, tolerating a process that exited first."""
-    try:
+    with contextlib.suppress(ProcessLookupError):
         (killer or os.kill)(pid, sig)
-    except ProcessLookupError:
-        pass
 
 
 def reap_wine_leftovers(table: list[ProcessInfo], kill: Callable[[int], None], prefix: str | None = None) -> int:
@@ -2039,7 +2036,7 @@ def kf1_light_payload(args: argparse.Namespace) -> dict[str, object]:
     values = args.values
     if len(values) not in (0, 3):
         raise SystemExit("kf1-light: give ambient, sun strength and shadow fill together, or nothing to read them")
-    for (name, maximum), value in zip(KF1_LIGHT_FIELDS, values):
+    for (name, maximum), value in zip(KF1_LIGHT_FIELDS, values, strict=False):
         if not 0.0 <= value <= maximum:
             raise SystemExit(f"kf1-light: {name} must be within 0..{maximum:g}, got {value}")
     if not values:
@@ -2299,7 +2296,9 @@ def relaunch(
             return "relaunch: harness did not become ready"
         on_step("relaunch: waiting for harness")
         grace_until = time.monotonic() + GAME_STARTUP_GRACE_SECONDS
-        starting_up = lambda: is_alive() or time.monotonic() < grace_until
+        def starting_up():
+            return is_alive() or time.monotonic() < grace_until
+
         if wait_for_log_line(
             latest_log_path(game_dir), HARNESS_ENABLED_LINE, launched, relaunch_timeout(timeout), alive=starting_up
         ):

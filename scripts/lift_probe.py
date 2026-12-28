@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import contextlib
 import pcode_lift  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
@@ -247,10 +248,8 @@ def run_tool(cmd: list, timeout: float | None = None, input=None, check: bool = 
     try:
         out, err = proc.communicate(input, timeout)
     except subprocess.TimeoutExpired:
-        try:
+        with contextlib.suppress(ProcessLookupError):
             os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
         out, err = proc.communicate()
         raise subprocess.TimeoutExpired(argv, timeout, output=out, stderr=err) from None
     result = subprocess.CompletedProcess(argv, proc.returncode, out, err)
@@ -439,10 +438,7 @@ def _valid_body(record: dict) -> bool:
     for key in ("undecoded", "sw", "dc"):
         if key in record and not isinstance(record[key], (int, bool)):
             return False
-    for key in ("uw", "jt"):
-        if key in record and not isinstance(record[key], list):
-            return False
-    return True
+    return all(not (key in record and not isinstance(record[key], list)) for key in ("uw", "jt"))
 
 
 class PcodeCache:
@@ -507,9 +503,7 @@ class PcodeCache:
             return False
         if want_fingerprint is not None and self.header.get("script_fingerprint") != want_fingerprint:
             return False
-        if want_ghidra is not None and self.header.get("ghidra") != want_ghidra:
-            return False
-        return True
+        return not (want_ghidra is not None and self.header.get("ghidra") != want_ghidra)
 
     @property
     def complete(self) -> bool:
