@@ -266,8 +266,104 @@ static void borgar_drops_a_heal(void)
     assert(game.health == 1);
 }
 
+static unsigned dealt(unsigned slot)
+{
+    return 100000 - game.enemies[slot].hp;
+}
+
+static void strike(float proc)
+{
+    combat_proc_hit(&game, 1, 100, proc, 0);
+}
+
+// A primary 20 units out with neighbors at these distances beyond it.
+static void line_up(float near, float far)
+{
+    clear_enemies();
+    place(1, 20);
+    place(2, 20 + near);
+    place(3, 20 + far);
+}
+
+// 0.02 + 0.015 per further copy, for 20 + 10 per further copy times the hit, then the hit again around it.
+static void bonker_bonks(void)
+{
+    start();
+    game.items[ITEM_Bonker] = 67;
+    line_up(9.5f, 10.5f);
+    strike(1);
+    assert(dealt(1) == 100 + 68000 + 100);
+    assert(dealt(2) == 100 && !dealt(3));
+    // Only the first four bonks of a tick splash.
+    for (unsigned i = 0; i < 5; ++i) {
+        place(1, 20);
+        strike(1);
+    }
+    assert(dealt(2) == 400);
+}
+
+static void spicy_meatball_explodes(void)
+{
+    start();
+    grant(ITEM_SpicyMeatball, 1);
+    line_up(3.9f, 4.5f);
+    // A quarter chance, certain at a proc coefficient of 4.
+    strike(4);
+    assert(dealt(1) == 165 && dealt(2) == 65 && !dealt(3));
+}
+
+static void overpowered_lamp_repeats_the_procs(void)
+{
+    start();
+    grant(ITEM_SpicyMeatball, 1);
+    grant(ITEM_OverpoweredLamp, 1);
+    line_up(3.9f, 4.5f);
+    strike(4);
+    assert(dealt(1) == 230 && dealt(2) == 130);
+}
+
+static void power_gloves_blast(void)
+{
+    start();
+    grant(ITEM_GlovePower, 1);
+    line_up(14, 16);
+    strike(100);
+    // 1.25 times the base damage of 8, within 15 units.
+    assert(dealt(1) == 110 && dealt(2) == 10 && !dealt(3));
+    strike(100);
+    assert(dealt(2) == 10);
+    idle_seconds(1.6f);
+    line_up(14, 16);
+    strike(100);
+    assert(dealt(2) == 10);
+}
+
+static void blood_gloves_drain(void)
+{
+    start();
+    grant(ITEM_GloveBlood, 1);
+    line_up(9, 11);
+    game.max_health = 1000;
+    game.health = 1;
+    strike(1);
+    // 3.15 times the base damage, and 7.5% of maximum health for each enemy caught.
+    assert(dealt(1) == 125 && dealt(2) == 25 && !dealt(3));
+    assert(game.health == 1 + 2 * 75);
+    strike(1);
+    assert(dealt(2) == 25);
+    idle_seconds(9.1f);
+    line_up(9, 11);
+    strike(1);
+    assert(dealt(2) == 25);
+}
+
 int main(void)
 {
+    bonker_bonks();
+    spicy_meatball_explodes();
+    overpowered_lamp_repeats_the_procs();
+    power_gloves_blast();
+    blood_gloves_drain();
     golden_glove_pays_extra_for_kills();
     borgar_drops_a_heal();
     cowards_cloak_speeds_up_a_hurt_player();

@@ -24,6 +24,8 @@ typedef struct {
     unsigned camp_ready, shield_gold, shield_ready, mirror_used, immune_until, frozen_until;
     float camp_anchor_x, camp_anchor_z;
     bool shroud_strike, camp;
+    unsigned bonks, explosions, power_ready, blood_ready;
+    float meatball_radius;
 } LootState;
 
 const ItemInfo *loot_item(unsigned item);

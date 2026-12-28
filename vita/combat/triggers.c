@@ -31,10 +31,107 @@ static bool within(CombatVec offset, float radius)
     return offset.x * offset.x + offset.z * offset.z <= world * world;
 }
 
+// ItemUtility.TryProc.
+static bool try_proc(Combat *game, float chance, float proc_coefficient)
+{
+    return upgrades_rng_unit(&game->proc_rng) < chance * proc_coefficient;
+}
+
+static bool alive_within(const Combat *game, unsigned slot, CombatVec center, float radius)
+{
+    const CombatVec at = game->enemies[slot].position;
+    return game->enemies[slot].hp && within((CombatVec){at.x - center.x, at.z - center.z}, radius);
+}
+
+// ItemBonker.ProcOnHitEffects: a bonk, then for the first four a tick the hit again on everything near.
+static void bonk(Combat *game, unsigned slot, unsigned damage, float proc_coefficient, float knockback)
+{
+    const unsigned held = game->items[ITEM_Bonker];
+    if (!held || !try_proc(game, 0.02f + 0.015f * (held - 1), proc_coefficient))
+        return;
+    ++game->loot.bonks;
+    const CombatVec center = game->enemies[slot].position;
+    const float bonked = (20 + 10.0f * (held - 1)) * damage;
+    combat_hit_enemy(game, slot, (unsigned)fminf(bonked, 4e9f));
+    if (game->loot.bonks >= 5)
+        return;
+    const float radius = fminf(held + 6.0f, 10);
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!alive_within(game, i, center, radius))
+            continue;
+        combat_hit_enemy(game, i, damage);
+        if (game->enemies[i].hp)
+            combat_knock(game, i, offset_to(game, i), knockback * 1.25f);
+    }
+}
+
+// ItemSpicyMeatball.ProcOnHitEffects.
+static void explode_meatball(Combat *game, CombatVec center, unsigned damage, float proc_coefficient)
+{
+    if (!game->items[ITEM_SpicyMeatball] || game->loot.explosions >= 50 || !try_proc(game, 0.25f, proc_coefficient))
+        return;
+    ++game->loot.explosions;
+    const unsigned spread = (unsigned)fmaxf(1, roundf(0.65f * damage));
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        if (alive_within(game, i, center, game->loot.meatball_radius))
+            combat_hit_enemy(game, i, spread);
+}
+
+// ItemGlovesPower.ProcOnHitEffects.
+static void power_blast(Combat *game, CombatVec center, float proc_coefficient)
+{
+    const unsigned held = game->items[ITEM_GlovePower];
+    const float chance = 0.08f * held;
+    if (!held || game->run_ticks < game->loot.power_ready ||
+        !try_proc(game, chance / (chance + 0.5f), proc_coefficient))
+        return;
+    game->loot.power_ready = game->run_ticks + ticks(fmaxf(0.2f, fminf(3.2f - 0.2f * held, 1.5f)));
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!alive_within(game, i, center, held * 5.0f + 10))
+            continue;
+        combat_hit_enemy(game, i, combat_item_damage(game, 1.25f * base_damage(game), 0));
+        if (game->enemies[i].hp)
+            combat_knock(game, i, offset_to(game, i), 9999);
+    }
+}
+
+// ItemGlovesBlood.ProcOnHitEffects: no roll; 9 s after it catches anything.
+static void blood_drain(Combat *game, CombatVec center)
+{
+    if (!game->items[ITEM_GloveBlood] || game->run_ticks < game->loot.blood_ready)
+        return;
+    game->loot.blood_ready = game->run_ticks + 1;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!alive_within(game, i, center, 10))
+            continue;
+        game->loot.blood_ready = game->run_ticks + ticks(9);
+        combat_hit_enemy(game, i, combat_item_damage(game, 3.15f * base_damage(game), 0));
+        combat_heal(game, lrintf(game->max_health * 0.075f));
+    }
+}
+
+// ItemInventory.PostDamage: the proc items answer the hit, once more per Overpowered Lamp.
+void combat_proc_hit(Combat *game, unsigned slot, unsigned damage, float proc_coefficient, float knockback)
+{
+    const CombatVec center = game->enemies[slot].position;
+    combat_hit_enemy(game, slot, damage);
+    if (proc_coefficient <= 0)
+        return;
+    for (unsigned i = 0; i <= game->items[ITEM_OverpoweredLamp]; ++i) {
+        bonk(game, slot, damage, proc_coefficient, knockback);
+        explode_meatball(game, center, damage, proc_coefficient);
+        power_blast(game, center, proc_coefficient);
+        blood_drain(game, center);
+    }
+}
+
 void triggers_acquired(Combat *game, unsigned item)
 {
     LootState *loot = &game->loot;
-    if (item == ITEM_GoldenShield) {
+    if (item == ITEM_SpicyMeatball) {
+        const float radius = stat(game, STAT_SIZE) * (game->items[item] + 3.0f);
+        loot->meatball_radius = fmaxf(1, fminf(radius, 8));
+    } else if (item == ITEM_GoldenShield) {
         const unsigned bonus = (unsigned)(game->upgrades.pc_level * 0.2f);
         loot->shield_gold = (6 + (bonus < 20 ? bonus : 20)) * game->items[item];
     } else if (item == ITEM_Campfire && game->items[item] == 1) {
@@ -106,8 +203,9 @@ static void tick_burgers(Combat *game)
 
 void triggers_tick(Combat *game)
 {
-    tick_burgers(game);
     LootState *loot = &game->loot;
+    loot->bonks = loot->explosions = 0;
+    tick_burgers(game);
     if (loot->cloak_stacks && game->run_ticks > loot->cloak_until) {
         loot->cloak_stacks = 0;
         combat_refresh_items(game, false);
@@ -133,9 +231,10 @@ void triggers_damage_called(Combat *game)
         if (!game->enemies[i].hp || !within(offset, radius))
             continue;
         --targets;
-        combat_hit_enemy(game, i, combat_item_damage(game, 0.8f * base_damage(game), 0.5f));
+        const float knockback = stat(game, STAT_KNOCKBACK) * 1.5f;
+        combat_proc_hit(game, i, combat_item_damage(game, 0.8f * base_damage(game), 0.5f), 0.5f, knockback);
         if (game->enemies[i].hp)
-            combat_knock(game, i, offset, stat(game, STAT_KNOCKBACK) * 1.5f);
+            combat_knock(game, i, offset, knockback);
     }
 }
 
@@ -193,7 +292,7 @@ bool triggers_reflect(Combat *game, unsigned attacker, float damage)
         if (!game->enemies[i].hp || !within(offset, radius) ||
             along < 0.8660254f * hypotf(offset.x, offset.z) * aim_length)
             continue;
-        combat_hit_enemy(game, i, (unsigned)reflected);
+        combat_proc_hit(game, i, (unsigned)reflected, 1, stat(game, STAT_KNOCKBACK) * 3);
         if (game->enemies[i].hp)
             combat_knock(game, i, offset, stat(game, STAT_KNOCKBACK) * 3);
     }

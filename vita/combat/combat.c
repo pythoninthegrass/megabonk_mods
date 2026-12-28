@@ -1691,7 +1691,7 @@ static void retaliate(Combat *game, unsigned attacker)
 {
     const float thorns = floorf(upgrades_stat(&game->upgrades, game->character, STAT_THORNS));
     if (thorns >= 1)
-        combat_hit_enemy(game, attacker, combat_item_damage(game, thorns, 1));
+        combat_proc_hit(game, attacker, combat_item_damage(game, thorns, 1), 1, 0);
 }
 
 // EnemyMovementRb.Knockback: an impulse of up to 5, or 2.25 for a boss that has nearly stopped.
@@ -1711,11 +1711,15 @@ void combat_knock(Combat *game, unsigned slot, CombatVec direction, float knockb
     advance(velocity, direction, 10 * fminf(knockback - resistance, stats ? 2.25f : 5) / length);
 }
 
-static void knock_back(Combat *game, unsigned slot, CombatVec direction)
+static float weapon_knockback(const Combat *game)
 {
-    combat_knock(game, slot, direction,
-                 dagger_value(game, STAT_KNOCKBACK, game->character->weapon.knockback) *
-                     upgrades_stat(&game->upgrades, game->character, STAT_KNOCKBACK));
+    return dagger_value(game, STAT_KNOCKBACK, game->character->weapon.knockback) *
+           upgrades_stat(&game->upgrades, game->character, STAT_KNOCKBACK);
+}
+
+static void weapon_hit(Combat *game, unsigned slot)
+{
+    combat_proc_hit(game, slot, weapon_damage(game), game->character->weapon.proc_coefficient, weapon_knockback(game));
 }
 
 static void swing_sword(Combat *game)
@@ -1731,9 +1735,9 @@ static void swing_sword(Combat *game)
         if (game->enemies[i].hp &&
             length_squared(subtract(game->enemies[i].position, game->shot_end)) <= radius * radius) {
             const CombatVec away = subtract(game->enemies[i].position, game->player);
-            combat_hit_enemy(game, i, weapon_damage(game));
+            weapon_hit(game, i);
             if (game->enemies[i].hp)
-                knock_back(game, i, away);
+                combat_knock(game, i, away, weapon_knockback(game));
         }
     }
 }
@@ -1822,10 +1826,12 @@ static void advance_dagger(Combat *game, CombatDagger *dagger)
     radius *= 1 + (weapon_size(game) - 1) * game->character->weapon.size_multiplier;
 #endif
     if (distance <= radius) {
-        combat_hit_enemy(game, target, weapon_damage(game));
 #ifdef COMBAT_OFFLINE
+        weapon_hit(game, target);
         if (game->enemies[target].hp)
-            knock_back(game, target, delta);
+            combat_knock(game, target, delta, weapon_knockback(game));
+#else
+        combat_hit_enemy(game, target, weapon_damage(game));
 #endif
         if (!dagger->bounces_left) {
             dagger->ticks_left = 0;

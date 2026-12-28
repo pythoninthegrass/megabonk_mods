@@ -238,6 +238,7 @@ static void only_items_with_an_effect_are_offered(void)
         ITEM_SpikyShield, ITEM_TimeBracelet, ITEM_Campfire, ITEM_CowardsCloak, ITEM_ElectricPlug,
         ITEM_GoldenShield, ITEM_Mirror, ITEM_PhantomShroud, ITEM_ZaWarudo,
         ITEM_Borgar, ITEM_GoldenGlove,
+        ITEM_Bonker, ITEM_SpicyMeatball, ITEM_OverpoweredLamp, ITEM_GlovePower, ITEM_GloveBlood,
     };
     unsigned applied = 0;
     for (unsigned item = 0; item < ITEM_COUNT; ++item)
