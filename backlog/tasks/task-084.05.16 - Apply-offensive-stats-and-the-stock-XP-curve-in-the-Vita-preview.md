@@ -4,7 +4,7 @@ title: Apply offensive stats and the stock XP curve in the Vita preview
 status: In Progress
 assignee: []
 created_date: '2026-12-27T21:21:53Z'
-updated_date: '2026-12-28T07:02:49Z'
+updated_date: '2026-12-28T14:48:47Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -63,4 +63,6 @@ Implemented on branch feat/vita-offline-offense. Formulas and sources are in doc
 Open for the owner before merge: (1) full stages now reach about level 13 instead of about 155, so a Desert Pharaoh 1 fight after a full-collection stage goes from about 8 s to about 90-126 s; (2) whether to move the Forest Stage 1 and 2 bosses to PC health (9,000 and 8,000); measured 63-417 s at 9,000 with the upgrades of that run. The bot that measured both stands still, cannot die and receives every drop, so it is an upper bound.
 
 Choices to confirm: the preview keeps showing level 1 for PC level 0 (no save format change), and damage stays rounded to whole health points.
+
+The owner accepted the weaker full-stage characters and approved PC health for the Forest Stage 1 and 2 bosses (9,000 and 8,000), now applied. Their walk speed is still the graybox speed.
 <!-- SECTION:NOTES:END -->
