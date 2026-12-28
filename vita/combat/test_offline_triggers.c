@@ -1,0 +1,225 @@
+// The triggered items, each traced to its class in the pinned build.
+#include "test_offline_util.h"
+
+#include <math.h>
+#include <string.h>
+
+static Combat game;
+static CombatCharacter dodger;
+
+static bool close_to(float a, float b)
+{
+    return fabsf(a - b) < 1e-3f;
+}
+
+static void clear_enemies(void)
+{
+    memset(game.enemies, 0, sizeof game.enemies);
+    game.live = 0;
+}
+
+static void start_as(const CombatCharacter *character)
+{
+    combat_start_slice(&game, 495261, character, PROGRESS_MAP_FOREST, 0);
+    clear_enemies();
+    // No attack of the player's own unless a test asks for one.
+    game.cooldown = game.dagger_interval = 1000000;
+}
+
+static void start(void)
+{
+    start_as(&COMBAT_SIR_OOFIE);
+}
+
+static float stat(UpgradeStat id)
+{
+    return upgrades_stat(&game.upgrades, game.character, id);
+}
+
+static float raw(UpgradeStat id)
+{
+    return upgrades_stat_raw(&game.upgrades, game.character, id);
+}
+
+static void grant(unsigned item, unsigned copies)
+{
+    for (unsigned i = 0; i < copies; ++i)
+        combat_grant_item(&game, item);
+}
+
+static void tick(void)
+{
+    game.cooldown = game.dagger_wait = 1000000;
+    combat_tick(&game, (CombatInput){0});
+}
+
+static void idle_seconds(float seconds)
+{
+    for (unsigned i = 0; i < (unsigned)lroundf(seconds * COMBAT_HZ); ++i) {
+        clear_enemies();
+        tick();
+    }
+}
+
+// Puts a sturdy enemy this many PC units from the player along x.
+static CombatEnemy *place(unsigned slot, float distance)
+{
+    CombatEnemy *enemy = &game.enemies[slot];
+    if (!enemy->hp)
+        ++game.live;
+    *enemy = (CombatEnemy){
+        {game.player.x + distance / COMBAT_PC_UNITS_PER_WORLD_UNIT, game.player.z}, 100000, COMBAT_ENEMY_NORMAL};
+    return enemy;
+}
+
+// One contact hit from an enemy in slot 0; other enemies stay where they were put.
+static void get_hit(void)
+{
+    place(0, 0.5f);
+    game.hit_cooldown = 0;
+    game.health = game.max_health;
+    game.shield = 0;
+    tick();
+}
+
+static void cowards_cloak_speeds_up_a_hurt_player(void)
+{
+    start();
+    const float before = raw(STAT_MOVE_SPEED);
+    grant(ITEM_CowardsCloak, 1);
+    assert(close_to(raw(STAT_MOVE_SPEED), before * 1.05f));
+    const float speed = stat(STAT_MOVE_SPEED);
+    get_hit();
+    assert(close_to(stat(STAT_MOVE_SPEED), speed * 1.3f));
+    get_hit();
+    get_hit();
+    assert(close_to(stat(STAT_MOVE_SPEED), speed * 1.6f));
+    idle_seconds(2.4f);
+    assert(close_to(stat(STAT_MOVE_SPEED), speed * 1.6f));
+    idle_seconds(0.2f);
+    assert(close_to(stat(STAT_MOVE_SPEED), speed));
+}
+
+static void phantom_shroud_answers_an_evasion(void)
+{
+    dodger = COMBAT_SIR_OOFIE;
+    dodger.evasion = 1000000;
+    start_as(&dodger);
+    const float evasion = raw(STAT_EVASION);
+    grant(ITEM_PhantomShroud, 1);
+    assert(close_to(raw(STAT_EVASION), evasion + 0.05f));
+    const float speed = stat(STAT_MOVE_SPEED), damage = stat(STAT_DAMAGE), attack = stat(STAT_ATTACK_SPEED);
+    get_hit();
+    assert(game.health == game.max_health);
+    const float own = 1 + dodger.move_speed_addition;
+    assert(close_to(stat(STAT_MOVE_SPEED), speed * (own + 0.5f) / own));
+    assert(close_to(stat(STAT_DAMAGE), damage * 1.5f));
+    assert(close_to(stat(STAT_ATTACK_SPEED), attack * 1.25f));
+    assert(game.loot.shroud_strike);
+    for (unsigned i = 0; i < 5; ++i)
+        get_hit();
+    assert(close_to(stat(STAT_DAMAGE), damage * 3));
+    idle_seconds(3.1f);
+    assert(close_to(stat(STAT_DAMAGE), damage));
+    assert(close_to(stat(STAT_MOVE_SPEED), speed));
+}
+
+static void campfire_burns_while_standing_still(void)
+{
+    start();
+    const float regen = raw(STAT_HEALTH_REGEN);
+    grant(ITEM_Campfire, 2);
+    idle_seconds(0.5f);
+    assert(close_to(raw(STAT_HEALTH_REGEN), regen));
+    idle_seconds(0.2f);
+    assert(close_to(raw(STAT_HEALTH_REGEN), regen + 2200));
+    game.player.x += 1.8f / COMBAT_PC_UNITS_PER_WORLD_UNIT;
+    idle_seconds(0.1f);
+    assert(close_to(raw(STAT_HEALTH_REGEN), regen));
+}
+
+static void golden_shield_pays_for_damage(void)
+{
+    start();
+    game.upgrades.pc_level = 30;
+    grant(ITEM_GoldenShield, 2);
+    const float rate = stat(STAT_GOLD);
+    get_hit();
+    // (6 + 30 / 5) a copy.
+    assert(close_to(game.gold, 24 * rate));
+    get_hit();
+    assert(close_to(game.gold, 24 * rate));
+    idle_seconds(0.2f);
+    get_hit();
+    assert(close_to(game.gold, 48 * rate));
+}
+
+static void electric_plug_shocks_the_nearby(void)
+{
+    start();
+    grant(ITEM_ElectricPlug, 1);
+    for (unsigned i = 1; i <= 8; ++i)
+        place(i, 8);
+    const CombatEnemy *far = place(9, 17);
+    get_hit();
+    unsigned shocked = 0;
+    for (unsigned i = 0; i <= 8; ++i)
+        shocked += game.enemies[i].hp < 100000;
+    assert(shocked == 6);
+    assert(far->hp == 100000);
+    // 0.8 of the base damage of 8, with no crit.
+    assert(game.enemies[0].hp == 100000 - 6);
+}
+
+static void mirror_reflects_a_hit_when_ready(void)
+{
+    start();
+    grant(ITEM_Mirror, 1);
+    idle_seconds(7.1f);
+    const CombatEnemy *ahead = place(1, 9);
+    const CombatEnemy *behind = place(2, -9);
+    get_hit();
+    assert(game.health == game.max_health);
+    assert(ahead->hp < 100000);
+    assert(behind->hp == 100000);
+    get_hit();
+    // Half a second of immunity follows.
+    assert(game.health == game.max_health);
+    idle_seconds(0.6f);
+    get_hit();
+    assert(game.health < game.max_health);
+}
+
+static void za_warudo_stops_time_at_death(void)
+{
+    start();
+    grant(ITEM_ZaWarudo, 1);
+    place(0, 0);
+    game.hit_cooldown = 0;
+    game.health = 1;
+    game.shield = 0;
+    tick();
+    assert(game.phase == COMBAT_PLAY);
+    assert(game.health == game.max_health);
+    assert(!game.items[ITEM_ZaWarudo]);
+    const CombatEnemy *enemy = place(1, 20);
+    const CombatVec at = enemy->position;
+    get_hit();
+    assert(game.health == game.max_health);
+    assert(enemy->position.x == at.x && enemy->position.z == at.z);
+    idle_seconds(15);
+    get_hit();
+    assert(game.health < game.max_health);
+}
+
+int main(void)
+{
+    cowards_cloak_speeds_up_a_hurt_player();
+    phantom_shroud_answers_an_evasion();
+    campfire_burns_while_standing_still();
+    golden_shield_pays_for_damage();
+    electric_plug_shocks_the_nearby();
+    mirror_reflects_a_hit_when_ready();
+    za_warudo_stops_time_at_death();
+    return 0;
+}

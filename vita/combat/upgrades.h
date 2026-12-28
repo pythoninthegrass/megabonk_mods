@@ -47,6 +47,8 @@ typedef struct {
     unsigned pc_level;
     // What the held items add, rebuilt by loot_apply.
     float item_flat[STAT_COUNT], item_addition[STAT_COUNT];
+    // A multiplication of 1 plus this.
+    float item_multiplier[STAT_COUNT];
 #endif
 } UpgradeState;
 

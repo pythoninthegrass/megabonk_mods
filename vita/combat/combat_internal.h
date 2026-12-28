@@ -1,0 +1,24 @@
+#ifndef COMBAT_INTERNAL_H
+#define COMBAT_INTERNAL_H
+
+#include "combat.h"
+
+// What combat.c does for the triggered items.
+void combat_hit_enemy(Combat *game, unsigned target, unsigned damage);
+void combat_knock(Combat *game, unsigned slot, CombatVec direction, float knockback);
+unsigned combat_item_damage(Combat *game, float base, float proc_coefficient);
+void combat_refresh_items(Combat *game, bool sample);
+
+// The items' hooks, in the order PlayerHealth.Damage raises them.
+void triggers_acquired(Combat *game, unsigned item);
+void triggers_tick(Combat *game);
+void triggers_damage_called(Combat *game);
+void triggers_evaded(Combat *game);
+bool triggers_time_frozen(const Combat *game);
+bool triggers_immune(const Combat *game);
+bool triggers_reflect(Combat *game, unsigned attacker, float damage);
+void triggers_survive(Combat *game);
+void triggers_damaged(Combat *game);
+float triggers_strike(Combat *game);
+
+#endif

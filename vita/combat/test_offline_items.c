@@ -235,7 +235,8 @@ static void only_items_with_an_effect_are_offered(void)
     static const unsigned APPLIED[] = {
         ITEM_Backpack, ITEM_BeefyRing, ITEM_Beer, ITEM_Clover, ITEM_CreditCardGreen, ITEM_CreditCardRed,
         ITEM_Feathers, ITEM_GiantFork, ITEM_GymSauce, ITEM_Medkit, ITEM_Oats, ITEM_Scarf, ITEM_SlipperyRing,
-        ITEM_SpikyShield, ITEM_TimeBracelet,
+        ITEM_SpikyShield, ITEM_TimeBracelet, ITEM_Campfire, ITEM_CowardsCloak, ITEM_ElectricPlug,
+        ITEM_GoldenShield, ITEM_Mirror, ITEM_PhantomShroud, ITEM_ZaWarudo,
     };
     unsigned applied = 0;
     for (unsigned item = 0; item < ITEM_COUNT; ++item)

@@ -1,4 +1,7 @@
 #include "combat.h"
+#ifdef COMBAT_OFFLINE
+#include "combat_internal.h"
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -80,8 +83,10 @@ static void update_vitals(Combat *game)
     }
 }
 
+static void refresh_stats(Combat *game);
+
 // BeefyRing and SpikyShield sample the health and armor they scale with.
-static void refresh_items(Combat *game, bool sample)
+void combat_refresh_items(Combat *game, bool sample)
 {
     loot_apply(&game->upgrades, game->items, &game->loot);
     update_vitals(game);
@@ -90,6 +95,7 @@ static void refresh_items(Combat *game, bool sample)
         game->loot.armor = upgrades_stat_raw(&game->upgrades, game->character, STAT_ARMOR);
         loot_apply(&game->upgrades, game->items, &game->loot);
     }
+    refresh_stats(game);
 }
 
 // PlayerHealth.Tick: stolen health, then regeneration, then the shield.
@@ -120,19 +126,30 @@ static void retaliate(Combat *game, unsigned attacker);
 
 static void damage_player(Combat *game, float damage, bool evadable, unsigned attacker)
 {
+    triggers_damage_called(game);
     if (evadable && upgrades_rng_unit(&game->defense_rng) <=
-                        upgrades_stat(&game->upgrades, game->character, STAT_EVASION))
+                        upgrades_stat(&game->upgrades, game->character, STAT_EVASION)) {
+        triggers_evaded(game);
         return;
+    }
+    if (triggers_time_frozen(game))
+        return;
+    const float armor = upgrades_stat(&game->upgrades, game->character, STAT_ARMOR);
+    float reduced = triggers_immune(game) ? 0 : fmaxf(1, (1 - armor) * damage);
+    if (reduced > 0 && triggers_reflect(game, attacker, reduced))
+        reduced = 0;
     // PlayerHealth.Retaliate answers before the damage lands, and only an enemy.
     if (attacker < COMBAT_CAPACITY)
         retaliate(game, attacker);
-    const float armor = upgrades_stat(&game->upgrades, game->character, STAT_ARMOR);
-    const float reduced = fmaxf(1, (1 - armor) * damage);
+    if (reduced <= 0)
+        return;
     game->shield_ready_tick = game->run_ticks + SHIELD_DELAY_TICKS;
     if (game->shield > 0)
         game->shield = floorf(fmaxf(0, game->shield - reduced));
     else
         game->health = (unsigned)fmaxf(0, game->health - reduced);
+    triggers_survive(game);
+    triggers_damaged(game);
     if (!game->health)
         game->phase = COMBAT_DEFEAT;
 }
@@ -1314,7 +1331,7 @@ static bool open_chest(Combat *game)
                                         upgrades_stat(&game->upgrades, game->character, STAT_LUCK));
     loot_open_chest(&game->loot, game->items);
     if (game->items[ITEM_CreditCardGreen] || game->items[ITEM_CreditCardRed])
-        refresh_items(game, false);
+        combat_refresh_items(game, false);
     game->phase = COMBAT_CHEST;
     return true;
 }
@@ -1322,7 +1339,8 @@ static bool open_chest(Combat *game)
 void combat_grant_item(Combat *game, unsigned item)
 {
     ++game->items[item];
-    refresh_items(game, true);
+    triggers_acquired(game, item);
+    combat_refresh_items(game, true);
 }
 
 static bool close_chest(Combat *game, bool take)
@@ -1470,7 +1488,7 @@ static void collect_all_xp(Combat *game)
     open_menu_if_due(game);
 }
 
-static void hit_enemy(Combat *game, unsigned target, unsigned damage)
+void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 {
     CombatEnemy *enemy = &game->enemies[target];
 #ifdef COMBAT_OFFLINE
@@ -1580,7 +1598,7 @@ static void fire(Combat *game)
         return;
     CombatEnemy *enemy = &game->enemies[target];
     game->shot_end = enemy->position;
-    hit_enemy(game, target, game->damage);
+    combat_hit_enemy(game, target, game->damage);
 }
 
 #ifdef COMBAT_FOREST_RUN
@@ -1647,30 +1665,36 @@ static unsigned weapon_damage(Combat *game)
         damage *= (upgrades_stat(&game->upgrades, game->character, STAT_CRIT_DAMAGE) +
                    dagger_value(game, STAT_CRIT_DAMAGE, 0)) * crit *
                   megacrit(game, game->character->weapon.proc_coefficient);
+    damage *= triggers_strike(game);
 #endif
     return (unsigned)fmaxf(1, roundf(damage));
 }
 
 #ifdef COMBAT_OFFLINE
-// Thorns deals its whole part as an attack of its own, with the player's damage and crit.
-static void retaliate(Combat *game, unsigned attacker)
+// Damage an item or Thorns deals itself, with the player's damage stat and crit.
+unsigned combat_item_damage(Combat *game, float base, float proc_coefficient)
 {
-    const float thorns = floorf(upgrades_stat(&game->upgrades, game->character, STAT_THORNS));
-    if (thorns < 1)
-        return;
-    float damage = thorns * upgrades_stat(&game->upgrades, game->character, STAT_DAMAGE);
+    float damage = base * upgrades_stat(&game->upgrades, game->character, STAT_DAMAGE);
     const float crit = combat_crit_multiplier(upgrades_stat(&game->upgrades, game->character, STAT_CRIT_CHANCE),
                                               upgrades_rng_unit(&game->offense_rng));
     if (crit > 1)
-        damage *= upgrades_stat(&game->upgrades, game->character, STAT_CRIT_DAMAGE) * crit * megacrit(game, 1);
-    hit_enemy(game, attacker, (unsigned)fmaxf(1, roundf(damage)));
+        damage *= upgrades_stat(&game->upgrades, game->character, STAT_CRIT_DAMAGE) * crit *
+                  megacrit(game, proc_coefficient);
+    damage *= triggers_strike(game);
+    return (unsigned)fmaxf(1, roundf(damage));
+}
+
+// Thorns deals its whole part as an attack of its own.
+static void retaliate(Combat *game, unsigned attacker)
+{
+    const float thorns = floorf(upgrades_stat(&game->upgrades, game->character, STAT_THORNS));
+    if (thorns >= 1)
+        combat_hit_enemy(game, attacker, combat_item_damage(game, thorns, 1));
 }
 
 // EnemyMovementRb.Knockback: an impulse of up to 5, or 2.25 for a boss that has nearly stopped.
-static void knock_back(Combat *game, unsigned slot, CombatVec direction)
+void combat_knock(Combat *game, unsigned slot, CombatVec direction, float knockback)
 {
-    const float knockback = dagger_value(game, STAT_KNOCKBACK, game->character->weapon.knockback) *
-                            upgrades_stat(&game->upgrades, game->character, STAT_KNOCKBACK);
     const CombatEnemyKind kind = game->enemies[slot].kind;
     const EncounterStats *stats = encounter_stats(game, slot);
     if (!stats && kind == COMBAT_ENEMY_BOSS)
@@ -1683,6 +1707,13 @@ static void knock_back(Combat *game, unsigned slot, CombatVec direction)
     if (stats && length_squared(*velocity) > stats->speed * stats->speed + 2.25f * 2.25f)
         return;
     advance(velocity, direction, 10 * fminf(knockback - resistance, stats ? 2.25f : 5) / length);
+}
+
+static void knock_back(Combat *game, unsigned slot, CombatVec direction)
+{
+    combat_knock(game, slot, direction,
+                 dagger_value(game, STAT_KNOCKBACK, game->character->weapon.knockback) *
+                     upgrades_stat(&game->upgrades, game->character, STAT_KNOCKBACK));
 }
 
 static void swing_sword(Combat *game)
@@ -1698,7 +1729,7 @@ static void swing_sword(Combat *game)
         if (game->enemies[i].hp &&
             length_squared(subtract(game->enemies[i].position, game->shot_end)) <= radius * radius) {
             const CombatVec away = subtract(game->enemies[i].position, game->player);
-            hit_enemy(game, i, weapon_damage(game));
+            combat_hit_enemy(game, i, weapon_damage(game));
             if (game->enemies[i].hp)
                 knock_back(game, i, away);
         }
@@ -1789,7 +1820,7 @@ static void advance_dagger(Combat *game, CombatDagger *dagger)
     radius *= 1 + (weapon_size(game) - 1) * game->character->weapon.size_multiplier;
 #endif
     if (distance <= radius) {
-        hit_enemy(game, target, weapon_damage(game));
+        combat_hit_enemy(game, target, weapon_damage(game));
 #ifdef COMBAT_OFFLINE
         if (game->enemies[target].hp)
             knock_back(game, target, delta);
@@ -1872,10 +1903,16 @@ static void chase(Combat *game)
 #endif
         CombatVec delta = subtract(target, enemy->position);
         float length = length_squared(delta);
+        bool stopped = false;
 #ifdef COMBAT_OFFLINE
-        drift(game, i, tiles);
+        // Stopped time holds every enemy where it is.
+        stopped = triggers_time_frozen(game);
+        if (!stopped)
+            drift(game, i, tiles);
 #endif
         if (length > 0.36f) {
+            if (stopped)
+                continue;
             float speed = 0.042f;
 #ifdef COMBAT_OFFLINE
             float pc_speed = stats ? stats->speed : 0;
@@ -1927,7 +1964,7 @@ void combat_tick(Combat *game, CombatInput input)
     if (!game->benchmark)
         tick_vitals(game);
     if (game->run_ticks % COMBAT_HZ == 0 && (game->items[ITEM_BeefyRing] || game->items[ITEM_SpikyShield]))
-        refresh_items(game, true);
+        combat_refresh_items(game, true);
     if (game->map == PROGRESS_MAP_GRAVEYARD && !game->benchmark && !game->boss_defeated &&
         game->ticks < combat_stage_ticks(game) && game->ticks % (60 * COMBAT_HZ) == 0)
         draw_graveyard_card(game);
@@ -1950,7 +1987,7 @@ void combat_tick(Combat *game, CombatInput input)
         if (airborne != game->loot.airborne) {
             game->loot.airborne = airborne;
             if (game->items[ITEM_Scarf])
-                refresh_items(game, false);
+                combat_refresh_items(game, false);
         }
 #else
         advance_on_forest(&game->forest, &game->player, input.move, movement, NULL);
@@ -1964,6 +2001,7 @@ void combat_tick(Combat *game, CombatInput input)
         game->player.z = fmaxf(-COMBAT_ARENA, fminf(COMBAT_ARENA, game->player.z));
     }
 #ifdef COMBAT_OFFLINE
+    triggers_tick(game);
     tick_crypt(game);
     if (game->phase != COMBAT_PLAY)
         return;
@@ -2125,7 +2163,7 @@ bool combat_choose(Combat *game, unsigned choice)
 void combat_harness_kill_enemy(Combat *game, unsigned slot)
 {
     if (slot < COMBAT_CAPACITY && game->enemies[slot].hp)
-        hit_enemy(game, slot, UINT32_MAX);
+        combat_hit_enemy(game, slot, UINT32_MAX);
 }
 
 bool combat_harness_teleport(Combat *game, CombatVec position)

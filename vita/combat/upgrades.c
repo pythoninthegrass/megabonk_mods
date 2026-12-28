@@ -356,6 +356,7 @@ float upgrades_stat_raw(const UpgradeState *state, const CombatCharacter *charac
 #ifdef COMBAT_OFFLINE
     flat += state->item_flat[stat];
     addition += state->item_addition[stat];
+    multiplication *= 1 + state->item_multiplier[stat];
 #endif
     return (base + flat) * (1 + addition) * multiplication;
 }

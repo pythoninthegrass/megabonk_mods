@@ -16,6 +16,8 @@ static const bool APPLIED[ITEM_COUNT] = {
     [ITEM_CreditCardGreen] = true, [ITEM_CreditCardRed] = true, [ITEM_Feathers] = true,
     [ITEM_GiantFork] = true, [ITEM_GymSauce] = true, [ITEM_Medkit] = true, [ITEM_Oats] = true,
     [ITEM_Scarf] = true, [ITEM_SlipperyRing] = true, [ITEM_SpikyShield] = true, [ITEM_TimeBracelet] = true,
+    [ITEM_Campfire] = true, [ITEM_CowardsCloak] = true, [ITEM_ElectricPlug] = true, [ITEM_GoldenShield] = true,
+    [ITEM_Mirror] = true, [ITEM_PhantomShroud] = true, [ITEM_ZaWarudo] = true,
 };
 
 bool loot_item_applied(unsigned item)
@@ -28,7 +30,7 @@ void loot_apply(UpgradeState *state, const unsigned held[ITEM_COUNT], const Loot
 {
     float *flat = state->item_flat, *addition = state->item_addition;
     for (unsigned stat = 0; stat < STAT_COUNT; ++stat)
-        flat[stat] = addition[stat] = 0;
+        flat[stat] = addition[stat] = state->item_multiplier[stat] = 0;
     flat[STAT_PROJECTILES] = held[ITEM_Backpack];
     flat[STAT_MAX_HEALTH] = 25.0f * held[ITEM_Oats] + 10.0f * held[ITEM_BeefyRing];
     addition[STAT_MAX_HEALTH] = -0.05f * held[ITEM_Beer];
@@ -45,6 +47,17 @@ void loot_apply(UpgradeState *state, const unsigned held[ITEM_COUNT], const Loot
     flat[STAT_CHEST_PRICE] = 0.1f * held[ITEM_CreditCardGreen];
     addition[STAT_JUMP_HEIGHT] = 0.15f * held[ITEM_Feathers];
     flat[STAT_EXTRA_JUMPS] = held[ITEM_Feathers];
+
+    flat[STAT_MOVE_SPEED] = 0.05f * held[ITEM_CowardsCloak];
+    state->item_multiplier[STAT_MOVE_SPEED] = 0.3f * loot->cloak_stacks;
+    flat[STAT_EVASION] += 0.05f * held[ITEM_PhantomShroud];
+    if (loot->shroud_stacks) {
+        addition[STAT_MOVE_SPEED] = 0.15f * (held[ITEM_PhantomShroud] - 1) + 0.5f;
+        addition[STAT_DAMAGE] += 0.5f * loot->shroud_stacks;
+        addition[STAT_ATTACK_SPEED] = 0.25f * loot->shroud_stacks;
+    }
+    if (loot->camp)
+        flat[STAT_HEALTH_REGEN] += 1100.0f * held[ITEM_Campfire];
 }
 
 // The cards' OnChestWindowOpen: each window adds to what they have banked.
