@@ -159,6 +159,7 @@ static void initialize(Combat *game)
     game->health = game->max_health;
     game->defense_rng.state = seed ^ 0x5bd1e995u;
     game->offense_rng.state = seed ^ 0x27d4eb2fu;
+    game->loot_rng.state = seed ^ 0x6c8e9cf5u;
     game->shield_ready_tick = SHIELD_DELAY_TICKS;
 #endif
 }
@@ -259,11 +260,16 @@ float combat_jump_speed(const CombatCharacter *character)
     return 2 * (BASE_JUMP_HEIGHT + character->jump_height) / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
 }
 
-static float ground_height(const Combat *game)
+static float surface_at(const Combat *game, CombatVec at)
 {
     if (game->desert_active)
-        return desert_surface(&game->desert, game->player.x, game->player.z);
-    return forest_surface(&game->forest, game->player.x, game->player.z);
+        return desert_surface(&game->desert, at.x, at.z);
+    return forest_surface(&game->forest, at.x, at.z);
+}
+
+static float ground_height(const Combat *game)
+{
+    return surface_at(game, game->player);
 }
 
 static void land_on_surface(Combat *game)
@@ -772,6 +778,10 @@ void combat_start(Combat *game)
 }
 
 #ifdef COMBAT_FOREST_RUN
+#ifdef COMBAT_OFFLINE
+static void place_chests(Combat *game);
+#endif
+
 static void start_forest_map_with(Combat *game, uint32_t seed, unsigned initial_enemies)
 {
     game->forest_seed = seed & INT32_MAX;
@@ -799,6 +809,9 @@ static void start_forest_map_with(Combat *game, uint32_t seed, unsigned initial_
         game->aim = scale(subtract(game->spawner, game->player), 1.0f / FOREST_TILE_WIDTH);
         update_routes(game);
     }
+#ifdef COMBAT_OFFLINE
+    place_chests(game);
+#endif
     for (unsigned i = 0; i < initial_enemies; ++i)
         spawn(game);
 }
@@ -1074,6 +1087,8 @@ static void enter_next_stage(Combat *game)
     game->phase = COMBAT_PLAY;
     game->miniboss_events = game->miniboss_pool = 0;
     ++game->stage;
+    game->chest_count = 0;
+    game->chests_placed = false;
     start_forest_map(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX);
 }
 
@@ -1097,6 +1112,8 @@ static void enter_final_arena(Combat *game)
     game->boss_spawned = game->boss_defeated = game->portal_open = game->final_swarm = false;
     game->final_boss = true;
     game->fight_active = false;
+    game->chest_count = 0;
+    game->chests_placed = false;
     game->phase = COMBAT_PLAY;
     start_forest_map_with(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX, 0);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -1184,6 +1201,108 @@ bool combat_next_encounter(const Combat *game, CombatVec *at)
     return false;
 }
 
+static bool chest_spot_is_clear(const Combat *game, CombatVec at)
+{
+    if (length_squared(subtract(at, game->spawner)) <= 64 || length_squared(subtract(at, game->player)) <= 64)
+        return false;
+    const bool graveyard = game->map == PROGRESS_MAP_GRAVEYARD;
+    if (graveyard || (game->map == PROGRESS_MAP_DESERT && game->tier == 1 && game->stage == 0))
+        for (unsigned i = 0; i < (graveyard ? COMBAT_COFFINS : COMBAT_GRAVE_STEPS); ++i)
+            if (length_squared(subtract(at, combat_encounter_position(game, i))) <= 36)
+                return false;
+    return true;
+}
+
+// SpawnChests: 46 a stage times the map's multiplier, each free with 5%, at random spots on the preview's own map.
+static void place_chests(Combat *game)
+{
+    if (game->chests_placed || game->final_boss)
+        return;
+    game->chests_placed = true;
+    const float multiplier = game->map == PROGRESS_MAP_GRAVEYARD ? CONTENT_MAP_Graveyard_CHEST_MULTIPLIER :
+                             game->map == PROGRESS_MAP_DESERT ? CONTENT_MAP_Desert_CHEST_MULTIPLIER :
+                                                                CONTENT_MAP_Forest_CHEST_MULTIPLIER;
+    const unsigned wanted = (unsigned)(46 * multiplier);
+    int16_t reach[FOREST_CELLS];
+    if (!game->desert_active)
+        forest_routes(&game->forest, game->forest.start, reach);
+    for (unsigned attempt = 0; attempt < 4000 && game->chest_count < wanted; ++attempt) {
+        CombatVec at;
+        if (game->desert_active) {
+            const float half = desert_half_extent(&game->desert) * 0.95f;
+            at.x = (upgrades_rng_unit(&game->loot_rng) * 2 - 1) * half;
+            at.z = (upgrades_rng_unit(&game->loot_rng) * 2 - 1) * half;
+            if (!desert_inside(&game->desert, at.x, at.z) || desert_slope_degrees(&game->desert, at.x, at.z) > 45)
+                continue;
+        } else {
+            const int cell = (int)upgrades_rng_below(&game->loot_rng, FOREST_CELLS);
+            if (reach[cell] < 0 && cell != game->forest.start)
+                continue;
+            at = tile_center(cell);
+            at.x += (upgrades_rng_unit(&game->loot_rng) - 0.5f) * 5;
+            at.z += (upgrades_rng_unit(&game->loot_rng) - 0.5f) * 5;
+        }
+        if (chest_spot_is_clear(game, at))
+            game->chests[game->chest_count++] =
+                (CombatChest){.position = at, .free = upgrades_rng_unit(&game->loot_rng) < 0.05f};
+    }
+}
+
+int combat_nearby_chest(const Combat *game)
+{
+    if (game->phase != COMBAT_PLAY || game->crypt.area != CRYPT_OUTDOOR)
+        return -1;
+    for (unsigned i = 0; i < game->chest_count; ++i) {
+        const CombatVec at = game->chests[i].position;
+        if (!game->chests[i].opened && length_squared(subtract(at, game->player)) <= 2.5f * 2.5f &&
+            fabsf(surface_at(game, at) - game->player_height) <= 2)
+            return (int)i;
+    }
+    return -1;
+}
+
+int combat_chest_price(const Combat *game, unsigned chest)
+{
+    return game->chests[chest].free ? 0 : loot_chest_price(game->chests_bought, 1);
+}
+
+static bool open_chest(Combat *game)
+{
+    const int chest = combat_nearby_chest(game);
+    if (chest < 0)
+        return false;
+    const int price = combat_chest_price(game, (unsigned)chest);
+    if (game->gold < (float)price)
+        return false;
+    game->gold -= (float)price;
+    game->chests_bought += !game->chests[chest].free;
+    game->chests[chest].opened = true;
+    game->offered_item = loot_roll_item(game->items, &game->loot_rng,
+                                        upgrades_stat(&game->upgrades, game->character, STAT_LUCK));
+    game->phase = COMBAT_CHEST;
+    return true;
+}
+
+static bool close_chest(Combat *game, bool take)
+{
+    if (game->phase != COMBAT_CHEST)
+        return false;
+    game->items[game->offered_item] += take;
+    game->phase = COMBAT_PLAY;
+    open_menu_if_due(game);
+    return true;
+}
+
+bool combat_take_item(Combat *game)
+{
+    return close_chest(game, true);
+}
+
+bool combat_leave_item(Combat *game)
+{
+    return close_chest(game, false);
+}
+
 static bool start_fight(Combat *game, unsigned index, CombatVec at, const EncounterEnemy *encounter)
 {
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -1259,6 +1378,13 @@ static void gain_xp(Combat *game, int amount)
 #ifdef COMBAT_OFFLINE
     amount += game->xp_banked;
     game->xp_banked = 0;
+    const float gain = fminf(fmaxf(upgrades_stat(&game->upgrades, game->character, STAT_XP), 0), 10);
+    const float scaled = (float)amount * gain;
+    amount = (int)scaled;
+    game->xp_fraction += scaled - (float)amount;
+    const int whole = (int)game->xp_fraction;
+    game->xp_fraction -= (float)whole;
+    amount += whole;
 #endif
     game->xp += amount;
 #ifdef COMBAT_OFFLINE
@@ -1321,6 +1447,8 @@ static void hit_enemy(Combat *game, unsigned target, unsigned damage)
     }
     ++game->kills;
 #ifdef COMBAT_OFFLINE
+    // Enemy.GetMoney is 1 for every enemy.
+    game->gold += upgrades_stat(&game->upgrades, game->character, STAT_GOLD);
     if (game->fight_active && target == game->fight_slot)
         finish_encounter(game);
     if (game->forest_active && game->run_ticks >= game->next_silver_tick) {
@@ -1845,6 +1973,8 @@ bool combat_interact(Combat *game)
         return true;
     }
     if (game->phase == COMBAT_PLAY && interact_encounter(game))
+        return true;
+    if (open_chest(game))
         return true;
 #endif
     if (!combat_can_interact(game))

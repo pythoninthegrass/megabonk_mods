@@ -25,6 +25,7 @@ typedef struct { float x, y, z; unsigned color; } Vertex;
 #define CONFIRM "Enter"
 #define BACK "Esc"
 #define ACTION "E"
+#define SECONDARY "B"
 #define CLAIM "B"
 #else
 #include <vita2d.h>
@@ -32,6 +33,7 @@ typedef vita2d_color_vertex Vertex;
 #define CONFIRM "Cross"
 #define BACK "Start"
 #define ACTION "Square"
+#define SECONDARY "Triangle"
 #define CLAIM "Triangle"
 #endif
 
@@ -149,6 +151,11 @@ enum { BOX_VERTICES = 12 };
 #else
 enum { BOX_VERTICES = 30, VITA2D_POOL_BYTES = 2 * 1024 * 1024 };
 #endif
+#ifdef COMBAT_OFFLINE
+enum { CHEST_VERTICES = CHEST_CAPACITY * 36 };
+#else
+enum { CHEST_VERTICES = 0 };
+#endif
 enum {
     WIDTH = 960, HEIGHT = 544, GROUND_RADIUS = 5, TREE_COUNT = 28, QUAD_VERTICES = 6,
 #ifdef COMBAT_FOREST_RUN
@@ -171,7 +178,7 @@ enum {
     DESERT_GROUND_VERTICES = 0,
 #endif
     MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 + FOREST_VERTICES + DAGGER_VERTICES + CLIP_VERTICES +
-                   DESERT_GROUND_VERTICES,
+                   DESERT_GROUND_VERTICES + CHEST_VERTICES,
     SCENE_VERTEX_BOUND = 4 * GROUND_RADIUS * GROUND_RADIUS * QUAD_VERTICES +
                          (3 * TREE_COUNT + 2 * COMBAT_CAPACITY + 3) * BOX_VERTICES + QUAD_VERTICES,
 };
@@ -832,6 +839,45 @@ static void draw_crypt(Scene *scene, const Combat *game)
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+static void draw_chests(Scene *scene, const Combat *game)
+{
+    if (game->crypt.area != CRYPT_OUTDOOR)
+        return;
+    for (unsigned i = 0; i < game->chest_count; ++i) {
+        const CombatChest *chest = &game->chests[i];
+        if (!chest->opened)
+            box(scene, chest->position, 0, 0.6f, 0.7f, 0.45f, chest->free ? 0xff78d25a : 0xff2aa8e8);
+    }
+}
+
+// Gold and the held items sit under the clock.
+static void draw_loot(const Combat *game)
+{
+    enum { ROWS = 12 };
+    vita2d_draw_rectangle(742, 66, 200, 32, ink);
+    vita2d_pgf_draw_textf(font, 754, 88, paper, 0.8f, "Gold  %u", (unsigned)game->gold);
+    unsigned held = 0;
+    for (unsigned item = 0; item < ITEM_COUNT; ++item)
+        held += game->items[item] != 0;
+    if (!held)
+        return;
+    const unsigned rows = held > ROWS ? ROWS : held;
+    vita2d_draw_rectangle(742, 102, 200, rows * 22 + 8, ink);
+    unsigned row = 0;
+    for (unsigned item = 0; item < ITEM_COUNT && row < rows; ++item) {
+        if (!game->items[item])
+            continue;
+        const int y = 122 + (int)row * 22;
+        if (row == ROWS - 1 && held > ROWS)
+            vita2d_pgf_draw_textf(font, 754, y, paper, 0.7f, "+%u more", held - row);
+        else
+            vita2d_pgf_draw_textf(font, 754, y, paper, 0.7f, "%s x%u", loot_item(item)->name, game->items[item]);
+        ++row;
+    }
+}
+#endif
+
 static void draw_spawner(Scene *scene, const Combat *game)
 {
 #ifdef COMBAT_OFFLINE
@@ -923,6 +969,10 @@ static bool draw_world(const Combat *game, const CombatView *view)
         trees(&scene);
     if (!game->benchmark)
         draw_spawner(&scene, game);
+#ifdef COMBAT_OFFLINE
+    if (!game->benchmark)
+        draw_chests(&scene, game);
+#endif
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->drops[i].active &&
             !queue_sprite(&scene, &sprites[SPRITE_XP], game->drops[i].position, 0.12f, 0.17f, 0.25f))
@@ -1142,6 +1192,15 @@ static void draw_ui(const Combat *game, const CombatView *view)
             vita2d_pgf_draw_text(font, 228, y + 24, view->choice == i ? accent : paper, 0.82f, effect);
         }
         vita2d_pgf_draw_text(font, 228, 436, paper, 0.90f, "Up / Down: Choose     " CONFIRM ": Confirm");
+#ifdef COMBAT_OFFLINE
+    } else if (game->phase == COMBAT_CHEST) {
+        const ItemInfo *item = loot_item(game->offered_item);
+        static const char *const rarity_names[ITEM_RARITIES] = {"Common", "Rare", "Epic", "Legendary"};
+        panel("CHEST");
+        vita2d_pgf_draw_textf(font, 228, 250, accent, 1, "%s   /   %s", item->name, rarity_names[item->rarity]);
+        vita2d_pgf_draw_textf(font, 228, 290, paper, 0.90f, "Held: %u", game->items[game->offered_item]);
+        vita2d_pgf_draw_text(font, 228, 340, paper, 0.90f, CONFIRM ": Take     " SECONDARY ": Leave");
+#endif
     } else if (game->phase == COMBAT_EXITED) {
         panel("RUN COMPLETE");
         vita2d_pgf_draw_textf(font, 228, 250, accent, 1, "Level %u   /   %u defeated", game->level, game->kills);
@@ -1225,6 +1284,20 @@ static void draw_ui(const Combat *game, const CombatView *view)
             } else {
                 prompt = game->boss_defeated ? "Ghost King defeated" : NULL;
             }
+        }
+#endif
+#ifdef COMBAT_OFFLINE
+        if (game->forest_active)
+            draw_loot(game);
+        const int chest = combat_nearby_chest(game);
+        char chest_prompt[48];
+        if (chest >= 0) {
+            const int price = combat_chest_price(game, (unsigned)chest);
+            if (price)
+                snprintf(chest_prompt, sizeof chest_prompt, ACTION ": Open chest (%d gold)", price);
+            else
+                snprintf(chest_prompt, sizeof chest_prompt, ACTION ": Open free chest");
+            prompt = chest_prompt;
         }
 #endif
         if (prompt && game->phase == COMBAT_PLAY) {

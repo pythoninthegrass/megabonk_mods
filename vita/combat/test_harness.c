@@ -658,6 +658,34 @@ static void survives_every_truncation_of_every_command(void)
     }
 }
 
+static void chests_are_reported_opened_and_taken(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    clear_enemies();
+    unsigned chest = 0;
+    while (game.chests[chest].free)
+        ++chest;
+    assert_ok("{\"command\":\"state\"}", "\"gold\":0,\"chests\":46,\"nextChest\":[");
+    assert(strstr(result, "\"offered\":null,\"items\":{}"));
+    assert_ok("{\"command\":\"interact\",\"type\":\"chest\"}", "\"interacted\":false");
+    game.player = game.chests[chest].position;
+    game.player_height = forest_surface(&game.forest, game.player.x, game.player.z);
+    assert_ok("{\"command\":\"interact\",\"type\":\"chest\"}", "\"interacted\":false");
+    assert(!game.harness.assisted);
+    game.gold = 30;
+    assert_ok("{\"command\":\"interact\",\"type\":\"chest\"}", "\"interacted\":true");
+    assert(game.phase == COMBAT_CHEST && game.harness.assisted);
+    char expected[128];
+    const unsigned item = game.offered_item;
+    snprintf(expected, sizeof expected, "\"offered\":\"%s\"", loot_item(item)->name);
+    assert_ok("{\"command\":\"state\"}", expected);
+    snprintf(expected, sizeof expected, "\"dialogWasOpen\":true,\"chosen\":\"%s\"", loot_item(item)->name);
+    assert_ok("{\"command\":\"dismiss-levelup\"}", expected);
+    assert(game.phase == COMBAT_PLAY && game.items[item] == 1);
+    snprintf(expected, sizeof expected, "\"items\":{\"%s\":1}", loot_item(item)->name);
+    assert_ok("{\"command\":\"state\"}", expected);
+}
+
 static void queue_runs_gameplay_commands(const char *root)
 {
     begin(COMBAT_CHARACTER_OOFIE, 0);
@@ -710,6 +738,7 @@ int main(int argc, char **argv)
     load_level_picks_the_map_by_the_pc_map_number();
     interact_starts_an_encounter_when_the_player_stands_at_it();
     load_level_refuses_what_the_preview_lacks();
+    chests_are_reported_opened_and_taken();
     survives_every_truncation_of_every_command();
     queue_runs_gameplay_commands(argv[1]);
     return 0;

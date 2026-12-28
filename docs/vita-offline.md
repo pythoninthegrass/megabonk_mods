@@ -198,7 +198,7 @@ These formulas also come from the pinned build. A weapon stat is `(weapon base +
 | Knockback strength | Weapon times player, less the enemy's `knockbackResistance`, at most 5, or 2.25 for bosses and minibosses. | `EnemyStats.GetKnockbackResistance`, `EnemyMovementRb.Knockback` |
 | Knockback motion | Each unit of strength adds 10 PC units a second, away from the player for the Sword and along the flight for a projectile. The velocity lerps to zero at 2.5 a second and stops at 1 unit a second. A boss or miniboss takes another push only while its knockback speed squared is at most its speed squared plus 2.25 squared. | `EnemyMovementRb.Init`, `Knockback`, `MyFixedUpdate` |
 
-The Precision, Knockback and Size tomes change these stats, and the Revolver offers all six of its upgrades. The Golden Tome is not offered because the preview has no gold. Damage is still rounded to whole health points, at least 1; the PC keeps fractions.
+The Precision, Knockback and Size tomes change these stats, and the Revolver offers all six of its upgrades. Damage is still rounded to whole health points, at least 1; the PC keeps fractions.
 
 ### Character passives
 
@@ -218,15 +218,35 @@ Each playable character's passive sets one flat player stat to its per-level val
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | XP to the next | 7 | 16 | 22 | 29 | 34 | 67 | 93 | 135 | 205 | 348 | 724 |
 
-Each enemy drops 1 XP, its `EnemyData` value. Surplus XP carries over, and as on the PC (`EncounterWindows.OnLevelUp`) each level gained opens its own upgrade menu before the run resumes. A kill while all 240 drop slots are taken banks its XP, which is paid with the next pickup or boss collect-all. Banked and uncollected XP are lost on a stage change.
+Each enemy drops 1 XP, its `EnemyData` value. Surplus XP carries over, and as on the PC (`EncounterWindows.OnLevelUp`) each level gained opens its own upgrade menu before the run resumes. A kill while all 240 drop slots are taken banks its XP, which is paid with the next pickup or boss collect-all. Banked and uncollected XP are lost on a stage change. Collected XP is multiplied by the XP gain stat, clamped to 0 through 10, and the fraction carries to the next pickup (`PlayerXp.AddXp`); the XP Tome is the only source of it in the preview.
 
 At the preview's spawn pace a run gains few levels. In the host build, with a player who stands still, cannot die, receives every drop and takes the offer that does the most damage, a 600 s stage gives 573 to 619 kills and reaches level 13 or 14.
+
+### Gold and chests
+
+Every enemy is worth 1 gold (`Enemy.GetMoney`), paid at the kill and multiplied by the gold gain stat, which the Golden Tome raises. The total keeps its fraction and the HUD shows it rounded down (`PlayerInventory.ChangeGold`). Gold, held items and the count of bought chests last for the run and carry through portals.
+
+Each stage places 46 chests, or 69 on Graveyard (`SpawnInteractables.SpawnChests` and the map's `numChestsMultiplier`). One in twenty is free. A paid chest costs `30 * 1.22^n + 35n`, rounded half to even, where `n` is the number of paid chests already bought (`MoneyUtility.GetChestPrice`). Past 10, 20 and 30 bought chests the price also adds 300, 550 and 1200 for each chest beyond that count; past 40 and 50 it adds 2400 and 4500 for each chest beyond 30, as the native code does.
+
+| Chest | 1st | 2nd | 3rd | 11th | 12th | 22nd |
+| --- | --- | --- | --- | --- | --- | --- |
+| Price | 30 | 72 | 115 | 569 | 952 | 6538 |
+
+Opening a chest pauses the run and offers one item, which can be taken or left; the price is paid either way. The rarity weights are 70 common, 15 rare, 6 epic and 1.5 legendary, each multiplied by `1.5^(-(3 - rank) * 1.5 * ln(1 + luck))`, where rank runs from 0 for common to 3 for legendary (`Rarity.GetItemRarity`). The item is then picked evenly inside the rarity (`ItemUtility.GetRandomItemFromRarity`). The pool is what a fresh save can find: enabled items in the item pool with no unlock requirement. An item at its maximum, such as two Overpowered Lamps, leaves it. **Held items have no effect yet.** In the host simulation described under [XP and levels](#xp-and-levels), a 600 s stage earns about 600 gold, enough for five chests.
+
+The preview differs from the PC in these ways:
+
+- Chests sit at random reachable spots on the preview's own maps, at least 8 world units from the portal and the start. The preview maps are smaller than the PC's, so chests are denser.
+- A chest opens within 2.5 world units and 2 units of height.
+- The PC can turn a legendary roll into a Golden Ring according to a save statistic the preview does not keep.
+
+On the Vita, Square opens a chest, Cross takes the item and Triangle leaves it; the desktop build uses E, Enter and B.
 
 ### Not scaled
 
 - Enemy health and damage take no tier, stage, elapsed-time or Difficulty multiplier, and bosses take no boss or final-boss multiplier.
 - The Forest Stage 1 and Stage 2 bosses walk at the graybox enemy speed, not their PC speed.
-- Items, gold and the XP gain stat are not applied. Passives of characters the preview cannot play are absent. Thorns, overheal, damage reduction and Aegis are absent.
+- Item effects are not applied. Passives of characters the preview cannot play are absent. Thorns, overheal, damage reduction and Aegis are absent.
 - Knockback resistance takes no time or Difficulty addition.
 - Contact timing is the preview's, as above.
 

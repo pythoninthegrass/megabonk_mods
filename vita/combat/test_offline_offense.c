@@ -297,8 +297,8 @@ static void a_projectile_pushes_along_its_flight(void)
     assert(close_to(game.knockback[0].z, 4) && close_to(game.knockback[0].x, 0));
 }
 
-// Precision's flat crit chance shows as a percentage, and Golden waits for gold.
-static void offers_carry_crit_and_leave_golden_out(void)
+// Precision's flat crit chance shows as a percentage.
+static void offers_carry_crit(void)
 {
     UpgradeState state;
     upgrades_init(&state);
@@ -310,7 +310,6 @@ static void offers_carry_crit_and_leave_golden_out(void)
         UpgradeOffer offers[UPGRADE_OFFERS];
         const unsigned count = upgrades_roll(&state, &rng, 0, offers);
         for (unsigned i = 0; i < count; ++i) {
-            assert(offers[i].id != UPGRADE_TOME_GOLDEN);
             seen |= offers[i].id == UPGRADE_TOME_PRECISION ? 1u : offers[i].id == UPGRADE_TOME_KNOCKBACK ? 2u
                     : offers[i].id == UPGRADE_TOME_SIZE ? 4u : 0;
             for (unsigned m = 0; offers[i].id == UPGRADE_REVOLVER && m < offers[i].modifier_count; ++m)
@@ -350,5 +349,5 @@ int main(void)
     a_boss_in_flight_ignores_more_knockback();
     knockback_moves_the_enemy_and_decays();
     a_projectile_pushes_along_its_flight();
-    offers_carry_crit_and_leave_golden_out();
+    offers_carry_crit();
 }

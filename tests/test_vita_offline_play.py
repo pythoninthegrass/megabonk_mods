@@ -29,6 +29,7 @@ def run_fixture(tmp_path, name, *defines):
                 for source in (
                     name,
                     "combat",
+                    "loot",
                     "character",
                     "upgrades",
                     "forest",
@@ -83,6 +84,10 @@ def test_offline_offensive_stats_and_xp_curve_follow_the_pinned_build(tmp_path):
 
 def test_offline_character_passives_grow_with_the_level(tmp_path):
     run_fixture(tmp_path, "test_offline_passives")
+
+
+def test_offline_gold_chests_and_xp_gain_follow_the_pinned_build(tmp_path):
+    run_fixture(tmp_path, "test_offline_loot")
 
 
 def test_offline_starter_sword_hits_nearby_enemies_on_its_attack_cycle(tmp_path):
@@ -156,6 +161,7 @@ def test_harness_commands_run_the_game_rules_and_reject_bad_input_under_sanitize
                     "forest",
                     "consistent_random",
                     "desert",
+                    "loot",
                     "forest_progress",
                 )
             ),

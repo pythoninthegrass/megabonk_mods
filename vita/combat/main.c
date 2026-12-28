@@ -281,6 +281,14 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             if ((pressed & BUTTON(CROSS)) && combat_choose(&game, view->choice))
                 view->choice = 0;
         }
+#ifdef COMBAT_OFFLINE
+        else if (game.phase == COMBAT_CHEST) {
+            if (pressed & BUTTON(CROSS))
+                combat_take_item(&game);
+            else if (pressed & BUTTON(TRIANGLE))
+                combat_leave_item(&game);
+        }
+#endif
         break;
     }
     return true;

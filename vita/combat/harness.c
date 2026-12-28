@@ -125,6 +125,34 @@ static void write_enemy_counts(Out *out, const Combat *game)
     out_format(out, "},");
 }
 
+#ifdef COMBAT_OFFLINE
+static void write_loot(Out *out, const Combat *game)
+{
+    out_format(out, "\"gold\":%u,\"chests\":%u,\"nextChest\":", (unsigned)game->gold, game->chest_count);
+    unsigned next = 0;
+    while (next < game->chest_count && game->chests[next].opened)
+        ++next;
+    if (next < game->chest_count)
+        out_format(out, "[%.2f,%.2f]", game->chests[next].position.x, game->chests[next].position.z);
+    else
+        out_format(out, "null");
+    out_format(out, ",\"offered\":");
+    if (game->phase == COMBAT_CHEST)
+        out_string(out, loot_item(game->offered_item)->name);
+    else
+        out_format(out, "null");
+    out_format(out, ",\"items\":{");
+    const char *separator = "";
+    for (unsigned item = 0; item < ITEM_COUNT; ++item) {
+        if (!game->items[item])
+            continue;
+        out_format(out, "%s\"%s\":%u", separator, loot_item(item)->name, game->items[item]);
+        separator = ",";
+    }
+    out_format(out, "},");
+}
+#endif
+
 static void write_state(Out *out, const Combat *game, const CombatView *view)
 {
     out_format(out, "{\"screen\":%d,\"phase\":%d,\"tick\":%u,\"player\":{\"position\":[%.2f,%.2f]", (int)view->screen,
@@ -158,6 +186,9 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
                    crypt->limit_ticks, bool_text(crypt->overtime_spawned), combat_crypt_armor(game),
                    combat_crypt_shields(game), bool_text(combat_crypt_gate_open(game)));
     }
+#endif
+#ifdef COMBAT_OFFLINE
+    write_loot(out, game);
 #endif
     write_encounter(out, game);
     write_enemy_counts(out, game);
@@ -490,6 +521,27 @@ static const char *interact_encounter(const HarnessHost *host, const char *type,
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+static const char *interact_chest(const HarnessHost *host, Out *out)
+{
+    Combat *game = host->game;
+    bool interacted = false;
+    if (combat_nearby_chest(game) >= 0) {
+        const unsigned before = progress_signature(game);
+        host->interact(host->view);
+        interacted = progress_signature(game) != before;
+        game->harness.assisted |= interacted;
+    }
+    out_format(out, "{\"interacted\":%s,", bool_text(interacted));
+    if (!interacted)
+        out_format(out, "\"reason\":\"no chest in reach, or not enough gold\",");
+    out_format(out, "\"name\":\"chest\",\"type\":\"chest\",");
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+#endif
+
 static const char *handle_interact(const HarnessHost *host, const Args *args, Out *out, char *error)
 {
     Combat *game = host->game;
@@ -511,6 +563,8 @@ static const char *handle_interact(const HarnessHost *host, const Args *args, Ou
     if (refusal)
         return refusal;
 #ifdef COMBAT_OFFLINE
+    if (*type && contains_ignoring_case("chest", type))
+        return interact_chest(host, out);
     if (*type && contains_ignoring_case("encounter", type))
         return interact_encounter(host, type, limited, limit, out, error);
 #endif
@@ -555,6 +609,23 @@ static const char *handle_dismiss_levelup(const HarnessHost *host, const Args *a
     const char *refusal = require_run(host);
     if (refusal)
         return refusal;
+#ifdef COMBAT_OFFLINE
+    // Choice 0 takes the chest's item and 1 leaves it.
+    if (game->phase == COMBAT_CHEST) {
+        if (choice > 1)
+            return "choice is out of range; a chest offers take (0) or leave (1)";
+        const char *item = loot_item(game->offered_item)->name;
+        if (choice ? !combat_leave_item(game) : !combat_take_item(game))
+            return "the game refused the choice";
+        game->harness.assisted = true;
+        out_format(out, "{\"dialogWasOpen\":true,\"chosen\":");
+        out_string(out, item);
+        out_format(out, ",");
+        write_assisted(out, game);
+        out_format(out, "}");
+        return NULL;
+    }
+#endif
     if (game->phase != COMBAT_UPGRADE) {
         out_format(out, "{\"dialogWasOpen\":false,\"chosen\":null,");
         write_assisted(out, game);

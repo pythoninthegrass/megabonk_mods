@@ -12,6 +12,9 @@
 #ifdef COMBAT_OFFLINE
 #include "desert.h"
 #include "forest_progress.h"
+#ifdef COMBAT_OFFLINE
+#include "loot.h"
+#endif
 #endif
 
 enum { COMBAT_BENCHMARK_MAX = 240 };
@@ -66,7 +69,16 @@ typedef struct {
     float lava_damage;
 } GraveyardCrypt;
 #endif
-typedef enum { COMBAT_PLAY, COMBAT_UPGRADE, COMBAT_DEFEAT, COMBAT_EXITED } CombatPhase;
+typedef enum { COMBAT_PLAY, COMBAT_UPGRADE, COMBAT_DEFEAT, COMBAT_EXITED,
+#ifdef COMBAT_OFFLINE
+    COMBAT_CHEST,
+#endif
+} CombatPhase;
+#ifdef COMBAT_OFFLINE
+// Graveyard's 1.5 map multiplier gives the most chests.
+enum { CHEST_CAPACITY = 69 };
+typedef struct { CombatVec position; bool free, opened; } CombatChest;
+#endif
 #ifdef COMBAT_HARNESS
 typedef struct { bool invulnerable, spawns_off, frozen, assisted; } CombatHarness;
 #endif
@@ -99,7 +111,12 @@ typedef struct {
     // PlayerHealth: health and damage are PC units.
     unsigned max_health, max_shield, shield_ready_tick;
     float shield, health_regen, regen_ticks, regen_value, heal_leftover, lifesteal_pending;
-    UpgradeRng defense_rng, offense_rng;
+    UpgradeRng defense_rng, offense_rng, loot_rng;
+    // PlayerInventory keeps gold and the XP gain remainder as floats.
+    float gold, xp_fraction;
+    CombatChest chests[CHEST_CAPACITY];
+    unsigned chest_count, chests_bought, offered_item, items[ITEM_COUNT];
+    bool chests_placed;
     // XP from kills while every drop slot was taken, paid with the next pickup.
     int xp_banked;
     // PC units a second.
@@ -158,6 +175,13 @@ unsigned combat_timer_ticks(const Combat *game);
 unsigned combat_stage_ticks(const Combat *game);
 bool combat_can_interact(const Combat *game);
 bool combat_interact(Combat *game);
+#ifdef COMBAT_OFFLINE
+// The closed chest in reach, or -1.
+int combat_nearby_chest(const Combat *game);
+int combat_chest_price(const Combat *game, unsigned chest);
+bool combat_take_item(Combat *game);
+bool combat_leave_item(Combat *game);
+#endif
 bool combat_can_exit(const Combat *game);
 bool combat_exit(Combat *game);
 void combat_format_clock(unsigned ticks, char *out, unsigned size);

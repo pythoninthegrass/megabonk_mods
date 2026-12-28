@@ -232,6 +232,18 @@ def stage_defines(map_key, number, row, timeline):
     return defines
 
 
+def item_pool(rows):
+    """The items a fresh save can find in a chest."""
+    entries = []
+    for key, row in sorted(rows.items()):
+        if not (row["isEnabled"] and row["inItemPool"]) or row.get("unlockRequirement.internalName") or row["rarity"] == "Quest":
+            continue
+        name = re.sub("(?<=[a-z])(?=[A-Z])", " ", identifier(key))
+        rarity = f"ITEM_{row['rarity'].upper()}"
+        entries.append(f'X({identifier(key)}, "{name}", {rarity}, {int(row["maxAmount"])})')
+    return [("ITEM_POOL(X)", " ".join(entries))]
+
+
 def tables_header(catalog):
     """Macros for the values the preview plays."""
     rows = catalog["catalog"]
@@ -242,6 +254,10 @@ def tables_header(catalog):
             defines += build(identifier(key), rows[kind][key])
     for map_key, number, row, timeline in stages(rows["maps"]):
         defines += stage_defines(identifier(map_key), number, row, timeline)
+    for key, row in sorted(rows["maps"].items()):
+        if "numChestsMultiplier" in row:
+            defines.append((f"MAP_{identifier(key)}_CHEST_MULTIPLIER", c_value(float(row["numChestsMultiplier"]))))
+    defines += item_pool(rows["items"])
     return "\n".join([BANNER, *(f"#define CONTENT_{name} {value}" for name, value in defines)]) + "\n"
 
 

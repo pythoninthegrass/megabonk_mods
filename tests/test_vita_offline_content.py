@@ -242,6 +242,7 @@ def sample_catalog():
     desert = {
         "eMap": "Desert",
         "price": 0,
+        "numChestsMultiplier": 1.0,
         "stages.#": 1,
         f"{timeline}.stageTime": 600.0,
         f"{timeline}.startEnemies.#": 1,
@@ -312,9 +313,24 @@ def test_tables_header_carries_the_values_the_preview_plays():
         "STAGE_Desert_1_MINIBOSS_SECONDS 180, 480",
         "STAGE_Desert_1_SWARM_Scorpion_SECONDS 420",
         "STAGE_Desert_1_SWARM_Scorpion_DURATION 30",
+        "MAP_Desert_CHEST_MULTIPLIER 1.0f",
+        'ITEM_POOL(X) X(Clover, "Clover", ITEM_COMMON, 0)',
     ):
         assert f"#define CONTENT_{line}\n" in header
     assert content.tables.tables_header(sample_catalog()) == header
+
+
+def test_item_pool_holds_what_a_fresh_save_can_find():
+    catalog = sample_catalog()
+    items = catalog["catalog"]["items"]
+    clover = items["Clover"]
+    items["OverpoweredLamp"] = clover | {"eItem": "OverpoweredLamp", "rarity": "Legendary", "maxAmount": 2}
+    items["Anvil"] = clover | {"eItem": "Anvil", "unlockRequirement.internalName": "a_anvil"}
+    items["CageKey"] = clover | {"eItem": "CageKey", "rarity": "Quest"}
+    items["GoldenRing"] = clover | {"eItem": "GoldenRing", "inItemPool": False}
+    header = content.tables.tables_header(catalog)
+    pool = 'X(Clover, "Clover", ITEM_COMMON, 0) X(OverpoweredLamp, "Overpowered Lamp", ITEM_LEGENDARY, 2)'
+    assert f"#define CONTENT_ITEM_POOL(X) {pool}\n" in header
 
 
 def test_data_header_carries_every_table():

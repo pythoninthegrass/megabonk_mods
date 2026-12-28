@@ -43,6 +43,9 @@ static const TomeEntry TOMES[UPGRADE_COUNT] = {
         CATALOG_OR(CONTENT_TOME_Silver_MODIFIER, {STAT_SILVER, MODIFY_ADDITION, 0.12f})},
     [UPGRADE_TOME_SIZE] = {"Size Tome",
         CATALOG_OR(CONTENT_TOME_Size_MODIFIER, {STAT_SIZE, MODIFY_ADDITION, 0.1f})},
+#ifdef COMBAT_OFFLINE
+    [UPGRADE_TOME_XP] = {"XP Tome", CONTENT_TOME_Xp_MODIFIER},
+#endif
 };
 
 static const UpgradeModifier DAGGER_UPGRADES[] = {CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_UPGRADES,
@@ -73,17 +76,6 @@ static bool offered(UpgradeStat stat)
     return true;
 #else
     return stat != STAT_CRIT_CHANCE && stat != STAT_CRIT_DAMAGE;
-#endif
-}
-
-// The offline preview has no gold, so it does not offer the Golden Tome.
-static bool tome_available(UpgradeId id)
-{
-#ifdef COMBAT_OFFLINE
-    return id != UPGRADE_TOME_GOLDEN;
-#else
-    (void)id;
-    return true;
 #endif
 }
 
@@ -233,7 +225,7 @@ unsigned upgrades_roll(const UpgradeState *state, UpgradeRng *rng, float luck, U
             continue;
         if (level)
             owned[owned_count++] = (UpgradeId)id;
-        else if (upgrade_is_tome((UpgradeId)id) && tome_slot_free && tome_available((UpgradeId)id))
+        else if (upgrade_is_tome((UpgradeId)id) && tome_slot_free)
             available[available_count++] = (UpgradeId)id;
     }
     const unsigned total = owned_count + available_count;
@@ -270,6 +262,7 @@ static const char *stat_label(UpgradeStat stat)
     case STAT_PICKUP_RANGE: return "Pickup Range";
     case STAT_LUCK: return "Luck";
     case STAT_GOLD: return "Gold Gain";
+    case STAT_XP: return "XP Gain";
     case STAT_PROJECTILE_BOUNCES: return "Projectile Bounces";
     case STAT_SILVER: return "Silver Gain";
     default: return "Stat";
