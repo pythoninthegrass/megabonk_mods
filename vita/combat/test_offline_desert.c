@@ -109,7 +109,7 @@ static void desert_last_stage_boss_uses_pharaoh_stats_and_opens_no_portal(void)
     game.player = game.spawner;
     assert(combat_interact(&game));
     assert(game.enemies[find_boss(&game)].hp ==
-           (unsigned)lroundf(8000 * COMBAT_CL4NK.weapon.damage / 10));
+           8000);
     kill_boss(&game);
     assert(!game.portal_open && game.stage == 1 && game.boss_defeated);
 }
@@ -145,7 +145,7 @@ static void desert_minibosses_spawn_once_at_each_stages_events(void)
             assert(game.live == live + 2);
             const CombatEnemy boss = game.enemies[live];
             assert(boss.kind == COMBAT_ENEMY_MINIBOSS_GOLEM_SAND || boss.kind == COMBAT_ENEMY_MINIBOSS_SCORPION);
-            assert(boss.hp == lroundf(250 * COMBAT_SIR_OOFIE.weapon.damage / 10));
+            assert(boss.hp == 250);
             assert(boss.kind != previous && !game.boss_spawned && !game.fight_active);
             previous = boss.kind;
             combat_tick(&game, (CombatInput){0});
@@ -174,7 +174,7 @@ static void desert_tier_three_arena_fights_pharaoh_three(void)
     Combat game = {0};
     enter_desert_tier_three_arena(&game, &COMBAT_SIR_OOFIE);
     const unsigned boss = find_boss(&game);
-    assert(game.enemies[boss].hp == 8800);
+    assert(game.enemies[boss].hp == 8000);
 
     game.enemies[boss].position = (CombatVec){game.player.x + 1.0f, game.player.z};
     combat_tick(&game, (CombatInput){0});
@@ -186,7 +186,7 @@ static void desert_tier_three_arena_fights_pharaoh_three(void)
     game.shield = 0;
     const unsigned health = game.health;
     combat_tick(&game, (CombatInput){0});
-    assert(health - game.health == 2);
+    assert(game.health == (unsigned)(health - (1 - upgrades_stat(&game.upgrades, game.character, STAT_ARMOR)) * 40));
 }
 
 static void desert_tier_three_arena_has_no_minibosses(void)

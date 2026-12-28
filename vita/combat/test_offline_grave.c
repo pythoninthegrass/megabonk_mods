@@ -28,7 +28,7 @@ static void the_chain_runs_four_ghosts_then_the_statue_boss_and_sets_the_graveya
         activate(&game, step);
         const unsigned slot = find_slot(&game, CHAIN[step]);
         assert(slot < COMBAT_CAPACITY);
-        assert(game.enemies[slot].hp == lroundf(pc_hp[step] * COMBAT_SIR_OOFIE.weapon.damage / 10));
+        assert(game.enemies[slot].hp == pc_hp[step]);
         const CombatVec origin = game.player;
         game.enemies[slot].position.z += 1.5f;
         game.cooldown = COMBAT_HZ;
@@ -40,9 +40,9 @@ static void the_chain_runs_four_ghosts_then_the_statue_boss_and_sets_the_graveya
             game.shield = 1;
             const unsigned health = game.health;
             combat_tick(&game, (CombatInput){0});
-            assert(game.shield == 0 && game.health == health - 1);
+            assert(game.shield == 0 && game.health == health);
             combat_tick(&game, (CombatInput){0});
-            assert(game.health == health - 1);
+            assert(game.health == health);
         }
         defeat_slot(&game, slot);
     }

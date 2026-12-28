@@ -36,14 +36,14 @@ static void win_coffin(Combat *game, unsigned coffin)
     assert(combat_interact(game));
     static const unsigned hp[] = {1100, 2250, 5500, 9000};
     assert(game->fight_active);
-    assert(game->enemies[game->fight_slot].hp == lroundf(hp[game->keys] * game->character->weapon.damage / 10));
+    assert(game->enemies[game->fight_slot].hp == hp[game->keys]);
     if (game->keys == 1) {
         game->shield = 1;
         game->hit_cooldown = 0;
         game->cooldown = COMBAT_HZ;
         const unsigned health = game->health;
         combat_tick(game, (CombatInput){0});
-        assert(game->shield == 0 && game->health == health - 1);
+        assert(game->shield == 0 && game->health == health);
     }
     defeat_slot(game, game->fight_slot);
 }
@@ -116,7 +116,7 @@ static void cards_respect_measured_time_and_cost_gates(void)
         game.ticks = COMBAT_HZ - 1;
         combat_tick(&game, (CombatInput){0});
         assert(game.enemies[20].kind == kind);
-        assert(game.enemies[20].hp == (unsigned)lroundf(cards[i].hp * COMBAT_SIR_OOFIE.weapon.damage / 10));
+        assert(game.enemies[20].hp == cards[i].hp);
 
         game.forest_active = false;
         game.enemies[20].position = (CombatVec){game.player.x + 5, game.player.z};
@@ -209,6 +209,7 @@ static void the_four_key_crypt_starts_its_timer_only_at_the_trigger(void)
     tick_steps(&game, 1);
     unsigned ghost = find_slot(&game, COMBAT_ENEMY_OVERTIME_GHOST);
     assert(ghost < COMBAT_CAPACITY);
+    game.hit_cooldown = 7 * COMBAT_HZ; // GhostInvincible's contact kills
     tick_steps(&game, 3 * COMBAT_HZ);
     assert(game.enemies[ghost].hp == UINT32_MAX);
     game.enemies[ghost].hp = 0;
@@ -223,7 +224,7 @@ static void the_four_key_crypt_starts_its_timer_only_at_the_trigger(void)
     assert(game.boss_spawned);
     const unsigned boss = find_slot(&game, COMBAT_ENEMY_BOSS);
     assert(boss < COMBAT_CAPACITY);
-    assert(game.enemies[boss].hp == (unsigned)lroundf(500000 * COMBAT_SIR_OOFIE.weapon.damage / 10));
+    assert(game.enemies[boss].hp == 500000);
 
     static const unsigned armor[] = {99, 95, 80, 60, 0};
     assert(combat_crypt_armor(&game) == armor[0] && combat_crypt_shields(&game) == 4);
@@ -263,9 +264,12 @@ static void the_four_key_crypt_starts_its_timer_only_at_the_trigger(void)
     game.player = (CombatVec){60, 60};
     game.crypt.activated_at = 0;
     game.ticks = 36 * COMBAT_HZ;
+    game.shield = 0;
     const float first_lava_hit = roundf(1 + 0.05f * combat_character_health(game.character)) * 1.15f;
     tick_steps(&game, 1);
     assert(fabsf(game.crypt.lava_damage - first_lava_hit) < 0.001f);
+    // Lava bypasses evasion and is reduced by armor; tick_steps starts from 1000 health.
+    assert(game.health == (unsigned)(1000 - (1 - upgrades_stat(&game.upgrades, game.character, STAT_ARMOR)) * game.crypt.lava_damage));
     tick_steps(&game, COMBAT_HZ);
     assert(fabsf(game.crypt.lava_damage - first_lava_hit * 1.15f) < 0.001f);
     game.player = game.spawner;
@@ -333,7 +337,7 @@ static void miniboss_timeline_is_independent_of_coffin_keys(void)
         if (slot == COMBAT_CAPACITY)
             slot = find_slot(&game, COMBAT_ENEMY_GHOSTHAM);
         assert(slot < COMBAT_CAPACITY);
-        assert(game.enemies[slot].hp == lroundf(320 * COMBAT_SIR_OOFIE.weapon.damage / 10));
+        assert(game.enemies[slot].hp == 320);
         if (event % 2)
             assert(game.enemies[slot].kind != previous);
         previous = game.enemies[slot].kind;

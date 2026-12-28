@@ -47,7 +47,7 @@ typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBA
     COMBAT_ENEMY_SKELETON_KING, COMBAT_ENEMY_GHOSTHAM, COMBAT_ENEMY_ZOMBIE, COMBAT_ENEMY_HEAD,
     COMBAT_ENEMY_SKELETON, COMBAT_ENEMY_GHOUL, COMBAT_ENEMY_SKELETON_ARMORED,
     COMBAT_ENEMY_OVERTIME_GHOST, COMBAT_ENEMY_MINIBOSS_GOLEM_SAND, COMBAT_ENEMY_MINIBOSS_SCORPION,
-    COMBAT_ENEMY_KIND_COUNT } CombatEnemyKind;
+    COMBAT_ENEMY_GOBLIN_STRONG, COMBAT_ENEMY_KIND_COUNT } CombatEnemyKind;
 typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } CombatEnemy;
 typedef struct { CombatVec position; bool active; } CombatDrop;
 #ifdef COMBAT_OFFLINE
@@ -63,7 +63,7 @@ typedef struct {
     UpgradeRng rng;
     CryptLamp lamps[CRYPT_LAMPS];
     unsigned boss_damage_remainder, next_lava_hit;
-    float lava_damage, lava_hit_remainder;
+    float lava_damage;
 } GraveyardCrypt;
 #endif
 typedef enum { COMBAT_PLAY, COMBAT_UPGRADE, COMBAT_DEFEAT, COMBAT_EXITED } CombatPhase;
@@ -95,7 +95,11 @@ typedef struct {
     UpgradeRng graveyard_rng, miniboss_rng;
     unsigned miniboss_events, miniboss_pool;
     unsigned graveyard_cards, graveyard_spawn_index;
-    unsigned tier, stage, shield, silver, run_ticks, next_silver_tick;
+    unsigned tier, stage, silver, run_ticks, next_silver_tick;
+    // PlayerHealth: health and damage are PC units.
+    unsigned max_health, max_shield, shield_ready_tick;
+    float shield, health_regen, regen_ticks, regen_value, heal_leftover, lifesteal_pending;
+    UpgradeRng defense_rng;
     // Desert runs stand on the heightfield instead of the forest tiles.
     DesertMap desert;
     bool desert_active;

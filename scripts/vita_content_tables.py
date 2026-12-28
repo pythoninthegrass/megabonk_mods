@@ -72,6 +72,9 @@ MAP_FLAGS = {"None": 0, "Forest": 1, "Desert": 2, "Hell": 4, "Graveyard": 8}
 CHARACTER_TOTALS = {
     "MaxHealth": ("MAX_HEALTH_FLAT", {"Flat"}),
     "Shield": ("SHIELD", {"Flat"}),
+    "Armor": ("ARMOR", {"Flat"}),
+    "HealthRegen": ("HEALTH_REGEN", {"Flat"}),
+    "Lifesteal": ("LIFESTEAL", {"Flat"}),
     "MoveSpeedMultiplier": ("MOVE_SPEED_ADDITION", {"Flat", "Addition"}),
     "PickupRange": ("PICKUP_RANGE", {"Flat"}),
     "Luck": ("LUCK", {"Flat"}),

@@ -187,7 +187,7 @@ static void enemies_spawn_around_the_player_inside_the_edge(void)
     bool alive[COMBAT_CAPACITY] = {0};
     unsigned seen = 0;
     for (unsigned tick = 0; tick < 30 * COMBAT_HZ; ++tick) {
-        game.health = 6;
+        game.health = game.max_health;
         walk(0, 0, 1);
         for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
             const CombatEnemy *enemy = &game.enemies[i];

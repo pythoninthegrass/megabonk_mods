@@ -4,6 +4,7 @@ title: Apply offensive stats and the stock XP curve in the Vita preview
 status: To Do
 assignee: []
 created_date: '2026-12-27T21:21:53Z'
+updated_date: '2026-12-28T06:22:56Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -40,3 +41,9 @@ Crit, knockback and most size, duration and projectile modifiers have no effect,
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The preview's Forest Stage 1 and Stage 2 bosses keep graybox health of 8 and 20 starting weapon hits, a maintainer-accepted exception to PC units. Their PC health (9,000 and 8,000) is not reachable with a starting weapon alone, so revisit it once offensive stats apply.
+<!-- SECTION:NOTES:END -->

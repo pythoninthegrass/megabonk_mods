@@ -43,7 +43,7 @@ static void revolver_table_has_all_six_upgrades(void)
     assert(!"no Revolver row");
 }
 
-static void sir_oofie_table_has_armor_that_the_preview_does_not_apply(void)
+static void sir_oofie_starts_with_the_armor_of_the_table(void)
 {
     for (unsigned i = 0; i < CONTENT_CHARACTERS_COUNT; ++i) {
         const ContentCharacter *character = &CONTENT_CHARACTERS[i];
@@ -55,7 +55,7 @@ static void sir_oofie_table_has_armor_that_the_preview_does_not_apply(void)
         assert(armor);
         UpgradeState state;
         upgrades_init(&state);
-        assert(upgrades_stat(&state, &COMBAT_SIR_OOFIE, (UpgradeStat)CONTENT_STAT_Armor) == 0);
+        assert(upgrades_stat(&state, &COMBAT_SIR_OOFIE, (UpgradeStat)CONTENT_STAT_Armor) > 0.16f);
         return;
     }
     assert(!"no Sir Oofie row");
@@ -89,6 +89,6 @@ static void revolver_offers_leave_crit_out(void)
 int main(void)
 {
     revolver_table_has_all_six_upgrades();
-    sir_oofie_table_has_armor_that_the_preview_does_not_apply();
+    sir_oofie_starts_with_the_armor_of_the_table();
     revolver_offers_leave_crit_out();
 }

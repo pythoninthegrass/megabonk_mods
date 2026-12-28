@@ -12,7 +12,6 @@ static Combat flat_run(const CombatCharacter *character)
     combat_start_forest_as(&game, 495261, character);
     memset(game.enemies, 0, sizeof game.enemies);
     game.live = 0;
-    game.health = 6;
     game.shield = 0;
     game.harness.spawns_off = true;
     for (int cell = 0; cell < FOREST_CELLS; ++cell)
@@ -57,7 +56,7 @@ static void walking_off_a_raised_cell_lowers_the_player(void)
     assert(forest_cell(game.player.x, game.player.z) >= lower);
     assert(airborne);
     assert(game.player_height == ground(&game) && game.player_height == 0 && game.player_velocity == 0);
-    assert(game.health == 6 && game.phase == COMBAT_PLAY);
+    assert(game.health == 150 && game.phase == COMBAT_PLAY);
 }
 
 static void a_higher_neighbor_still_blocks_the_walk(void)
@@ -187,15 +186,15 @@ static float drop_and_return_impact_speed(Combat *game, float drop)
     return impact * COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT;
 }
 
-static void a_long_fall_costs_hits_by_the_stock_damage(void)
+static void a_long_fall_costs_the_stock_damage_less_armor(void)
 {
     Combat game = flat_run(&COMBAT_SIR_OOFIE);
     stand_on(&game, 7 * FOREST_SIDE + 7, 0);
     const float speed = drop_and_return_impact_speed(&game, 40);
     const unsigned points = combat_fall_damage_points(speed, &COMBAT_SIR_OOFIE);
     assert(points > 0);
-    const unsigned hits = (unsigned)lroundf(points * 6 / 100.0f);
-    assert(hits >= 1 && game.health == 6 - hits && game.phase == COMBAT_PLAY);
+    const float taken = (1 - upgrades_stat(&game.upgrades, game.character, STAT_ARMOR)) * points;
+    assert(game.health == (unsigned)(150 - taken) && game.phase == COMBAT_PLAY);
 }
 
 static void a_short_terrace_drop_costs_nothing(void)
@@ -203,16 +202,16 @@ static void a_short_terrace_drop_costs_nothing(void)
     Combat game = flat_run(&COMBAT_SIR_OOFIE);
     stand_on(&game, 7 * FOREST_SIDE + 7, 0);
     const float speed = drop_and_return_impact_speed(&game, 4);
-    assert(combat_fall_damage_points(speed, &COMBAT_SIR_OOFIE) == 0 && game.health == 6);
+    assert(combat_fall_damage_points(speed, &COMBAT_SIR_OOFIE) == 0 && game.health == 150);
 }
 
-static void shield_absorbs_fall_damage_before_health(void)
+static void a_shield_takes_the_whole_fall(void)
 {
     Combat game = flat_run(&COMBAT_SIR_OOFIE);
     stand_on(&game, 7 * FOREST_SIDE + 7, 0);
     game.shield = 1;
     drop_and_return_impact_speed(&game, 40);
-    assert(game.shield == 0 && game.health == 5);
+    assert(game.shield == 0 && game.health == 150);
 }
 
 static void a_fall_never_takes_the_last_health(void)
@@ -230,7 +229,7 @@ static void an_active_hit_cooldown_refuses_fall_damage(void)
     stand_on(&game, 7 * FOREST_SIDE + 7, 0);
     game.hit_cooldown = COMBAT_HZ * 10;
     drop_and_return_impact_speed(&game, 40);
-    assert(game.health == 6 && game.shield == 0);
+    assert(game.health == 150 && game.shield == 0);
 }
 
 static void an_invulnerable_player_takes_no_fall_damage(void)
@@ -239,7 +238,7 @@ static void an_invulnerable_player_takes_no_fall_damage(void)
     stand_on(&game, 7 * FOREST_SIDE + 7, 0);
     game.harness.invulnerable = true;
     drop_and_return_impact_speed(&game, 40);
-    assert(game.health == 6);
+    assert(game.health == 150);
 }
 
 static void a_landing_on_a_ramp_is_exempt(void)
@@ -249,7 +248,7 @@ static void a_landing_on_a_ramp_is_exempt(void)
     game.forest.tiles[cell].ramp_x = 1;
     stand_on(&game, cell, 0);
     drop_and_return_impact_speed(&game, 40);
-    assert(game.health == 6);
+    assert(game.health == 150);
 }
 
 static void a_teleport_in_mid_air_lands_without_damage(void)
@@ -259,9 +258,9 @@ static void a_teleport_in_mid_air_lands_without_damage(void)
     game.player_height = 100;
     game.player_velocity = -0.4f;
     assert(combat_harness_teleport(&game, (CombatVec){forest_center_x(8 * FOREST_SIDE + 8), forest_center_z(8 * FOREST_SIDE + 8)}));
-    assert(game.player_height == ground(&game) && game.player_velocity == 0 && game.health == 6);
+    assert(game.player_height == ground(&game) && game.player_velocity == 0 && game.health == 150);
     combat_tick(&game, (CombatInput){0});
-    assert(game.health == 6);
+    assert(game.health == 150);
 }
 
 static void cl4nk_takes_half_the_damage_of_the_same_fall(void)
@@ -285,9 +284,9 @@ int main(void)
     every_layout_stays_traversable_from_spawn_to_shrine();
     the_map_edge_still_blocks_walking_jumping_and_falling();
     fall_damage_follows_the_stock_formula();
-    a_long_fall_costs_hits_by_the_stock_damage();
+    a_long_fall_costs_the_stock_damage_less_armor();
     a_short_terrace_drop_costs_nothing();
-    shield_absorbs_fall_damage_before_health();
+    a_shield_takes_the_whole_fall();
     a_fall_never_takes_the_last_health();
     an_active_hit_cooldown_refuses_fall_damage();
     an_invulnerable_player_takes_no_fall_damage();

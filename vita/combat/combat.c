@@ -45,6 +45,90 @@ static const float BASE_INTERVAL = 18;
 static const float PICKUP_UNITS_PER_STAT = 0.15f;
 static const unsigned MIN_INTERVAL = 6;
 
+#ifdef COMBAT_OFFLINE
+enum { SHIELD_DELAY_TICKS = 6 * COMBAT_HZ, MAX_VITAL = 50000, MAX_REGEN_PER_MINUTE = 3000 };
+
+// PlayerHealth.Heal: whole points only, and nothing at full health or after death.
+static void heal(Combat *game, float amount)
+{
+    const float total = amount + game->heal_leftover;
+    const unsigned whole = (unsigned)total;
+    game->heal_leftover = total - whole;
+    if (game->health > 0 && game->health < game->max_health)
+        game->health = game->max_health - game->health > whole ? game->health + whole : game->max_health;
+}
+
+// PlayerHealth.UpdateMaxValues, with OnLevelUp's flat MaxHealth bonus equal to the level.
+static void update_vitals(Combat *game)
+{
+    const float level_bonus = game->level > 1 ? game->level : 0;
+    const float health = upgrades_stat(&game->upgrades, game->character, STAT_MAX_HEALTH) + level_bonus;
+    const float shield = upgrades_stat(&game->upgrades, game->character, STAT_SHIELD);
+    const float regen = upgrades_stat(&game->upgrades, game->character, STAT_HEALTH_REGEN);
+    const unsigned previous = game->max_health;
+    game->max_health = (unsigned)fminf(MAX_VITAL, fmaxf(1, health));
+    game->max_shield = (unsigned)fminf(MAX_VITAL, fmaxf(0, shield));
+    game->health = game->health < game->max_health ? game->health : game->max_health;
+    game->shield = fminf(game->shield, game->max_shield);
+    if (game->max_health > previous)
+        heal(game, game->max_health - previous);
+    if (regen != game->health_regen) {
+        game->health_regen = regen;
+        game->regen_ticks = 0;
+    }
+}
+
+// PlayerHealth.Tick: stolen health, then regeneration, then the shield.
+static void tick_vitals(Combat *game)
+{
+    if (game->lifesteal_pending > 0) {
+        heal(game, game->lifesteal_pending);
+        game->lifesteal_pending = 0;
+    }
+    const float regen = fabsf(game->health_regen);
+    const unsigned per_minute = (unsigned)fminf(regen, MAX_REGEN_PER_MINUTE);
+    if (per_minute) {
+        const float interval = 60.0f * COMBAT_HZ / per_minute;
+        if (++game->regen_ticks >= interval) {
+            game->regen_ticks -= interval;
+            game->regen_value += regen / per_minute;
+            const float whole = floorf(game->regen_value);
+            game->regen_value -= whole;
+            heal(game, whole);
+        }
+    }
+    if (game->run_ticks >= game->shield_ready_tick && game->shield < game->max_shield)
+        game->shield = fminf(game->max_shield, game->shield + fmaxf(2.5f * game->health_regen, 25) / COMBAT_HZ);
+}
+
+// DamageUtility.GetPlayerDamage then PlayerHealth.Damage: evasion, armor, then a shield takes the whole hit.
+static void damage_player(Combat *game, float damage, bool evadable)
+{
+    if (evadable && upgrades_rng_unit(&game->defense_rng) <=
+                        upgrades_stat(&game->upgrades, game->character, STAT_EVASION))
+        return;
+    const float armor = upgrades_stat(&game->upgrades, game->character, STAT_ARMOR);
+    const float reduced = fmaxf(1, (1 - armor) * damage);
+    game->shield_ready_tick = game->run_ticks + SHIELD_DELAY_TICKS;
+    if (game->shield > 0)
+        game->shield = floorf(fmaxf(0, game->shield - reduced));
+    else
+        game->health = (unsigned)fmaxf(0, game->health - reduced);
+    if (!game->health)
+        game->phase = COMBAT_DEFEAT;
+}
+
+// PlayerHealth.OnEnemyDamaged: the whole part of Lifesteal, plus one on a roll of the fraction.
+static void steal_health(Combat *game)
+{
+    const float lifesteal = upgrades_stat(&game->upgrades, game->character, STAT_LIFESTEAL);
+    if (lifesteal <= 0 || game->health >= game->max_health)
+        return;
+    const float whole = floorf(lifesteal);
+    game->lifesteal_pending += whole + (upgrades_rng_unit(&game->defense_rng) < lifesteal - whole);
+}
+#endif
+
 static void refresh_stats(Combat *game)
 {
     const float attack_speed = upgrades_stat(&game->upgrades, game->character, STAT_ATTACK_SPEED);
@@ -52,6 +136,9 @@ static void refresh_stats(Combat *game)
     game->interval = interval < MIN_INTERVAL ? MIN_INTERVAL : interval;
     const float radius = upgrades_stat(&game->upgrades, game->character, STAT_PICKUP_RANGE) * PICKUP_UNITS_PER_STAT;
     game->pickup_radius_squared = radius * radius;
+#ifdef COMBAT_OFFLINE
+    update_vitals(game);
+#endif
 }
 
 static void initialize(Combat *game)
@@ -68,6 +155,11 @@ static void initialize(Combat *game)
     game->rng.state = seed;
     upgrades_init(&game->upgrades);
     refresh_stats(game);
+#ifdef COMBAT_OFFLINE
+    game->health = game->max_health;
+    game->defense_rng.state = seed ^ 0x5bd1e995u;
+    game->shield_ready_tick = SHIELD_DELAY_TICKS;
+#endif
 }
 
 void combat_seed(Combat *game, uint32_t seed)
@@ -129,8 +221,8 @@ static void update_routes(Combat *game)
 static const float PLAYER_GRAVITY = 0.002933f;
 
 enum { BASE_JUMP_HEIGHT = 7, FALL_HIT_COOLDOWN = 9 };
-// Stock fall damage thresholds in PC units per second, and the PC damage points a full health bar of 6 hits spans.
-static const float FALL_MIN_SPEED = 30, FALL_MAX_SPEED = 140, HEALTH_PER_DAMAGE_POINT = 6 / 100.0f;
+// Stock fall damage thresholds in PC units per second.
+static const float FALL_MIN_SPEED = 30, FALL_MAX_SPEED = 140;
 
 // The PC launch speed is twice the JumpHeight stat, in PC units per second.
 float combat_jump_speed(const CombatCharacter *character)
@@ -182,7 +274,7 @@ unsigned combat_fall_damage_points(float speed, const CombatCharacter *character
     return (unsigned)(base - (int)(character->fall_damage_reduction * (float)base));
 }
 
-// Shield absorbs first, health never drops below 1, and a hit cooldown or the harness flag refuses the damage.
+// OnPlayerLanded never takes the last health point; a hit cooldown or the harness flag refuses the damage.
 static void apply_fall_damage(Combat *game, float world_speed)
 {
     if (on_slope(game) || game->hit_cooldown)
@@ -192,14 +284,13 @@ static void apply_fall_damage(Combat *game, float world_speed)
         return;
 #endif
     const float speed = world_speed * COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT;
-    unsigned hits = (unsigned)lroundf(combat_fall_damage_points(speed, game->character) * HEALTH_PER_DAMAGE_POINT);
-    if (!hits)
+    unsigned points = combat_fall_damage_points(speed, game->character);
+    if ((int)game->health - (int)points < 2)
+        points = game->health - 1;
+    if (!points)
         return;
     game->hit_cooldown = FALL_HIT_COOLDOWN;
-    const unsigned absorbed = hits < game->shield ? hits : game->shield;
-    game->shield -= absorbed;
-    hits -= absorbed;
-    game->health -= hits < game->health - 1 ? hits : game->health - 1;
+    damage_player(game, points, true);
 }
 
 enum { EDGE_RETURN_TICKS = 2 * COMBAT_HZ };
@@ -278,7 +369,9 @@ static void set_run_enemy(Combat *game, unsigned slot, CombatVec position, float
 {
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
+#ifndef COMBAT_OFFLINE
         hp = (unsigned)lroundf(hp * game->character->weapon.damage);
+#endif
         game->forest_enemy_id[slot] = ++game->forest_enemy_serial;
     }
 #endif
@@ -323,11 +416,11 @@ CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsign
 #ifdef COMBAT_OFFLINE
 typedef struct {
     unsigned seconds;
-    float cost, hp, speed;
+    float cost, speed;
 } GraveyardCard;
 
 #define GRAVEYARD_CARD(id) {CONTENT_ENEMY_##id##_SPAWN_AFTER, CONTENT_ENEMY_##id##_CREDIT_COST, \
-    CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_SPEED}
+    CONTENT_ENEMY_##id##_SPEED}
 
 static const GraveyardCard GRAVEYARD_CARDS[COMBAT_ENEMY_KIND_COUNT] = {
     [COMBAT_ENEMY_GHOST] = GRAVEYARD_CARD(Ghost),
@@ -340,6 +433,35 @@ static const GraveyardCard GRAVEYARD_CARDS[COMBAT_ENEMY_KIND_COUNT] = {
     [COMBAT_ENEMY_GHOST_PURPLE] = GRAVEYARD_CARD(GhostPurple),
     [COMBAT_ENEMY_GHOST_RED] = GRAVEYARD_CARD(GhostRed),
 };
+
+typedef struct {
+    unsigned hp, damage;
+} EnemyBase;
+
+#define BASE(id) {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE}
+// EnemyData health and damage by kind; bosses and encounters take theirs from their slot.
+static const EnemyBase ENEMY_BASE[COMBAT_ENEMY_KIND_COUNT] = {
+    [COMBAT_ENEMY_NORMAL] = BASE(Goblin),
+    [COMBAT_ENEMY_GOBLIN_STRONG] = BASE(GoblinStrong),
+    [COMBAT_ENEMY_GHOST] = BASE(Ghost),
+    [COMBAT_ENEMY_GREATER_GHOST] = BASE(GreaterGhost),
+    [COMBAT_ENEMY_GHOST_PURPLE] = BASE(GhostPurple),
+    [COMBAT_ENEMY_GHOST_RED] = BASE(GhostRed),
+    [COMBAT_ENEMY_MUMMY] = BASE(Mummy),
+    [COMBAT_ENEMY_SCORPION] = BASE(Scorpion),
+    [COMBAT_ENEMY_SKELETON_KING] = BASE(CalciumDad),
+    [COMBAT_ENEMY_GHOSTHAM] = BASE(Ghostham),
+    [COMBAT_ENEMY_ZOMBIE] = BASE(Zombie),
+    [COMBAT_ENEMY_HEAD] = BASE(Head),
+    [COMBAT_ENEMY_SKELETON] = BASE(Skeleton),
+    [COMBAT_ENEMY_GHOUL] = BASE(Ghoul),
+    [COMBAT_ENEMY_SKELETON_ARMORED] = BASE(ArmoredSkeleton),
+    [COMBAT_ENEMY_OVERTIME_GHOST] = BASE(GhostInvincible),
+    [COMBAT_ENEMY_MINIBOSS_GOLEM_SAND] = BASE(MinibossGolemSand),
+    [COMBAT_ENEMY_MINIBOSS_SCORPION] = BASE(MinibossScorpion),
+};
+// The graybox Forest stage 1 and 2 bosses hit as Ent1 and Ent2.
+static const unsigned FOREST_BOSS_DAMAGE[] = {CONTENT_ENEMY_Ent1_DAMAGE, CONTENT_ENEMY_Ent2_DAMAGE};
 
 typedef struct {
     unsigned hp, damage;
@@ -407,9 +529,14 @@ static const EncounterStats *encounter_stats(const Combat *game, unsigned slot)
     return NULL;
 }
 
-static float pc_hp_in_base_hits(float hp)
+static unsigned contact_damage(const Combat *game, unsigned slot)
 {
-    return hp / GRAVEYARD_CARDS[COMBAT_ENEMY_GHOST].hp;
+    const EncounterStats *stats = encounter_stats(game, slot);
+    if (stats)
+        return stats->damage;
+    if (game->enemies[slot].kind == COMBAT_ENEMY_BOSS)
+        return FOREST_BOSS_DAMAGE[game->stage < 1 ? 0 : 1];
+    return ENEMY_BASE[game->enemies[slot].kind].damage;
 }
 
 static void tick_miniboss_timeline(Combat *game)
@@ -437,7 +564,7 @@ static void tick_miniboss_timeline(Combat *game)
         const unsigned pick = game->miniboss_pool == 3 ? upgrades_rng_below(&game->miniboss_rng, 2) :
                                                         game->miniboss_pool == 2;
         const CombatEnemyKind kind = pool[pick];
-        if (spawn_enemy(game, pc_hp_in_base_hits(TIMELINE_MINIBOSS_STATS[kind].hp), kind))
+        if (spawn_enemy(game, TIMELINE_MINIBOSS_STATS[kind].hp, kind))
             game->miniboss_pool &= ~(1u << pick);
     }
 }
@@ -463,7 +590,7 @@ static void draw_graveyard_card(Combat *game)
 
 static bool spawn_graveyard_enemy(Combat *game, CombatEnemyKind kind)
 {
-    return spawn_enemy(game, pc_hp_in_base_hits(GRAVEYARD_CARDS[kind].hp), kind);
+    return spawn_enemy(game, ENEMY_BASE[kind].hp, kind);
 }
 
 static void spawn_graveyard_ordinary(Combat *game)
@@ -510,9 +637,12 @@ static void spawn(Combat *game)
     else if (game->map == PROGRESS_MAP_GRAVEYARD) {
         spawn_graveyard_ordinary(game);
         return;
-    }
-#endif
+    } else if (game->spawn_index % 4 == 3)
+        kind = COMBAT_ENEMY_GOBLIN_STRONG;
+    spawn_enemy(game, ENEMY_BASE[kind].hp, kind);
+#else
     spawn_enemy(game, game->spawn_index % 4 == 3 ? 2 : 1, kind);
+#endif
 }
 
 static CombatEnemyKind ghost_kind(unsigned seconds)
@@ -535,11 +665,13 @@ static CombatEnemyKind swarm_kind(const Combat *game, unsigned seconds)
     return ghost_kind(seconds);
 }
 
+#ifndef COMBAT_OFFLINE
 static unsigned ghost_hp(unsigned seconds)
 {
     const float hp = ceilf(1.3f * exp2f(fminf(seconds / 30.0f, 20.0f)));
     return (unsigned)hp;
 }
+#endif
 
 static unsigned swarm_target(unsigned seconds)
 {
@@ -552,8 +684,16 @@ static void swarm_spawn(Combat *game)
 {
     const unsigned seconds = game->swarm_ticks / COMBAT_HZ;
     const unsigned target = swarm_target(seconds);
-    while (game->live < target && spawn_enemy(game, ghost_hp(seconds), swarm_kind(game, seconds)))
-        ;
+    while (game->live < target) {
+        const CombatEnemyKind kind = swarm_kind(game, seconds);
+#ifdef COMBAT_OFFLINE
+        const float hp = ENEMY_BASE[kind].hp;
+#else
+        const float hp = ghost_hp(seconds);
+#endif
+        if (!spawn_enemy(game, hp, kind))
+            break;
+    }
 }
 
 static void advance_stage_clock(Combat *game)
@@ -788,14 +928,8 @@ static void tick_lava(Combat *game)
     if (game->harness.invulnerable)
         return;
 #endif
-    const float hits = crypt->lava_damage * HEALTH_PER_DAMAGE_POINT + crypt->lava_hit_remainder;
-    const unsigned damage = (unsigned)fminf(floorf(hits), game->shield + game->health);
-    crypt->lava_hit_remainder = hits - floorf(hits);
-    const unsigned absorbed = damage < game->shield ? damage : game->shield;
-    game->shield -= absorbed;
-    game->health -= damage - absorbed;
-    if (!game->health)
-        game->phase = COMBAT_DEFEAT;
+    // Lava carries the BypassEvade flag.
+    damage_player(game, crypt->lava_damage, false);
 }
 
 static void tick_crypt(Combat *game)
@@ -859,8 +993,6 @@ void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *char
     game->miniboss_rng.state = seed ^ 0x9e3779b9u;
     game->tier = map == PROGRESS_MAP_GRAVEYARD ? 0 : tier < 2 ? tier : 2;
     game->character = character;
-    game->shield = (unsigned)lroundf(game->health * character->shield / 100);
-    game->health = game->health * combat_character_health(character) / 100;
     game->upgrades.level[UPGRADE_WIRELESS_DAGGER] = 0;
     UpgradeId weapon = UPGRADE_SWORD;
     if (character == &COMBAT_FOX)
@@ -869,6 +1001,7 @@ void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *char
         weapon = UPGRADE_REVOLVER;
     game->upgrades.level[weapon] = 1;
     refresh_stats(game);
+    game->health = game->max_health;
     if (map == PROGRESS_MAP_GRAVEYARD) {
         game->forest_active = true;
         game->forest_seed = seed & INT32_MAX;
@@ -1016,7 +1149,7 @@ static bool start_fight(Combat *game, unsigned index, CombatVec at, const Encoun
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->enemies[i].hp)
             continue;
-        set_run_enemy(game, i, at, pc_hp_in_base_hits(encounter->stats.hp), encounter->kind);
+        set_run_enemy(game, i, at, encounter->stats.hp, encounter->kind);
         game->fight_active = true;
         game->fight_slot = i;
         game->fight_index = index;
@@ -1115,6 +1248,8 @@ static void hit_enemy(Combat *game, unsigned target, unsigned damage)
         damage = scaled / 100;
         game->crypt.boss_damage_remainder = scaled % 100;
     }
+    if (damage != UINT32_MAX)
+        steal_health(game);
 #endif
     if (enemy->hp > damage) {
         enemy->hp -= damage;
@@ -1405,17 +1540,13 @@ static void chase(Combat *game)
                 continue;
 #endif
             game->hit_cooldown = COMBAT_HZ;
-            unsigned damage = 1;
 #ifdef COMBAT_OFFLINE
-            if (stats)
-                damage = (unsigned)lroundf(stats->damage * HEALTH_PER_DAMAGE_POINT);
-            const unsigned absorbed = damage < game->shield ? damage : game->shield;
-            game->shield -= absorbed;
-            damage -= absorbed;
-#endif
-            game->health -= damage < game->health ? damage : game->health;
+            damage_player(game, contact_damage(game, i), true);
+#else
+            game->health -= 1 < game->health ? 1 : game->health;
             if (!game->health)
                 game->phase = COMBAT_DEFEAT;
+#endif
         }
     }
 }
@@ -1431,6 +1562,8 @@ void combat_tick(Combat *game, CombatInput input)
     ++game->ticks;
 #ifdef COMBAT_OFFLINE
     ++game->run_ticks;
+    if (!game->benchmark)
+        tick_vitals(game);
     if (game->map == PROGRESS_MAP_GRAVEYARD && !game->benchmark && !game->boss_defeated &&
         game->ticks < combat_stage_ticks(game) && game->ticks % (60 * COMBAT_HZ) == 0)
         draw_graveyard_card(game);
@@ -1532,8 +1665,10 @@ static float boss_hp(const Combat *game)
     static const float STAGE_SCALE[] = {1, 2.5f};
     const EncounterStats *stats = stage_boss_stats(game);
     if (stats)
-        return pc_hp_in_base_hits(stats->hp);
-    return (unsigned)lroundf(COMBAT_OFFLINE_BOSS_HP * STAGE_SCALE[game->stage < 2 ? game->stage : 1]);
+        return stats->hp;
+    // The graybox Forest stage bosses stay sized in weapon hits until offensive stats apply.
+    const float hits = lroundf(COMBAT_OFFLINE_BOSS_HP * STAGE_SCALE[game->stage < 2 ? game->stage : 1]);
+    return lroundf(hits * game->character->weapon.damage);
 #else
     (void)game;
     return COMBAT_BOSS_HP;
@@ -1603,8 +1738,8 @@ bool combat_choose(Combat *game, unsigned choice)
     if (game->phase != COMBAT_UPGRADE || choice >= game->offer_count)
         return false;
     upgrades_apply(&game->upgrades, &game->offers[choice]);
-    refresh_stats(game);
     ++game->level;
+    refresh_stats(game);
     game->xp = 0;
     game->phase = COMBAT_PLAY;
     return true;

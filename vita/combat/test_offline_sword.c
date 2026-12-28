@@ -85,7 +85,7 @@ int main(void)
     combat_start_forest(&game, 495261);
     assert(strcmp(game.character->name, "Sir Oofie") == 0);
     assert(strcmp(game.character->weapon.name, "Sword") == 0);
-    assert(game.health == 9);
+    assert(game.health == 150);
     memset(game.enemies, 0, sizeof game.enemies);
     game.live = 3;
     game.enemies[0] = (CombatEnemy){{game.player.x + 1.0f, game.player.z}, 30, COMBAT_ENEMY_NORMAL};

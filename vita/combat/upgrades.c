@@ -318,9 +318,21 @@ float upgrades_stat(const UpgradeState *state, const CombatCharacter *character,
         flat += character->luck;
     else if (stat == STAT_EVASION)
         flat += character->evasion;
+    else if (stat == STAT_ARMOR)
+        flat += character->armor;
+    else if (stat == STAT_HEALTH_REGEN)
+        flat += character->health_regen;
+    else if (stat == STAT_LIFESTEAL)
+        flat += character->lifesteal;
     for (unsigned id = 0; id < UPGRADE_COUNT; ++id)
         if (upgrade_is_tome((UpgradeId)id) && state->level[id] && TOMES[id].tome.stat == stat)
             accumulate(TOMES[id].tome.type, state->tome_total[id], &flat, &addition, &multiplication);
     const float base = (unsigned)stat < sizeof BASE_STATS / sizeof *BASE_STATS ? BASE_STATS[stat] : 0;
-    return (base + flat) * (1 + addition) * multiplication;
+    const float value = (base + flat) * (1 + addition) * multiplication;
+    // CheckFinalValue's diminishing returns.
+    if (stat == STAT_ARMOR)
+        return value / (value + 0.75f) * 0.999f;
+    if (stat == STAT_EVASION)
+        return value / (value + 1) * 0.999f;
+    return value;
 }

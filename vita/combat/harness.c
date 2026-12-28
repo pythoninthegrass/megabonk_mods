@@ -101,6 +101,7 @@ static const char *enemy_name(CombatEnemyKind kind)
         [COMBAT_ENEMY_OVERTIME_GHOST] = "overtime-ghost",
         [COMBAT_ENEMY_MINIBOSS_GOLEM_SAND] = "miniboss-golem-sand",
         [COMBAT_ENEMY_MINIBOSS_SCORPION] = "miniboss-scorpion",
+        [COMBAT_ENEMY_GOBLIN_STRONG] = "enemy-strong",
     };
     return (unsigned)kind < COMBAT_ENEMY_KIND_COUNT && names[kind] ? names[kind] : "unknown";
 }
@@ -133,7 +134,7 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
 #endif
     out_format(out, "},");
 #ifdef COMBAT_OFFLINE
-    out_format(out, "\"tier\":%u,\"stage\":%u,\"shield\":%u,", game->tier, game->stage, game->shield);
+    out_format(out, "\"tier\":%u,\"stage\":%u,\"shield\":%u,", game->tier, game->stage, (unsigned)game->shield);
 #else
     out_format(out, "\"tier\":null,\"stage\":null,\"shield\":null,");
 #endif

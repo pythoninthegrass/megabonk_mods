@@ -513,6 +513,9 @@ static void lose_run(CombatView *view, Combat *game)
 {
     game->health = 1;
     game->shield = 0;
+#ifdef COMBAT_OFFLINE
+    game->max_shield = 0; // a recharging sliver of shield would take the whole hit
+#endif
     game->hit_cooldown = 0;
     game->enemies[free_enemy_slot(game)] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_MUMMY};
     CHECK(desktop_step(view, 17000));
@@ -963,6 +966,7 @@ int main(int argc, char **argv)
     CHECK(purchased.screen == SCREEN_RUN && game->character == &COMBAT_CL4NK && game->tier == 1);
     CHECK(!game->portal_open && !(purchased.progress.flags & FOREST_DESERT_QUEST));
     game->player = game->spawner;
+    game->shield = game->max_shield; // Ent1's contact kills CL4NK outright
     tap(&purchased, SDLK_e);
     CHECK(game->boss_spawned);
     defeat_boss(&purchased, game);

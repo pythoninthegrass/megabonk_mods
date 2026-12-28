@@ -14,7 +14,7 @@ static unsigned find_slot(const Combat *game, CombatEnemyKind kind)
 }
 
 // Clears every other enemy, leaves the one in slot at one hit point beside the player and ticks until it dies.
-static void defeat_slot(Combat *game, unsigned slot)
+static inline void defeat_slot(Combat *game, unsigned slot)
 {
     assert(slot < COMBAT_CAPACITY);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)

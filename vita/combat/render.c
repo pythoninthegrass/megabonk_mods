@@ -129,6 +129,7 @@ static const SpriteSlot enemy_sprites[] = {
     [COMBAT_ENEMY_OVERTIME_GHOST] = SPRITE_COUNT,
     [COMBAT_ENEMY_MINIBOSS_GOLEM_SAND] = SPRITE_COUNT,
     [COMBAT_ENEMY_MINIBOSS_SCORPION] = SPRITE_SCORPION,
+    [COMBAT_ENEMY_GOBLIN_STRONG] = SPRITE_NORMAL,
 };
 
 static const struct {
@@ -783,6 +784,10 @@ static unsigned enemy_color(const CombatEnemy *enemy)
     case COMBAT_ENEMY_MINIBOSS_GOLEM_SAND: return 0xffbc905b;
     case COMBAT_ENEMY_MINIBOSS_SCORPION: return 0xffaf5744;
     case COMBAT_ENEMY_OVERTIME_GHOST: return 0xffde68ed;
+#ifdef COMBAT_OFFLINE
+    case COMBAT_ENEMY_NORMAL: return 0xff4642f5;
+    case COMBAT_ENEMY_GOBLIN_STRONG: return 0xff6137d8;
+#endif
     default: return enemy->hp > 1 ? 0xff6137d8 : 0xff4642f5;
     }
 }
@@ -1177,7 +1182,7 @@ static void draw_ui(const Combat *game, const CombatView *view)
                 draw_sprite(&sprites[weapon], 550, 26, 24, 24);
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.86f,
                                  "HP %u  SH %u   XP %d/%d   LV %u   %s   %sT%u-%u%s   Silver %u",
-                                 game->health, game->shield, game->xp, COMBAT_XP_PER_LEVEL, game->level,
+                                 game->health, (unsigned)game->shield, game->xp, COMBAT_XP_PER_LEVEL, game->level,
                                  game->character->weapon.name,
                                  game->map == PROGRESS_MAP_FOREST ? "" : map_tag(game->map), game->tier + 1, game->stage + 1,
                                  game->final_boss ? " FINAL" : "", game->silver);

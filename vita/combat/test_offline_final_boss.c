@@ -130,9 +130,9 @@ static void final_arena_boss_has_the_stage_three_boss_health(void)
 {
     Combat game = {0};
     unsigned boss = enter_final_arena_from_stage_three(&game, &COMBAT_SIR_OOFIE);
-    assert(game.enemies[boss].hp == 11000);
+    assert(game.enemies[boss].hp == 10000);
     boss = enter_final_arena_from_stage_three(&game, &COMBAT_CL4NK);
-    assert(game.enemies[boss].hp == 5000);
+    assert(game.enemies[boss].hp == 10000);
 }
 
 static void final_arena_boss_walks_at_the_stage_three_boss_speed(void)
@@ -146,7 +146,7 @@ static void final_arena_boss_walks_at_the_stage_three_boss_speed(void)
     assert(fabsf(walked - 3.0f / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT)) < 0.0001f);
 }
 
-static void final_arena_boss_contact_costs_one_hit(void)
+static void final_arena_boss_contact_costs_its_damage_less_armor(void)
 {
     Combat game = {0};
     const unsigned boss = enter_final_arena_from_stage_three(&game, &COMBAT_SIR_OOFIE);
@@ -155,7 +155,7 @@ static void final_arena_boss_contact_costs_one_hit(void)
     game.shield = 0;
     const unsigned health = game.health;
     combat_tick(&game, (CombatInput){0});
-    assert(health - game.health == 1);
+    assert(game.health == (unsigned)(health - (1 - upgrades_stat(&game.upgrades, game.character, STAT_ARMOR)) * 22));
 }
 
 static void earlier_stage_bosses_keep_graybox_health(void)
@@ -179,7 +179,7 @@ int main(void)
 {
     final_arena_boss_has_the_stage_three_boss_health();
     final_arena_boss_walks_at_the_stage_three_boss_speed();
-    final_arena_boss_contact_costs_one_hit();
+    final_arena_boss_contact_costs_its_damage_less_armor();
     earlier_stage_bosses_keep_graybox_health();
     final_stage_portal_is_usable_on_arrival();
     final_arena_keeps_the_run_progress();
