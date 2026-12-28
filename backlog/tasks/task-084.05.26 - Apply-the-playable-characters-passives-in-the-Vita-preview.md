@@ -1,9 +1,10 @@
 ---
 id: TASK-084.05.26
 title: Apply the playable characters' passives in the Vita preview
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-28T14:49:11Z'
+updated_date: '2026-12-28T14:55:03Z'
 labels:
   - ps-vita
 dependencies: []
@@ -22,16 +23,28 @@ Sir Oofie, Fox and CL4NK play without their PC passives (Reinforced, RngBlessing
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Each of the three playable characters' passive changes play as the pinned build does, with host fixtures written red first
-- [ ] #2 Passive parameters come from the generated content tables, not hand-written literals
-- [ ] #3 Forest-only, combat, profile and benchmark builds keep their behavior
-- [ ] #4 docs/vita-offline.md states each passive's formula and what is still not applied
+- [x] #1 Each of the three playable characters' passive changes play as the pinned build does, with host fixtures written red first
+- [x] #2 Passive parameters come from the generated content tables, not hand-written literals
+- [x] #3 Forest-only, combat, profile and benchmark builds keep their behavior
+- [x] #4 docs/vita-offline.md states each passive's formula and what is still not applied
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
 - [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Branch feat/vita-offline-passives, stacked on feat/vita-offline-offense. Read the three OnLevelup methods from the pinned build, write failing host fixtures, emit the per-level values from the table generator, apply them in upgrades_stat for the offline build only, and compare before/after traces of the other builds.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Implemented. 3,609 tests pass, 1 skipped, 1 expected failure; combat, profile and Forest traces are identical before and after; offline desktop checks and VPK build pass. task check fails only at the pre-existing deno lint errors. No screen change, so no Vita3K run. Not merged.
+<!-- SECTION:NOTES:END -->
