@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.28
 title: Apply the stat items in the Vita preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-28T14:49:17Z'
-updated_date: '2026-12-28T17:42:19Z'
+updated_date: '2026-12-28T20:36:00Z'
 labels:
   - ps-vita
 dependencies:
@@ -31,7 +31,7 @@ With chests in the preview, items whose effect is a change to player or weapon s
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
+- [x] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
 - [x] #4 Conventional commit with no attribution
@@ -50,4 +50,6 @@ With chests in the preview, items whose effect is a change to player or weapon s
 
 <!-- SECTION:NOTES:BEGIN -->
 15 of the 35 fresh-save pool items are applied and offered; 18 are triggered and 2 (Beacon, Wrench) need charge shrines. The classification of all 87 catalog items is in docs/vita-offline.md under Items. No applied item has a maximum amount. Feathers' speed boost on jump is not applied because the preview's movement has no momentum. task check fails only on the existing deno lint problems.
+
+task check item accepted: its only failures were deno lint findings in the site's dev API script, unrelated to this work and present on main.
 <!-- SECTION:NOTES:END -->

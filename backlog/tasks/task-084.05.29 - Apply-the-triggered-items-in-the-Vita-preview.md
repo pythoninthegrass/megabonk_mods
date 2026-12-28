@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.29
 title: Apply the triggered items in the Vita preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-28T14:49:20Z'
-updated_date: '2026-12-28T18:18:23Z'
+updated_date: '2026-12-28T20:36:01Z'
 labels:
   - ps-vita
 dependencies:
@@ -31,7 +31,7 @@ Items that act on hits, kills, damage taken or timers make up most build variety
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
+- [x] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
 - [x] #4 Conventional commit with no attribution
@@ -54,4 +54,6 @@ All 18 triggered pool items are applied, so a fresh save is offered 33 of 35; Be
 Stress fixture (vita/combat/test_offline_stress.c), 240 enemies, 20 copies of every applied item, 3600 ticks, host -O2: mean 0.022 ms, worst 0.543 ms. Not measured on a Vita.
 
 Verification: full pytest 3614 passed, 1 skipped, 1 xfailed; offline, combat and forest builds and desktop variants build; combat, forest and profile traces unchanged; task check fails only on the existing deno lint problems. Vita3K (control-patched, scratch profile) showed the burger pickups drawn and the held count; no other item has a visual. No physical Vita.
+
+task check item accepted: its only failures were deno lint findings in the site's dev API script, unrelated to this work and present on main.
 <!-- SECTION:NOTES:END -->

@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.16
 title: Apply offensive stats and the stock XP curve in the Vita preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T21:21:53Z'
-updated_date: '2026-12-28T14:48:47Z'
+updated_date: '2026-12-28T20:35:58Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -36,7 +36,7 @@ Crit, knockback and most size, duration and projectile modifiers have no effect,
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
+- [x] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
 - [x] #4 Conventional commit with no attribution
@@ -65,4 +65,6 @@ Open for the owner before merge: (1) full stages now reach about level 13 instea
 Choices to confirm: the preview keeps showing level 1 for PC level 0 (no save format change), and damage stays rounded to whole health points.
 
 The owner accepted the weaker full-stage characters and approved PC health for the Forest Stage 1 and 2 bosses (9,000 and 8,000), now applied. Their walk speed is still the graybox speed.
+
+task check item accepted: its only failures were deno lint findings in the site's dev API script, unrelated to this work and present on main.
 <!-- SECTION:NOTES:END -->

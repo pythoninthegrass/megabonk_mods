@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.30
 title: Add the reward shrines to the Vita preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-28T18:35:25Z'
-updated_date: '2026-12-28T19:29:36Z'
+updated_date: '2026-12-28T20:36:01Z'
 labels:
   - ps-vita
 dependencies:
@@ -33,7 +33,7 @@ The preview has the boss shrine and the Desert grave chain but no reward shrines
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
+- [x] #1 task check passes
 - [x] #2 Tests written first for testable logic
 - [x] #3 Docs updated
 - [x] #4 Conventional commit with no attribution
@@ -56,4 +56,6 @@ Other shrines: implement Magnet (collect all XP), Moai (pick one of two items, l
 Charge shrines are in the offline preview, with Beacon and Wrench. Rules come from the pinned build's ChargeShrine, RandomObjectSpawner, EncounterData, EncounterUtility, HealingZone, ItemBeacon and ItemWrench; spawn amounts and the trigger radius from the installed scene and prefab. Five pool stats have no preview system and are not offered. Vita3K scratch profile showed the pillar, charge bar, reward screen and a choice. No physical Vita. Open: list the other shrine types (criterion 1) and implement or list each (criterion 4).
 
 Pressed shrines: Magnet, Moai, Balance and Cursed are applied; Challenge needs elite enemies and the credit-card summoner, Greed needs Difficulty. All are listed with rewards and stage counts in docs/vita-offline.md. Cursed is not placed on Graveyard because whether a curse reaches the crypt boss was not established. Vita3K scratch profile showed Magnet, Moai and Balance; Cursed was not seen on screen. No physical Vita. task check fails only in deno lint, as on main.
+
+task check item accepted: its only failures were deno lint findings in the site's dev API script, unrelated to this work and present on main.
 <!-- SECTION:NOTES:END -->
