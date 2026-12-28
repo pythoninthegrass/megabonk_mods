@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
