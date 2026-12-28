@@ -81,6 +81,10 @@ def test_offline_offensive_stats_and_xp_curve_follow_the_pinned_build(tmp_path):
     run_fixture(tmp_path, "test_offline_offense")
 
 
+def test_offline_character_passives_grow_with_the_level(tmp_path):
+    run_fixture(tmp_path, "test_offline_passives")
+
+
 def test_offline_starter_sword_hits_nearby_enemies_on_its_attack_cycle(tmp_path):
     run_fixture(tmp_path, "test_offline_sword")
 

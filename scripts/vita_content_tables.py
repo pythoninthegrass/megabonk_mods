@@ -172,6 +172,10 @@ def character_defines(key, row):
         totals[suffix] += value
     totals["MAX_HEALTH_FLAT"] = int(totals["MAX_HEALTH_FLAT"])
     totals["PRICE"] = int(row["price"])
+    for name, value in row.items():
+        if name.startswith("passive.dummyPassive.") and name.endswith("PerLevel"):
+            field = re.sub("([A-Z])", r"_\1", name.rsplit(".", 1)[1]).upper()
+            totals[f"PASSIVE_{field}"] = float(value)
     return [(f"CHARACTER_{key}_{suffix}", c_value(value)) for suffix, value in totals.items()]
 
 

@@ -323,6 +323,16 @@ static void accumulate(UpgradeModify type, float value, float *flat, float *addi
         *multiplication *= value;
 }
 
+static float passive_bonus(const UpgradeState *state, float per_level)
+{
+#ifdef COMBAT_OFFLINE
+    return per_level * state->pc_level;
+#else
+    (void)state;
+    return per_level;
+#endif
+}
+
 float upgrades_stat(const UpgradeState *state, const CombatCharacter *character, UpgradeStat stat)
 {
     float flat = 0, addition = 0, multiplication = 1;
@@ -335,15 +345,17 @@ float upgrades_stat(const UpgradeState *state, const CombatCharacter *character,
     else if (stat == STAT_PICKUP_RANGE)
         flat += character->pickup_range;
     else if (stat == STAT_LUCK)
-        flat += character->luck;
+        flat += character->luck + passive_bonus(state, character->luck_per_level);
     else if (stat == STAT_EVASION)
         flat += character->evasion;
     else if (stat == STAT_ARMOR)
-        flat += character->armor;
+        flat += character->armor + passive_bonus(state, character->armor_per_level);
     else if (stat == STAT_HEALTH_REGEN)
         flat += character->health_regen;
     else if (stat == STAT_LIFESTEAL)
         flat += character->lifesteal;
+    else if (stat == STAT_CRIT_CHANCE)
+        flat += passive_bonus(state, character->crit_chance_per_level);
     for (unsigned id = 0; id < UPGRADE_COUNT; ++id)
         if (upgrade_is_tome((UpgradeId)id) && state->level[id] && TOMES[id].tome.stat == stat)
             accumulate(TOMES[id].tome.type, state->tome_total[id], &flat, &addition, &multiplication);

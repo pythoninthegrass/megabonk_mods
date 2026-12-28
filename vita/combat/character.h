@@ -25,6 +25,8 @@ typedef struct {
     int max_health_flat;
     float shield, move_speed_addition, pickup_range, luck, evasion, jump_height, fall_damage_reduction;
     float armor, health_regen, lifesteal;
+    // What the passive adds per PC level.
+    float armor_per_level, luck_per_level, crit_chance_per_level;
     CombatWeapon weapon;
 } CombatCharacter;
 

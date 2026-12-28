@@ -5,7 +5,7 @@
 
 #include <assert.h>
 
-static unsigned find_slot(const Combat *game, CombatEnemyKind kind)
+static inline unsigned find_slot(const Combat *game, CombatEnemyKind kind)
 {
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
         if (game->enemies[i].hp && game->enemies[i].kind == kind)

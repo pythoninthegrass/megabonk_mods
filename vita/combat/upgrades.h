@@ -42,6 +42,10 @@ typedef struct {
     unsigned level[UPGRADE_COUNT];
     float tome_total[UPGRADE_COUNT];
     float weapon_flat[STAT_COUNT], weapon_addition[STAT_COUNT];
+#ifdef COMBAT_OFFLINE
+    // PlayerXp.level, which starts at 0 and drives the character passive.
+    unsigned pc_level;
+#endif
 } UpgradeState;
 
 typedef struct { uint32_t state; } UpgradeRng;

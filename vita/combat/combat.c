@@ -1261,6 +1261,17 @@ static void gain_xp(Combat *game, int amount)
     game->xp_banked = 0;
 #endif
     game->xp += amount;
+#ifdef COMBAT_OFFLINE
+    // AddXp raises the level for every level the XP pays before the first menu opens.
+    unsigned level = game->level;
+    for (int xp = game->xp;; ++level) {
+        const int cost = (int)(combat_xp_table(level) - combat_xp_table(level - 1));
+        if (xp < cost)
+            break;
+        xp -= cost;
+    }
+    game->upgrades.pc_level = level - 1;
+#endif
 }
 
 static void collect_xp(Combat *game)

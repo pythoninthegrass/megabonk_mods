@@ -178,7 +178,7 @@ def sample_catalog():
         ("Armor", "Flat", 0.15),
     )
     fox = {"eCharacter": "Fox", "isEnabled": True, "price": 8, "achievementRequirement.internalName": "a_clank"}
-    fox |= {"passive.ePassive": "RngBlessing"}
+    fox |= {"passive.ePassive": "RngBlessing", "passive.dummyPassive.luckPerLevel": 0.015}
     fox |= stat_rows(("PickupRange", "Flat", 4.0), ("Luck", "Flat", 0.15), ("JumpHeight", "Flat", 1.0))
     tome = {"eTome": "Agility", "isEnabled": True, "price": 0}
     tome |= {
@@ -289,6 +289,8 @@ def test_tables_header_carries_the_values_the_preview_plays():
         "CHARACTER_Fox_HEALTH_REGEN 0.0f",
         "CHARACTER_Fox_LIFESTEAL 0.0f",
         "CHARACTER_Fox_PRICE 8",
+        "CHARACTER_Fox_PASSIVE_LUCK_PER_LEVEL 0.015f",
+        "CHARACTER_SirOofie_PASSIVE_ARMOR_PER_LEVEL 0.01f",
         "WEAPON_Revolver_DAMAGE 5.0f",
         "WEAPON_Revolver_CRIT_CHANCE 0.05f",
         "WEAPON_Revolver_MAX_SIZE 4.0f",

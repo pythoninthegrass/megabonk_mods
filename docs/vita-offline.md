@@ -94,7 +94,7 @@ In an isolated Vita3K profile, Sir Oofie started from the character menu and wal
 
 1. In Forest Tier 1, approach the boss shrine and press Square (E). Defeating the boss completes CL4NK's quest and starts the grace period before the final swarm. There is no portal. End the run by dying after the boss kill to record the Tier 1 clear and open Tier 2.
 2. On the character screen press Triangle (B) to claim the quest's 2 silver once. Build up 14 silver for the purchase. The preview credits one silver on the first kill and then on the first kill after each 60 seconds of play, shortened by Silver Gain. These credits are banked on defeat. The preview simplifies the stock flying silver pickup and does not model the full quest or shop economy.
-3. Browse to CL4NK and press Square (E) to buy him for 14 silver. Once owned, select Forest Tier 2 and confirm with Cross (Enter). CL4NK starts with a Revolver and a 50-point shield that starts empty. He uses the preview's shared aimed-at-enemies projectile system; his stock passive and full weapon effects remain open.
+3. Browse to CL4NK and press Square (E) to buy him for 14 silver. Once owned, select Forest Tier 2 and confirm with Cross (Enter). CL4NK starts with a Revolver and a 50-point shield that starts empty. He uses the preview's shared aimed-at-enemies projectile system; his full weapon effects remain open.
 4. Summon and defeat the Stage 1 boss. Press Square (E) near the opened portal to enter Stage 2. The run keeps its character, level, XP, health, shield, kills, silver and upgrade state while regenerating the map and resetting stage-local enemies, drops and boss state. Arriving as CL4NK completes the Desert quest.
 
 The pinned Windows player marks a tier victory on its last stage boss event; the game-over handler records completion. The CL4NK quest has its own Forest Stage 1 boss trigger. The shipped character asset links that quest and the Revolver, and its serialized price of 8 is multiplied by 1.75 in the shipped purchase logic. Quest rewards are claimed separately from the purchase. The [Windows runtime portal checks](development.md#custom-tier-cap) confirm the Tier 1 no-portal rule and Tier 2 Stage 1 portal; the Tier 2 Stage 2 boss opens no portal. Native `LoadNextStage` stores the live inventory, including XP, health and owned equipment, and player spawn obtains it again. Exact stock shield and HP values immediately after portal arrival have not been measured in a live transition. The Forest-only title still uses its separate terminal portal. Every stage boss and the Forest final arena use shipped health and damage; see [encounter stats](#desert-and-graveyard-encounter-stats). The [stock Tier 3 last stage](#the-tier-3-last-stage) was established from native code and a harness load, not from a played run.
@@ -200,6 +200,16 @@ These formulas also come from the pinned build. A weapon stat is `(weapon base +
 
 The Precision, Knockback and Size tomes change these stats, and the Revolver offers all six of its upgrades. The Golden Tome is not offered because the preview has no gold. Damage is still rounded to whole health points, at least 1; the PC keeps fractions.
 
+### Character passives
+
+Each playable character's passive sets one flat player stat to its per-level value times the PC level, replacing the value from the level before (`PassiveAbility.SetStat`). The PC level starts at 0 and counts every level the collected XP pays, including levels whose menu has not opened yet, so a level-up menu already rolls with the new value. The per-level values come from the generated tables.
+
+| Character | Passive | Per level | Effect | Native source |
+| --- | --- | --- | --- | --- |
+| Sir Oofie | Reinforced | 0.01 | Armor, before diminishing returns | `PassiveAbilityReinforced.OnLevelup` |
+| Fox | RngBlessing | 0.015 | Luck, which shifts upgrade rarity | `PassiveAbilityRngBlessing.OnLevelup` |
+| CL4NK | CritHappens | 0.01 | Crit chance | `PassiveAbilityCritHappens.OnLevelup` |
+
 ### XP and levels
 
 `XpUtility.Init` builds a table of total XP per PC level: level 1 is 7, and each later level `i` adds `i^1.065 * 1.065 * 5 + 5` to a running float sum, which is rounded half to even. `PlayerXp` starts at level 0 and the preview shows that as level 1, so the cost of leaving preview level `L` is `table[L] - table[L - 1]`.
@@ -216,7 +226,7 @@ At the preview's spawn pace a run gains few levels. In the host build, with a pl
 
 - Enemy health and damage take no tier, stage, elapsed-time or Difficulty multiplier, and bosses take no boss or final-boss multiplier.
 - The Forest Stage 1 and Stage 2 bosses walk at the graybox enemy speed, not their PC speed.
-- Passives, items, gold and the XP gain stat are not applied. Thorns, overheal, damage reduction and Aegis are absent.
+- Items, gold and the XP gain stat are not applied. Passives of characters the preview cannot play are absent. Thorns, overheal, damage reduction and Aegis are absent.
 - Knockback resistance takes no time or Difficulty addition.
 - Contact timing is the preview's, as above.
 
