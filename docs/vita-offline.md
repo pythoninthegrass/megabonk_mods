@@ -244,7 +244,9 @@ On the Vita, Square opens a chest, Cross takes the item and Triangle leaves it; 
 
 ### Items
 
-A chest offers only items the preview can apply, 15 of the 35 a fresh save can find. Each copy stacks as the item's class in the pinned build does, and none of the 15 has a maximum amount. Because chests cannot roll the others, the rarity pools are narrower than the PC's; every legendary is a Giant Fork.
+A chest offers only items the preview can apply, 33 of the 35 a fresh save can find. Each copy stacks as the item's class in the pinned build does. Beacon and Wrench act on charge shrines, which the preview does not have, so they are not offered.
+
+The stat items:
 
 | Item | Per copy | Notes |
 | --- | --- | --- |
@@ -266,10 +268,37 @@ A chest offers only items the preview can apply, 15 of the 35 a fresh save can f
 
 Thorns answers an enemy hit that was not evaded, before the damage lands (`PlayerHealth.Retaliate`). The attacker takes the whole part of the stat, times the damage stat, with the player's crit chance, crit damage and Giant Fork.
 
-The other 20 items a fresh save can find are not offered:
+The triggered items. `n` is the number held, distances are PC units, base damage is 8 plus the PC level, and "item damage" takes the damage stat, crit, Giant Fork and Phantom Shroud's strike like any other hit.
 
-- Triggered, on hits, kills, damage taken or timers, and not implemented: Borgar, Bonker, Campfire, Cowards Cloak, Electric Plug, Glove Blood, Glove Lightning, Glove Power, Golden Glove, Golden Shield, Ice Cube, Mirror, Moldy Cheese, Overpowered Lamp, Phantom Shroud, Spicy Meatball, Unstable Transfusion and Za Warudo. Cowards Cloak and Phantom Shroud also have a flat stat part, which waits with them.
-- Unsatisfiable, for want of charge shrines: Beacon and Wrench.
+| Item | Trigger | Effect |
+| --- | --- | --- |
+| Borgar | A kill within 35 units, chance 0.02 + 0.01 per further copy | Leaves a burger for 30 s; walking over it heals the larger of 2n + 8 and 8% of maximum health. |
+| Bonker | A hit, chance 0.02 + 0.015 per further copy | Bonks for 20 (+10 per further copy) times the hit. The first four bonks of a tick also repeat the hit on everything within n + 6 units (at most 10). |
+| Campfire | 0.6 s within 1.75 units of one spot | +1100n health regeneration until the player leaves. |
+| Cowards Cloak | Taking damage | +0.05n move speed always; each of up to 2 stacks multiplies it by a further 0.3 for 0.5n + 2 s. |
+| Electric Plug | Every damage call, evaded or not | Item damage of 0.8 base (proc 0.5) to 6 + 4 per further copy enemies within 4 times size + 12 units. |
+| Glove Blood | A hit, 9 s after it last caught anything | Item damage of 3.15 base within 10 units, a bloodmark of n stacks, and 7.5% of maximum health healed per enemy. |
+| Glove Lightning | A hit on a living enemy, 10 s rest | Item damage of 3 base and a 3 s stun within 8 units. |
+| Glove Power | A hit, chance 0.08n / (0.08n + 0.5) | Item damage of 1.25 base and a heavy knockback within 5n + 10 units; rests 3.2 - 0.2n s, held to 0.2 to 1.5. |
+| Golden Glove | A kill | 0.15n more gold, the whole part certain and the rest a roll. |
+| Golden Shield | Taking damage, at most every 0.1 s | (6 + a fifth of the level, at most 20) gold a copy, set when the item is picked up, at the gold stat. |
+| Ice Cube | A hit, chance 0.2n / (0.2n + 0.5) | An ice hit of 0.4n times the damage, which freezes for 3 s on a 0.4n / (0.4n + 0.6) roll. |
+| Mirror | An enemy hit, once every 8 - n s (at least 4) | Takes the hit, returns 1 + 0.25n times it (times the damage stat) in a 60 degree cone 10 times size long, and gives 0.5 s of immunity. |
+| Moldy Cheese | A hit | 0.4n poison stacks, the whole part certain; each stack deals the damage stat (at least 1) every 0.5 s for 5 s. |
+| Overpowered Lamp | A hit | The on-hit items run once more a copy. |
+| Phantom Shroud | An evasion | +0.05n evasion always. For min(3 + 0.5 per further copy, 6) s: +0.5 (+0.15 per further copy) move speed, and +0.5 damage and +0.25 attack speed a stack up to 4n. The next hit is multiplied by 2 + 0.5 per further copy. |
+| Spicy Meatball | A hit, chance 0.25, at most 50 a tick | 0.65 of the hit to everything within size times (n + 3) units (1 to 8). |
+| Unstable Transfusion | A hit, chance 0.35n | A second roll decides the stacks. A bloodmark stack deals 0.75 base times the damage stat after 5 s, or at once when the total would finish the enemy. |
+| Za Warudo | Dying | Spent: full health and 15 s of stopped time, in which enemies hold still and the player takes no damage. |
+
+Chances marked "a hit" are multiplied by the attack's proc coefficient: the weapon's own, 1 for Thorns and Mirror, 0.5 for Electric Plug, and 0 for every other item's damage, so items do not set each other off beyond those. Debuffs tick on a shared half-second clock and the Duration stat lengthens them. An enemy takes at most 15 stuns or freezes, fading to none between 20 and 50 minutes of the final swarm. Overtime ghosts take no debuff.
+
+Where the preview stands in for something the build takes from scene data:
+
+- A burger is picked up at the same reach as an enemy's contact, and Campfire needs no flat ground.
+- Stunned and frozen enemies still hurt on contact.
+- The proc items answer a hit in a fixed order, not the order they were picked up.
+- Bosses can be stunned, frozen, poisoned and marked; no boss immunity was found in the debuff path.
 
 The remaining 52 catalog items need an unlock or are not in the normal pool, so a fresh save never meets them:
 
@@ -281,7 +310,7 @@ The remaining 52 catalog items need an unlock or are not in the normal pool, so 
 
 - Enemy health and damage take no tier, stage, elapsed-time or Difficulty multiplier, and bosses take no boss or final-boss multiplier.
 - The Forest Stage 1 and Stage 2 bosses walk at the graybox enemy speed, not their PC speed.
-- Only the [stat items](#items) are applied. Passives of characters the preview cannot play are absent. Overheal, damage reduction and Aegis are absent.
+- Of the items, only the [33 a fresh save can use](#items) are applied. Passives of characters the preview cannot play are absent. Overheal, damage reduction and Aegis are absent.
 - Knockback resistance takes no time or Difficulty addition.
 - Contact timing is the preview's, as above.
 
