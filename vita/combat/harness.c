@@ -126,6 +126,41 @@ static void write_enemy_counts(Out *out, const Combat *game)
 }
 
 #ifdef COMBAT_OFFLINE
+static void shrine_reward(const Combat *game, unsigned choice, char *out, unsigned size)
+{
+    const CombatShrineOffer *offer = &game->shrine_offers[choice];
+    upgrades_describe_reward(&(UpgradeModifier){offer->stat, offer->type, offer->value}, out, size);
+}
+
+static void write_shrines(Out *out, const Combat *game)
+{
+    out_format(out, "\"shrines\":%u,\"nextShrine\":", game->shrine_count);
+    unsigned next = 0;
+    while (next < game->shrine_count && game->shrines[next].completed)
+        ++next;
+    float charge = 0;
+    for (unsigned i = 0; i < game->shrine_count; ++i)
+        if (!game->shrines[i].completed)
+            charge = fmaxf(charge, game->shrines[i].progress);
+    if (next < game->shrine_count)
+        out_format(out, "[%.2f,%.2f]", game->shrines[next].position.x, game->shrines[next].position.z);
+    else
+        out_format(out, "null");
+    out_format(out, ",\"charge\":%.2f,\"shrineOffers\":", charge);
+    if (game->phase != COMBAT_SHRINE) {
+        out_format(out, "null,");
+        return;
+    }
+    out_format(out, "[");
+    for (unsigned i = 0; i < game->offer_count; ++i) {
+        char reward[64];
+        shrine_reward(game, i, reward, sizeof reward);
+        out_format(out, i ? "," : "");
+        out_string(out, reward);
+    }
+    out_format(out, "],");
+}
+
 static void write_loot(Out *out, const Combat *game)
 {
     out_format(out, "\"gold\":%u,\"chests\":%u,\"nextChest\":", (unsigned)game->gold, game->chest_count);
@@ -189,6 +224,7 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
 #endif
 #ifdef COMBAT_OFFLINE
     write_loot(out, game);
+    write_shrines(out, game);
 #endif
     write_encounter(out, game);
     write_enemy_counts(out, game);
@@ -620,6 +656,23 @@ static const char *handle_dismiss_levelup(const HarnessHost *host, const Args *a
         game->harness.assisted = true;
         out_format(out, "{\"dialogWasOpen\":true,\"chosen\":");
         out_string(out, item);
+        out_format(out, ",");
+        write_assisted(out, game);
+        out_format(out, "}");
+        return NULL;
+    }
+#endif
+#ifdef COMBAT_OFFLINE
+    if (game->phase == COMBAT_SHRINE) {
+        if ((unsigned long)choice >= game->offer_count)
+            return "choice is out of range; a shrine offers three rewards";
+        char reward[64];
+        shrine_reward(game, (unsigned)choice, reward, sizeof reward);
+        if (!combat_choose(game, (unsigned)choice))
+            return "the game refused the choice";
+        game->harness.assisted = true;
+        out_format(out, "{\"dialogWasOpen\":true,\"chosen\":");
+        out_string(out, reward);
         out_format(out, ",");
         write_assisted(out, game);
         out_format(out, "}");

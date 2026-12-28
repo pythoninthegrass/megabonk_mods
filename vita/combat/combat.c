@@ -197,6 +197,7 @@ static void initialize(Combat *game)
     game->offense_rng.state = seed ^ 0x27d4eb2fu;
     game->loot_rng.state = seed ^ 0x6c8e9cf5u;
     game->proc_rng.state = seed ^ 0x9e3779b9u;
+    game->shrine_rng.state = seed ^ 0x85ebca6bu;
     game->shield_ready_tick = SHIELD_DELAY_TICKS;
 #endif
 }
@@ -864,6 +865,7 @@ static void start_forest_map_with(Combat *game, uint32_t seed, unsigned initial_
     }
 #ifdef COMBAT_OFFLINE
     place_chests(game);
+    combat_place_shrines(game);
 #endif
     for (unsigned i = 0; i < initial_enemies; ++i)
         spawn(game);
@@ -1148,6 +1150,8 @@ static void enter_next_stage(Combat *game)
     ++game->stage;
     game->chest_count = 0;
     game->chests_placed = false;
+    game->shrine_count = 0;
+    game->shrines_placed = false;
     start_forest_map(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX);
 }
 
@@ -1176,6 +1180,8 @@ static void enter_final_arena(Combat *game)
     game->fight_active = false;
     game->chest_count = 0;
     game->chests_placed = false;
+    game->shrine_count = 0;
+    game->shrines_placed = false;
     game->phase = COMBAT_PLAY;
     start_forest_map_with(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX, 0);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -1263,6 +1269,24 @@ bool combat_next_encounter(const Combat *game, CombatVec *at)
     return false;
 }
 
+// A random point on the preview's own map, false when it is off the walkable ground.
+static bool random_spot(const Combat *game, UpgradeRng *rng, const int16_t reach[FOREST_CELLS], CombatVec *at)
+{
+    if (game->desert_active) {
+        const float half = desert_half_extent(&game->desert) * 0.95f;
+        at->x = (upgrades_rng_unit(rng) * 2 - 1) * half;
+        at->z = (upgrades_rng_unit(rng) * 2 - 1) * half;
+        return desert_inside(&game->desert, at->x, at->z) && desert_slope_degrees(&game->desert, at->x, at->z) <= 45;
+    }
+    const int cell = (int)upgrades_rng_below(rng, FOREST_CELLS);
+    if (reach[cell] < 0 && cell != game->forest.start)
+        return false;
+    *at = tile_center(cell);
+    at->x += (upgrades_rng_unit(rng) - 0.5f) * 5;
+    at->z += (upgrades_rng_unit(rng) - 0.5f) * 5;
+    return true;
+}
+
 static bool chest_spot_is_clear(const Combat *game, CombatVec at)
 {
     if (length_squared(subtract(at, game->spawner)) <= 64 || length_squared(subtract(at, game->player)) <= 64)
@@ -1290,24 +1314,52 @@ static void place_chests(Combat *game)
         forest_routes(&game->forest, game->forest.start, reach);
     for (unsigned attempt = 0; attempt < 4000 && game->chest_count < wanted; ++attempt) {
         CombatVec at;
-        if (game->desert_active) {
-            const float half = desert_half_extent(&game->desert) * 0.95f;
-            at.x = (upgrades_rng_unit(&game->loot_rng) * 2 - 1) * half;
-            at.z = (upgrades_rng_unit(&game->loot_rng) * 2 - 1) * half;
-            if (!desert_inside(&game->desert, at.x, at.z) || desert_slope_degrees(&game->desert, at.x, at.z) > 45)
-                continue;
-        } else {
-            const int cell = (int)upgrades_rng_below(&game->loot_rng, FOREST_CELLS);
-            if (reach[cell] < 0 && cell != game->forest.start)
-                continue;
-            at = tile_center(cell);
-            at.x += (upgrades_rng_unit(&game->loot_rng) - 0.5f) * 5;
-            at.z += (upgrades_rng_unit(&game->loot_rng) - 0.5f) * 5;
-        }
-        if (chest_spot_is_clear(game, at))
+        if (random_spot(game, &game->loot_rng, reach, &at) && chest_spot_is_clear(game, at))
             game->chests[game->chest_count++] =
                 (CombatChest){.position = at, .free = upgrades_rng_unit(&game->loot_rng) < 0.05f};
     }
+}
+
+// RandomObjectSpawner keeps each shrine 10 PC units from anything already placed.
+static bool shrine_spot_is_clear(const Combat *game, CombatVec at)
+{
+    const float apart = 10 / COMBAT_PC_UNITS_PER_WORLD_UNIT;
+    for (unsigned i = 0; i < game->shrine_count; ++i)
+        if (length_squared(subtract(at, game->shrines[i].position)) < apart * apart)
+            return false;
+    for (unsigned i = 0; i < game->chest_count; ++i)
+        if (length_squared(subtract(at, game->chests[i].position)) < apart * apart)
+            return false;
+    return chest_spot_is_clear(game, at);
+}
+
+void combat_place_shrines(Combat *game)
+{
+    if (game->shrines_placed || game->final_boss)
+        return;
+    game->shrines_placed = true;
+    const float multiplier = game->map == PROGRESS_MAP_GRAVEYARD ? CONTENT_MAP_Graveyard_SHRINE_MULTIPLIER :
+                             game->map == PROGRESS_MAP_DESERT ? CONTENT_MAP_Desert_SHRINE_MULTIPLIER :
+                                                                CONTENT_MAP_Forest_SHRINE_MULTIPLIER;
+    // RoundToInt, after Beacon's two extra shrines a copy.
+    const long stock = lrintf((float)(15 + 2 * game->items[ITEM_Beacon]) * multiplier);
+    const unsigned wanted = stock < SHRINE_CAPACITY ? (unsigned)stock : SHRINE_CAPACITY;
+    int16_t reach[FOREST_CELLS];
+    if (!game->desert_active)
+        forest_routes(&game->forest, game->forest.start, reach);
+    for (unsigned attempt = 0; attempt < 4000 && game->shrine_count < wanted; ++attempt) {
+        CombatVec at;
+        if (random_spot(game, &game->shrine_rng, reach, &at) && shrine_spot_is_clear(game, at))
+            game->shrines[game->shrine_count++] =
+                (CombatShrine){.position = at, .golden = upgrades_rng_unit(&game->shrine_rng) < 0.008f};
+    }
+}
+
+bool combat_within_reach(const Combat *game, CombatVec at, float radius)
+{
+    const CombatVec away = subtract(at, game->player);
+    const float rise = surface_at(game, at) - game->player_height, reach = radius / COMBAT_PC_UNITS_PER_WORLD_UNIT;
+    return length_squared(away) + rise * rise <= reach * reach;
 }
 
 int combat_nearby_chest(const Combat *game)
@@ -2030,6 +2082,7 @@ void combat_tick(Combat *game, CombatInput input)
 #ifdef COMBAT_OFFLINE
     triggers_tick(game);
     tick_crypt(game);
+    shrines_tick(game);
     if (game->phase != COMBAT_PLAY)
         return;
 #endif
@@ -2167,6 +2220,14 @@ bool combat_exit(Combat *game)
 
 bool combat_choose(Combat *game, unsigned choice)
 {
+#ifdef COMBAT_OFFLINE
+    if (game->phase == COMBAT_SHRINE && choice < game->offer_count) {
+        shrines_choose(game, choice);
+        refresh_stats(game);
+        game->phase = COMBAT_PLAY;
+        return true;
+    }
+#endif
     if (game->phase != COMBAT_UPGRADE || choice >= game->offer_count)
         return false;
     upgrades_apply(&game->upgrades, &game->offers[choice]);

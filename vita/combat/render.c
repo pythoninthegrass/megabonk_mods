@@ -851,6 +851,35 @@ static void draw_chests(Scene *scene, const Combat *game)
     }
 }
 
+// A pillar over its zone; a spent shrine is left as a stump, green if it heals.
+static void draw_shrines(Scene *scene, const Combat *game)
+{
+    if (game->crypt.area != CRYPT_OUTDOOR)
+        return;
+    for (unsigned i = 0; i < game->shrine_count; ++i) {
+        const CombatShrine *shrine = &game->shrines[i];
+        if (shrine->completed)
+            box(scene, shrine->position, 0, 0.45f, 0.45f, 0.3f, shrine->heals ? 0xff5ac850 : 0xff6a6a6a);
+        else
+            box(scene, shrine->position, 0, 0.45f, 2.2f, 0.45f, shrine->golden ? 0xff30d0ff : 0xffd08c50);
+    }
+}
+
+// The charge of the shrine furthest along.
+static void draw_charge(const Combat *game)
+{
+    float charge = 0;
+    for (unsigned i = 0; i < game->shrine_count; ++i)
+        if (!game->shrines[i].completed && game->shrines[i].progress > charge)
+            charge = game->shrines[i].progress;
+    if (charge <= 0)
+        return;
+    vita2d_draw_rectangle(330, 430, 300, 38, ink);
+    vita2d_pgf_draw_text(font, 346, 456, paper, 0.8f, "Charging shrine");
+    vita2d_draw_rectangle(500, 443, 114, 12, 0xff505050);
+    vita2d_draw_rectangle(500, 443, 114 * charge, 12, accent);
+}
+
 static void draw_burgers(Scene *scene, const Combat *game)
 {
     for (unsigned i = 0; i < BURGER_CAPACITY; ++i)
@@ -977,8 +1006,10 @@ static bool draw_world(const Combat *game, const CombatView *view)
     if (!game->benchmark)
         draw_spawner(&scene, game);
 #ifdef COMBAT_OFFLINE
-    if (!game->benchmark)
+    if (!game->benchmark) {
         draw_chests(&scene, game);
+        draw_shrines(&scene, game);
+    }
     draw_burgers(&scene, game);
 #endif
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -1208,6 +1239,19 @@ static void draw_ui(const Combat *game, const CombatView *view)
         vita2d_pgf_draw_textf(font, 228, 250, accent, 1, "%s   /   %s", item->name, rarity_names[item->rarity]);
         vita2d_pgf_draw_textf(font, 228, 290, paper, 0.90f, "Held: %u", game->items[game->offered_item]);
         vita2d_pgf_draw_text(font, 228, 340, paper, 0.90f, CONFIRM ": Take     " SECONDARY ": Leave");
+    } else if (game->phase == COMBAT_SHRINE) {
+        static const char *const rarity_names[RARITY_COUNT] = {"NEW", "Common", "Uncommon", "Rare", "Epic", "Legendary"};
+        panel("CHARGE SHRINE");
+        vita2d_draw_rectangle(196, 394, 568, 66, ink);
+        for (unsigned i = 0; i < game->offer_count; ++i) {
+            const CombatShrineOffer *offer = &game->shrine_offers[i];
+            char reward[64];
+            upgrades_describe_reward(&(UpgradeModifier){offer->stat, offer->type, offer->value}, reward, sizeof reward);
+            const unsigned y = 242 + i * 62;
+            vita2d_pgf_draw_text(font, 228, y, view->choice == i ? accent : paper, 1, reward);
+            vita2d_pgf_draw_text(font, 228, y + 24, view->choice == i ? accent : paper, 0.82f, rarity_names[offer->rarity]);
+        }
+        vita2d_pgf_draw_text(font, 228, 436, paper, 0.90f, "Up / Down: Choose     " CONFIRM ": Confirm");
 #endif
     } else if (game->phase == COMBAT_EXITED) {
         panel("RUN COMPLETE");
@@ -1297,6 +1341,8 @@ static void draw_ui(const Combat *game, const CombatView *view)
 #ifdef COMBAT_OFFLINE
         if (game->forest_active)
             draw_loot(game);
+        if (game->phase == COMBAT_PLAY && game->crypt.area == CRYPT_OUTDOOR)
+            draw_charge(game);
         const int chest = combat_nearby_chest(game);
         char chest_prompt[48];
         if (chest >= 0) {

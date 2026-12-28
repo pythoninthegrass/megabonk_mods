@@ -27,4 +27,11 @@ bool triggers_held(const Combat *game, unsigned slot);
 void combat_proc_hit(Combat *game, unsigned slot, unsigned damage, float proc_coefficient, float knockback);
 float triggers_strike(Combat *game);
 
+// The stock number of charge shrines for the map and the Beacons held, at random spots.
+void combat_place_shrines(Combat *game);
+// Within a PC-unit distance of the player, in three dimensions.
+bool combat_within_reach(const Combat *game, CombatVec at, float radius);
+void shrines_tick(Combat *game);
+void shrines_choose(Combat *game, unsigned choice);
+
 #endif

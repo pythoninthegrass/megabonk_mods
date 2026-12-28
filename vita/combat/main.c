@@ -272,7 +272,11 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             combat_start(&game);
 #endif
         }
+#ifdef COMBAT_OFFLINE
+        if (game.phase == COMBAT_UPGRADE || game.phase == COMBAT_SHRINE) {
+#else
         if (game.phase == COMBAT_UPGRADE) {
+#endif
             if ((pressed & BUTTON(UP)) && view->choice > 0)
                 --view->choice;
             if ((pressed & BUTTON(DOWN)) && view->choice + 1 < game.offer_count)
@@ -385,7 +389,11 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
             jump_pending = false;
 #endif
             combat_tick(&game, input);
+#ifdef COMBAT_OFFLINE
+            if (game.phase == COMBAT_UPGRADE || game.phase == COMBAT_SHRINE)
+#else
             if (game.phase == COMBAT_UPGRADE)
+#endif
                 view->choice = 0;
         }
     } else {

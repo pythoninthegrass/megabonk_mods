@@ -244,9 +244,9 @@ On the Vita, Square opens a chest, Cross takes the item and Triangle leaves it; 
 
 ### Items
 
-A chest offers only items the preview can apply, 33 of the 35 a fresh save can find. Each copy stacks as the item's class in the pinned build does. Beacon and Wrench act on charge shrines, which the preview does not have, so they are not offered.
+A chest offers all 35 items a fresh save can find. Each copy stacks as the item's class in the pinned build does. Beacon and Wrench act on [charge shrines](#charge-shrines).
 
-The stat items:
+The stat items (Beacon and Wrench are under [charge shrines](#charge-shrines)):
 
 | Item | Per copy | Notes |
 | --- | --- | --- |
@@ -306,11 +306,47 @@ The remaining 52 catalog items need an unlock or are not in the normal pool, so 
 - Triggered: Bloody Cleaver, Bob (Dead), Bob's Lantern, Cactus, Cursed Doll, Demon Blade, Demonic Blood, Demonic Soul, Dragonfire, Eagle Claw, Echo Shard, Energy Core, Ghost, Glove Poison, Golden Sneakers, Grandma's Secret Tonic, Holy Book, Ice Crystal, Joe's Dagger, Kevin, Lightning Orb, Quin's Mask, Shattered Knowledge, Slutty Cannon, Snek, Soul Harvester, Speed Boi, Sucky Magnet and Toxic Barrel.
 - Unsatisfiable: Skuleg and Glove Curse (Difficulty), Old Mask (elite spawn chance), Pumpkin (pots), and the Cage Key, Crypt Key and Golden Ring, which have no effect of their own.
 
+### Charge shrines
+
+Each stage places 15 charge shrines, or 22 on Graveyard: the scene's `RandomObjectPlacer` amount times the map's `numShrinesPotsAndOtherMultiplier`, rounded half to even (`RandomObjectPlacer.RandomObjectSpawner`). Graveyard's are placed on the map outside the crypt. The final-boss arena has none.
+
+Standing within 12.5 PC units of a shrine charges it in 5 s. Away from it the charge drains four times as fast (`ChargeShrine.Update`). The radius is the prefab's trigger sphere, and the time comes from the constructor, as the prefab serializes neither it nor the golden chance. Half a second after it fills, the run pauses on three different stats, one of which must be taken (`ChargeShrine.Reward`, `EncounterData.GetOffers`). A shrine pays once.
+
+Each offer draws a rarity with the same luck-weighted roll as an upgrade and multiplies the stat's base value by 1, 1.2, 1.4, 1.6 or 2 from Common to Legendary, rounded to three decimals (`EncounterUtility`). A shrine is golden with chance 0.008, and all three of its offers are Legendary.
+
+| Stat | Common value | Stat | Common value |
+| --- | --- | --- | --- |
+| Max Health | +15 | Attack Speed | +6% |
+| Health Regen | +20 | Projectiles | +1 |
+| Shield | +5 | Lifesteal | +6% |
+| Thorns | +5 | Crit Chance | +5% |
+| Armor | +5% | Crit Damage | +10% |
+| Evasion | +5% | Knockback | +10% |
+| Size | +8% | Move Speed | +8% |
+| Duration | +8% | Jump Height | +10% |
+| Projectile Speed | +10% | Pickup Range | +20% |
+| Damage | +12% | Luck | +5% |
+| Gold Gain | +7.5% | XP Gain | +7.5% |
+| Extra Jumps | +1 | | |
+
+The build's pool has five more stats that the preview has no system for, so it does not offer them: elite damage, Difficulty, elite spawn increase, powerup multiplier and powerup chance. The others are therefore offered somewhat more often than on the PC.
+
+- Wrench: each copy shortens the charge by 4% of 5 s, to no less than 0.2 s, and raises every offered value by 7.5% (`ItemWrench`).
+- Beacon: each copy adds two shrines to the stages placed afterwards, before the map's multiplier. A shrine completed while a Beacon is held heals a player within 2n + 8 PC units for 2.5n% of maximum health every half second (`ItemBeacon`, `HealingZone`). A shrine completed without one never heals.
+
+Where the preview differs:
+
+- Shrines sit at random reachable spots on the preview's own maps, at least 10 PC units from each other and from chests, and 8 world units from the portal and the start.
+- The player's own collider is not added to the zone's radius.
+- There is room for 64 shrines, which 13 Beacons reach on Graveyard.
+
+A shrine is a pillar, gold if it is golden, over a charge bar at the bottom of the screen; once spent it is a stump, green while it heals. The harness `state` reply reports the shrine count, the next uncharged shrine's position, the highest charge and the offers, and `dismiss-levelup` picks one.
+
 ### Not scaled
 
 - Enemy health and damage take no tier, stage, elapsed-time or Difficulty multiplier, and bosses take no boss or final-boss multiplier.
 - The Forest Stage 1 and Stage 2 bosses walk at the graybox enemy speed, not their PC speed.
-- Of the items, only the [33 a fresh save can use](#items) are applied. Passives of characters the preview cannot play are absent. Overheal, damage reduction and Aegis are absent.
+- Of the items, only the [35 a fresh save can use](#items) are applied. Passives of characters the preview cannot play are absent. Overheal, damage reduction and Aegis are absent.
 - Knockback resistance takes no time or Difficulty addition.
 - Contact timing is the preview's, as above.
 

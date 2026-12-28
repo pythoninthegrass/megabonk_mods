@@ -49,6 +49,8 @@ typedef struct {
     float item_flat[STAT_COUNT], item_addition[STAT_COUNT];
     // A multiplication of 1 plus this.
     float item_multiplier[STAT_COUNT];
+    // What the charge shrine rewards add.
+    float shrine_flat[STAT_COUNT], shrine_addition[STAT_COUNT];
 #endif
 } UpgradeState;
 
@@ -62,8 +64,12 @@ unsigned upgrades_rng_below(UpgradeRng *rng, unsigned limit);
 void upgrades_rarity_weights(float luck, float weights[RARITY_COUNT - 1]);
 UpgradeRarity upgrades_pick_rarity(float luck, float roll);
 float upgrades_scale(float value, UpgradeRarity rarity);
+float upgrades_rarity_multiplier(UpgradeRarity rarity);
 unsigned upgrades_roll(const UpgradeState *state, UpgradeRng *rng, float luck, UpgradeOffer offers[UPGRADE_OFFERS]);
 void upgrades_describe(const UpgradeOffer *offer, char *out, unsigned size);
+#ifdef COMBAT_OFFLINE
+void upgrades_describe_reward(const UpgradeModifier *reward, char *out, unsigned size);
+#endif
 void upgrades_apply(UpgradeState *state, const UpgradeOffer *offer);
 float upgrades_stat(const UpgradeState *state, const CombatCharacter *character, UpgradeStat stat);
 // The total before armor and evasion diminish.

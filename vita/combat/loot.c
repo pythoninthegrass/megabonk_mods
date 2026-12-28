@@ -22,6 +22,7 @@ static const bool APPLIED[ITEM_COUNT] = {
     [ITEM_Bonker] = true, [ITEM_GloveBlood] = true, [ITEM_GlovePower] = true, [ITEM_OverpoweredLamp] = true,
     [ITEM_SpicyMeatball] = true,
     [ITEM_GloveLightning] = true, [ITEM_IceCube] = true, [ITEM_MoldyCheese] = true, [ITEM_UnstableTransfusion] = true,
+    [ITEM_Beacon] = true, [ITEM_Wrench] = true,
 };
 
 bool loot_item_applied(unsigned item)

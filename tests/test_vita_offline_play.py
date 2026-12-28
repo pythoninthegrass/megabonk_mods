@@ -31,6 +31,7 @@ def run_fixture(tmp_path, name, *defines):
                     "combat",
                     "loot",
                     "triggers",
+                    "shrines",
                     "character",
                     "upgrades",
                     "forest",
@@ -93,6 +94,10 @@ def test_offline_gold_chests_and_xp_gain_follow_the_pinned_build(tmp_path):
 
 def test_offline_stat_items_change_play_as_the_pinned_build_does(tmp_path):
     run_fixture(tmp_path, "test_offline_items")
+
+
+def test_offline_charge_shrines_charge_and_reward_as_on_the_pinned_build(tmp_path):
+    run_fixture(tmp_path, "test_offline_shrines")
 
 
 def test_offline_triggered_items_fire_on_the_pinned_triggers(tmp_path):
@@ -176,6 +181,7 @@ def test_harness_commands_run_the_game_rules_and_reject_bad_input_under_sanitize
                     "desert",
                     "loot",
                     "triggers",
+                    "shrines",
                     "forest_progress",
                 )
             ),

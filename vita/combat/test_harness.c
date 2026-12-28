@@ -686,6 +686,28 @@ static void chests_are_reported_opened_and_taken(void)
     assert_ok("{\"command\":\"state\"}", expected);
 }
 
+static void shrines_are_reported_charged_and_chosen(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    clear_enemies();
+    assert_ok("{\"command\":\"state\"}", "\"shrines\":15,\"nextShrine\":[");
+    assert(strstr(result, "\"charge\":0.00,\"shrineOffers\":null"));
+    game.player = game.shrines[0].position;
+    game.player_height = forest_surface(&game.forest, game.player.x, game.player.z);
+    for (unsigned i = 0; i < 7 * COMBAT_HZ && game.phase == COMBAT_PLAY; ++i) {
+        clear_enemies();
+        combat_tick(&game, (CombatInput){0});
+    }
+    assert(game.phase == COMBAT_SHRINE);
+    assert_ok("{\"command\":\"state\"}", "\"shrineOffers\":[\"+");
+    char reward[64], expected[128];
+    upgrades_describe_reward(&(UpgradeModifier){game.shrine_offers[2].stat, game.shrine_offers[2].type,
+                                                game.shrine_offers[2].value}, reward, sizeof reward);
+    snprintf(expected, sizeof expected, "\"dialogWasOpen\":true,\"chosen\":\"%s\"", reward);
+    assert_ok("{\"command\":\"dismiss-levelup\",\"choice\":2}", expected);
+    assert(game.phase == COMBAT_PLAY && game.harness.assisted);
+}
+
 static void queue_runs_gameplay_commands(const char *root)
 {
     begin(COMBAT_CHARACTER_OOFIE, 0);
@@ -739,6 +761,7 @@ int main(int argc, char **argv)
     interact_starts_an_encounter_when_the_player_stands_at_it();
     load_level_refuses_what_the_preview_lacks();
     chests_are_reported_opened_and_taken();
+    shrines_are_reported_charged_and_chosen();
     survives_every_truncation_of_every_command();
     queue_runs_gameplay_commands(argv[1]);
     return 0;

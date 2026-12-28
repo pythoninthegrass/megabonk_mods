@@ -240,6 +240,7 @@ static void only_items_with_an_effect_are_offered(void)
         ITEM_Borgar, ITEM_GoldenGlove,
         ITEM_Bonker, ITEM_SpicyMeatball, ITEM_OverpoweredLamp, ITEM_GlovePower, ITEM_GloveBlood,
         ITEM_MoldyCheese, ITEM_UnstableTransfusion, ITEM_GloveLightning, ITEM_IceCube,
+        ITEM_Beacon, ITEM_Wrench,
     };
     unsigned applied = 0;
     for (unsigned item = 0; item < ITEM_COUNT; ++item)

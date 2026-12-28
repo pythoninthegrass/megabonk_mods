@@ -154,6 +154,11 @@ float upgrades_scale(float value, UpgradeRarity rarity)
     return roundf(value * RARITY_MULTIPLIER[rarity] * 100) / 100;
 }
 
+float upgrades_rarity_multiplier(UpgradeRarity rarity)
+{
+    return RARITY_MULTIPLIER[rarity];
+}
+
 static unsigned max_level(UpgradeId id)
 {
     return upgrade_is_tome(id) ? UPGRADE_TOME_MAX_LEVEL : UPGRADE_WEAPON_MAX_LEVEL;
@@ -249,6 +254,12 @@ static const char *stat_label(UpgradeStat stat)
     case STAT_MAX_HEALTH: return "Max Health";
     case STAT_HEALTH_REGEN: return "Health Regen";
     case STAT_SHIELD: return "Shield";
+    case STAT_THORNS: return "Thorns";
+    case STAT_ARMOR: return "Armor";
+    case STAT_DURATION: return "Duration";
+    case STAT_LIFESTEAL: return "Lifesteal";
+    case STAT_JUMP_HEIGHT: return "Jump Height";
+    case STAT_EXTRA_JUMPS: return "Extra Jumps";
     case STAT_EVASION: return "Evasion";
     case STAT_SIZE: return "Size";
     case STAT_PROJECTILE_SPEED: return "Projectile Speed";
@@ -288,6 +299,17 @@ void upgrades_describe(const UpgradeOffer *offer, char *out, unsigned size)
         used += (unsigned)written;
     }
 }
+
+#ifdef COMBAT_OFFLINE
+void upgrades_describe_reward(const UpgradeModifier *reward, char *out, unsigned size)
+{
+    const UpgradeStat stat = reward->stat;
+    // These flat stats are fractions.
+    const bool percent = reward->type != MODIFY_FLAT || stat == STAT_ARMOR || stat == STAT_EVASION ||
+        stat == STAT_LIFESTEAL || stat == STAT_CRIT_CHANCE || stat == STAT_LUCK;
+    snprintf(out, size, "+%g%s %s", percent ? reward->value * 100 : reward->value, percent ? "%" : "", stat_label(stat));
+}
+#endif
 
 void upgrades_apply(UpgradeState *state, const UpgradeOffer *offer)
 {
@@ -354,8 +376,8 @@ float upgrades_stat_raw(const UpgradeState *state, const CombatCharacter *charac
             accumulate(TOMES[id].tome.type, state->tome_total[id], &flat, &addition, &multiplication);
     const float base = (unsigned)stat < sizeof BASE_STATS / sizeof *BASE_STATS ? BASE_STATS[stat] : 0;
 #ifdef COMBAT_OFFLINE
-    flat += state->item_flat[stat];
-    addition += state->item_addition[stat];
+    flat += state->item_flat[stat] + state->shrine_flat[stat];
+    addition += state->item_addition[stat] + state->shrine_addition[stat];
     multiplication *= 1 + state->item_multiplier[stat];
 #endif
     return (base + flat) * (1 + addition) * multiplication;
