@@ -63,8 +63,50 @@ static void tick_campfire(Combat *game)
     }
 }
 
+// ItemGoldenGlove.GetExtraGold and ItemBorgor.OnEnemyDied.
+void triggers_killed(Combat *game, unsigned slot)
+{
+    const unsigned glove = game->items[ITEM_GoldenGlove];
+    if (glove) {
+        const float chance = 0.15f * glove;
+        const float whole = chance > 1 ? floorf(chance) : 0;
+        const float extra = whole + (upgrades_rng_unit(&game->proc_rng) < chance - whole);
+        game->gold += extra * stat(game, STAT_GOLD);
+    }
+    const unsigned borgar = game->items[ITEM_Borgar];
+    if (!borgar || upgrades_rng_unit(&game->proc_rng) > 0.02f + 0.01f * (borgar - 1) ||
+        !within(offset_to(game, slot), 35))
+        return;
+    // The oldest gives way when the ground is full.
+    CombatBurger *burger = game->burgers;
+    for (unsigned i = 1; i < BURGER_CAPACITY; ++i)
+        if (game->burgers[i].until < burger->until)
+            burger = &game->burgers[i];
+    *burger = (CombatBurger){game->enemies[slot].position, game->run_ticks + ticks(30)};
+}
+
+// Borgar.OnCollisionEnter and Update: walking over one heals, and it lasts 30 s.
+static void tick_burgers(Combat *game)
+{
+    const float heal = fmaxf(2.0f * game->items[ITEM_Borgar] + 8, 0.08f * game->max_health);
+    for (unsigned i = 0; i < BURGER_CAPACITY; ++i) {
+        CombatBurger *burger = &game->burgers[i];
+        if (!burger->until)
+            continue;
+        const float x = burger->position.x - game->player.x, z = burger->position.z - game->player.z;
+        const bool taken = x * x + z * z <= 0.36f;
+        if (game->run_ticks >= burger->until) {
+            burger->until = 0;
+        } else if (taken) {
+            burger->until = 0;
+            combat_heal(game, floorf(heal));
+        }
+    }
+}
+
 void triggers_tick(Combat *game)
 {
+    tick_burgers(game);
     LootState *loot = &game->loot;
     if (loot->cloak_stacks && game->run_ticks > loot->cloak_until) {
         loot->cloak_stacks = 0;

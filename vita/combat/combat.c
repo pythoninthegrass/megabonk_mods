@@ -52,7 +52,7 @@ static const unsigned MIN_INTERVAL = 6;
 enum { SHIELD_DELAY_TICKS = 6 * COMBAT_HZ, MAX_VITAL = 50000, MAX_REGEN_PER_MINUTE = 3000 };
 
 // PlayerHealth.Heal: whole points only, and nothing at full health or after death.
-static void heal(Combat *game, float amount)
+void combat_heal(Combat *game, float amount)
 {
     const float total = amount + game->heal_leftover;
     const unsigned whole = (unsigned)total;
@@ -76,7 +76,7 @@ static void update_vitals(Combat *game)
     game->health = game->health < game->max_health ? game->health : game->max_health;
     game->shield = fminf(game->shield, game->max_shield);
     if (game->max_health > previous)
-        heal(game, game->max_health - previous);
+        combat_heal(game, game->max_health - previous);
     if (regen != game->health_regen) {
         game->health_regen = regen;
         game->regen_ticks = 0;
@@ -102,7 +102,7 @@ void combat_refresh_items(Combat *game, bool sample)
 static void tick_vitals(Combat *game)
 {
     if (game->lifesteal_pending > 0) {
-        heal(game, game->lifesteal_pending);
+        combat_heal(game, game->lifesteal_pending);
         game->lifesteal_pending = 0;
     }
     const float regen = fabsf(game->health_regen);
@@ -114,7 +114,7 @@ static void tick_vitals(Combat *game)
             game->regen_value += regen / per_minute;
             const float whole = floorf(game->regen_value);
             game->regen_value -= whole;
-            heal(game, whole);
+            combat_heal(game, whole);
         }
     }
     if (game->run_ticks >= game->shield_ready_tick && game->shield < game->max_shield)
@@ -196,6 +196,7 @@ static void initialize(Combat *game)
     game->defense_rng.state = seed ^ 0x5bd1e995u;
     game->offense_rng.state = seed ^ 0x27d4eb2fu;
     game->loot_rng.state = seed ^ 0x6c8e9cf5u;
+    game->proc_rng.state = seed ^ 0x9e3779b9u;
     game->shield_ready_tick = SHIELD_DELAY_TICKS;
 #endif
 }
@@ -1510,6 +1511,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 #ifdef COMBAT_OFFLINE
     // Enemy.GetMoney is 1 for every enemy.
     game->gold += upgrades_stat(&game->upgrades, game->character, STAT_GOLD);
+    triggers_killed(game, target);
     if (game->fight_active && target == game->fight_slot)
         finish_encounter(game);
     if (game->forest_active && game->run_ticks >= game->next_silver_tick) {

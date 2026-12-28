@@ -78,6 +78,9 @@ typedef enum { COMBAT_PLAY, COMBAT_UPGRADE, COMBAT_DEFEAT, COMBAT_EXITED,
 // Graveyard's 1.5 map multiplier gives the most chests.
 enum { CHEST_CAPACITY = 69 };
 typedef struct { CombatVec position; bool free, opened; } CombatChest;
+// A Borgar on the ground until that run tick; 0 is an empty slot.
+enum { BURGER_CAPACITY = 64 };
+typedef struct { CombatVec position; unsigned until; } CombatBurger;
 #endif
 #ifdef COMBAT_HARNESS
 typedef struct { bool invulnerable, spawns_off, frozen, assisted; } CombatHarness;
@@ -111,7 +114,8 @@ typedef struct {
     // PlayerHealth: health and damage are PC units.
     unsigned max_health, max_shield, shield_ready_tick;
     float shield, health_regen, regen_ticks, regen_value, heal_leftover, lifesteal_pending;
-    UpgradeRng defense_rng, offense_rng, loot_rng;
+    UpgradeRng defense_rng, offense_rng, loot_rng, proc_rng;
+    CombatBurger burgers[BURGER_CAPACITY];
     // PlayerInventory keeps gold and the XP gain remainder as floats.
     float gold, xp_fraction;
     CombatChest chests[CHEST_CAPACITY];

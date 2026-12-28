@@ -1,4 +1,5 @@
 // The triggered items, each traced to its class in the pinned build.
+#include "combat_internal.h"
 #include "test_offline_util.h"
 
 #include <math.h>
@@ -212,8 +213,63 @@ static void za_warudo_stops_time_at_death(void)
     assert(game.health < game.max_health);
 }
 
+static void kill(unsigned slot, float distance)
+{
+    place(slot, distance);
+    combat_hit_enemy(&game, slot, UINT32_MAX);
+    assert(!game.enemies[slot].hp);
+}
+
+// 0.15 a copy of one more gold a kill, the whole part certain.
+static void golden_glove_pays_extra_for_kills(void)
+{
+    start();
+    grant(ITEM_GoldenGlove, 7);
+    const float rate = stat(STAT_GOLD);
+    for (unsigned i = 0; i < 400; ++i)
+        kill(1, 10);
+    assert(game.gold > 400 * 2 * rate - 0.5f);
+    assert(game.gold < 400 * 2.12f * rate);
+    start();
+    grant(ITEM_GoldenGlove, 1);
+    for (unsigned i = 0; i < 400; ++i)
+        kill(1, 10);
+    assert(game.gold > 430 * rate && game.gold < 490 * rate);
+}
+
+// At 100 copies every kill within 35 units drops one: it heals the larger of 208 and 8% of maximum health.
+static void borgar_drops_a_heal(void)
+{
+    start();
+    game.items[ITEM_Borgar] = 100;
+    game.max_health = 10000;
+    game.health = 1;
+    kill(1, 36);
+    assert(!game.burgers[0].until);
+    kill(1, 10);
+    assert(game.burgers[0].until);
+    game.player = game.burgers[0].position;
+    tick();
+    assert(game.health == 801);
+    assert(!game.burgers[0].until);
+    game.max_health = 1000;
+    game.health = 1;
+    kill(1, 10);
+    game.player = game.burgers[0].position;
+    tick();
+    assert(game.health == 209);
+    kill(1, 10);
+    idle_seconds(30.1f);
+    game.player = game.burgers[0].position;
+    game.health = 1;
+    tick();
+    assert(game.health == 1);
+}
+
 int main(void)
 {
+    golden_glove_pays_extra_for_kills();
+    borgar_drops_a_heal();
     cowards_cloak_speeds_up_a_hurt_player();
     phantom_shroud_answers_an_evasion();
     campfire_burns_while_standing_still();

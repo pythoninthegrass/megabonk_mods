@@ -8,6 +8,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage);
 void combat_knock(Combat *game, unsigned slot, CombatVec direction, float knockback);
 unsigned combat_item_damage(Combat *game, float base, float proc_coefficient);
 void combat_refresh_items(Combat *game, bool sample);
+void combat_heal(Combat *game, float amount);
 
 // The items' hooks, in the order PlayerHealth.Damage raises them.
 void triggers_acquired(Combat *game, unsigned item);
@@ -19,6 +20,7 @@ bool triggers_immune(const Combat *game);
 bool triggers_reflect(Combat *game, unsigned attacker, float damage);
 void triggers_survive(Combat *game);
 void triggers_damaged(Combat *game);
+void triggers_killed(Combat *game, unsigned slot);
 float triggers_strike(Combat *game);
 
 #endif

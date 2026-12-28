@@ -18,6 +18,7 @@ static const bool APPLIED[ITEM_COUNT] = {
     [ITEM_Scarf] = true, [ITEM_SlipperyRing] = true, [ITEM_SpikyShield] = true, [ITEM_TimeBracelet] = true,
     [ITEM_Campfire] = true, [ITEM_CowardsCloak] = true, [ITEM_ElectricPlug] = true, [ITEM_GoldenShield] = true,
     [ITEM_Mirror] = true, [ITEM_PhantomShroud] = true, [ITEM_ZaWarudo] = true,
+    [ITEM_Borgar] = true, [ITEM_GoldenGlove] = true,
 };
 
 bool loot_item_applied(unsigned item)

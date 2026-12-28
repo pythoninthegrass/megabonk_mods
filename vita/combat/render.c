@@ -851,6 +851,13 @@ static void draw_chests(Scene *scene, const Combat *game)
     }
 }
 
+static void draw_burgers(Scene *scene, const Combat *game)
+{
+    for (unsigned i = 0; i < BURGER_CAPACITY; ++i)
+        if (game->burgers[i].until)
+            box(scene, game->burgers[i].position, 0.1f, 0.3f, 0.3f, 0.25f, 0xff2a6ec8);
+}
+
 // Gold and the held items sit under the clock.
 static void draw_loot(const Combat *game)
 {
@@ -972,6 +979,7 @@ static bool draw_world(const Combat *game, const CombatView *view)
 #ifdef COMBAT_OFFLINE
     if (!game->benchmark)
         draw_chests(&scene, game);
+    draw_burgers(&scene, game);
 #endif
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->drops[i].active &&
