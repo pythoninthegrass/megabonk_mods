@@ -39,6 +39,7 @@ def run_fixture(tmp_path, name, *defines):
                     "consistent_random",
                     "desert",
                     "quests",
+                    "unlocks",
                 )
             ),
             "-lm",
@@ -83,6 +84,10 @@ def test_quests_complete_from_run_events(tmp_path):
 
 def test_quest_counters_accumulate_and_complete(tmp_path):
     run_fixture(tmp_path, "test_quest_counters")
+
+
+def test_quests_pay_once_and_unlocked_content_is_bought(tmp_path):
+    run_fixture(tmp_path, "test_unlocks")
 
 
 def test_offline_health_and_damage_are_pc_units_with_defensive_stats(tmp_path):

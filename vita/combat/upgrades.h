@@ -53,6 +53,8 @@ typedef struct {
     float shrine_flat[STAT_COUNT], shrine_addition[STAT_COUNT];
     // Balance trades: each doubling is one, each halving minus one.
     int shrine_doublings[STAT_COUNT];
+    // Bit per UpgradeId that an offer may not introduce.
+    uint32_t locked;
 #endif
 } UpgradeState;
 

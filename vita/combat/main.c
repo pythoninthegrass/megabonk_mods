@@ -4,6 +4,7 @@
 #include "sprite_budget.h"
 #ifdef COMBAT_OFFLINE
 #include "quests.h"
+#include "unlocks.h"
 #endif
 
 #ifdef COMBAT_FOREST_RUN
@@ -93,7 +94,7 @@ bool combat_view_can_enter(const CombatView *view)
     return true;
 #else
     return forest_progress_slice_unlocked(&view->progress, view->map, view->tier) &&
-           (view->character != COMBAT_CHARACTER_CL4NK || (view->progress.unlocks & UNLOCK_CL4NK_OWNED));
+           unlock_row(&view->progress, UNLOCK_TAB_CHARACTERS, view->character).state == CONTENT_OWNED;
 #endif
 }
 
@@ -120,6 +121,7 @@ static void start_forest_run_seeded(const CombatView *view, uint32_t seed)
 #ifdef COMBAT_OFFLINE
     combat_start_slice(&game, seed, COMBAT_CHARACTERS[view->character], view->map, view->tier);
     game.past_runs = view->progress.runs;
+    game.upgrades.locked = unlock_locked_upgrades(&view->progress);
 #else
     (void)view;
     combat_start_forest(&game, seed);
@@ -240,6 +242,62 @@ static void press_pause_panel(CombatView *view, uint32_t pressed)
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+static void open_list(CombatView *view, CombatScreen screen)
+{
+    view->screen = screen;
+    view->list_row = 0;
+    view->unlock_tab = UNLOCK_TAB_CHARACTERS;
+}
+
+static void move_cursor(CombatView *view, uint32_t pressed, unsigned count)
+{
+    if ((pressed & BUTTON(UP)) && view->list_row > 0)
+        --view->list_row;
+    if ((pressed & BUTTON(DOWN)) && view->list_row + 1 < count)
+        ++view->list_row;
+}
+
+// A claim or purchase only happens once it is saved.
+static void press_quests(CombatView *view, uint32_t pressed)
+{
+    const unsigned count = quest_count();
+    move_cursor(view, pressed, count);
+    if (pressed & BUTTON(LEFT))
+        view->list_row = view->list_row > QUEST_PAGE_ROWS ? view->list_row - QUEST_PAGE_ROWS : 0;
+    if (pressed & BUTTON(RIGHT))
+        view->list_row = view->list_row + QUEST_PAGE_ROWS < count ? view->list_row + QUEST_PAGE_ROWS : count - 1;
+    if (pressed & BUTTON(CIRCLE)) {
+        view->screen = SCREEN_TITLE;
+    } else if (pressed & BUTTON(CROSS)) {
+        ForestProgress updated = view->progress;
+        if (quest_claim(&updated, quest_row(&updated, view->list_row).id) && store_offline_progress(view, &updated))
+            view->progress = updated;
+    }
+}
+
+static void press_unlocks(CombatView *view, uint32_t pressed)
+{
+    if ((pressed & BUTTON(LEFT)) && view->unlock_tab > 0) {
+        --view->unlock_tab;
+        view->list_row = 0;
+    }
+    if ((pressed & BUTTON(RIGHT)) && view->unlock_tab + 1 < UNLOCK_TAB_COUNT) {
+        ++view->unlock_tab;
+        view->list_row = 0;
+    }
+    const UnlockTab tab = (UnlockTab)view->unlock_tab;
+    move_cursor(view, pressed, unlock_count(tab));
+    if (pressed & BUTTON(CIRCLE)) {
+        view->screen = SCREEN_TITLE;
+    } else if (pressed & BUTTON(CROSS)) {
+        ForestProgress updated = view->progress;
+        if (unlock_buy(&updated, tab, view->list_row) && store_offline_progress(view, &updated))
+            view->progress = updated;
+    }
+}
+#endif
+
 static void press_interact(CombatView *view)
 {
     if (combat_interact(&game)) {
@@ -294,6 +352,11 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             view->screen = SCREEN_BENCHMARK;
             break;
         }
+#else
+        if (pressed & (BUTTON(TRIANGLE) | BUTTON(SQUARE))) {
+            open_list(view, pressed & BUTTON(TRIANGLE) ? SCREEN_QUESTS : SCREEN_UNLOCKS);
+            break;
+        }
 #endif
         if (pressed & BUTTON(CROSS)) {
 #ifdef COMBAT_FOREST_RUN
@@ -320,16 +383,6 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             --view->map;
         if ((pressed & BUTTON_TURN_RIGHT) && view->map < PROGRESS_MAP_GRAVEYARD)
             ++view->map;
-        if (pressed & BUTTON(TRIANGLE)) {
-            ForestProgress updated = view->progress;
-            if (forest_progress_claim_cl4nk(&updated) && store_offline_progress(view, &updated))
-                view->progress = updated;
-        }
-        if ((pressed & BUTTON(SQUARE)) && view->character == COMBAT_CHARACTER_CL4NK) {
-            ForestProgress updated = view->progress;
-            if (forest_progress_buy_cl4nk(&updated) && store_offline_progress(view, &updated))
-                view->progress = updated;
-        }
 #endif
         if (pressed & BUTTON(CIRCLE))
             view->screen = SCREEN_TITLE;
@@ -341,6 +394,14 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             start_forest_run(view);
             view->screen = SCREEN_RUN;
         }
+        break;
+#endif
+#ifdef COMBAT_OFFLINE
+    case SCREEN_QUESTS:
+        press_quests(view, pressed);
+        break;
+    case SCREEN_UNLOCKS:
+        press_unlocks(view, pressed);
         break;
 #endif
     case SCREEN_BENCHMARK:

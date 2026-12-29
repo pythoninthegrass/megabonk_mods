@@ -434,27 +434,6 @@ void forest_progress_add_silver(ForestProgress *progress, unsigned silver)
 {
     progress->silver += silver > UINT32_MAX - progress->silver ? UINT32_MAX - progress->silver : silver;
 }
-
-bool forest_progress_claim_cl4nk(ForestProgress *progress)
-{
-    if (!(progress->unlocks & UNLOCK_CL4NK_QUEST) || (progress->unlocks & UNLOCK_CL4NK_CLAIMED) ||
-        !forest_progress_set_value(progress, PROGRESS_QUEST, "a_clank",
-                                   PROGRESS_QUEST_DONE | PROGRESS_QUEST_CLAIMED))
-        return false;
-    forest_progress_add_silver(progress, 2);
-    return true;
-}
-
-bool forest_progress_buy_cl4nk(ForestProgress *progress)
-{
-    if (!(progress->unlocks & UNLOCK_CL4NK_QUEST) || (progress->unlocks & UNLOCK_CL4NK_OWNED) ||
-        progress->silver < FOREST_CL4NK_PRICE ||
-        !forest_progress_set_value(progress, PROGRESS_CHARACTER, "Cl4nk",
-                                   forest_progress_value(progress, PROGRESS_CHARACTER, "Cl4nk") | PROGRESS_OWNED))
-        return false;
-    progress->silver -= FOREST_CL4NK_PRICE;
-    return true;
-}
 #endif
 
 #ifdef COMBAT_OFFLINE

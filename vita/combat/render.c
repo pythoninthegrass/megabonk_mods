@@ -6,6 +6,7 @@
 #include "sweep.h"
 #ifdef COMBAT_OFFLINE
 #include "sprite_budget.h"
+#include "unlocks.h"
 #endif
 
 #include <math.h>
@@ -1278,12 +1279,79 @@ static void draw_billboards(void)
     }
 }
 
+static void panel_at(int x, int y, int width, int height, const char *title)
+{
+    vita2d_draw_rectangle(x, y, width, height, ink);
+    vita2d_draw_rectangle(x, y, width, 4, accent);
+    vita2d_pgf_draw_text(font, x + 32, y + 55, paper, 1.43f, title);
+}
+
 static void panel(const char *title)
 {
-    vita2d_draw_rectangle(196, 145, 568, 249, ink);
-    vita2d_draw_rectangle(196, 145, 568, 4, accent);
-    vita2d_pgf_draw_text(font, 228, 200, paper, 1.43f, title);
+    panel_at(196, 145, 568, 249, title);
 }
+
+#ifdef COMBAT_OFFLINE
+static void list_footer(const CombatView *view, const char *hint)
+{
+    vita2d_pgf_draw_text(font, 72, 478, paper, 0.86f, hint);
+    if (view->save_failed)
+        vita2d_pgf_draw_text(font, 72, 500, accent, 0.82f, "Progress could not be saved");
+}
+
+static void draw_quests(const CombatView *view)
+{
+    panel_at(40, 32, 880, 480, "QUESTS");
+    vita2d_pgf_draw_textf(font, 600, 87, paper, 0.90f, "%u / %u     Silver %u", view->list_row + 1, quest_count(),
+                          view->progress.silver);
+    const unsigned first = view->list_row - view->list_row % QUEST_PAGE_ROWS;
+    for (unsigned i = first; i < first + QUEST_PAGE_ROWS && i < quest_count(); ++i) {
+        const QuestRow quest = quest_row(&view->progress, i);
+        const int y = 130 + (int)(i - first) * 54;
+        const unsigned color = i == view->list_row ? accent : paper;
+        char status[32] = "";
+        if (quest.state == QUEST_CLAIMABLE)
+            snprintf(status, sizeof status, "Ready to claim");
+        else if (quest.state == QUEST_CLAIMED)
+            snprintf(status, sizeof status, "Claimed");
+        else if (quest.target)
+            snprintf(status, sizeof status, "%u / %u", quest.value, quest.target);
+        if (i == view->list_row)
+            vita2d_draw_rectangle(56, y - 16, 4, 42, accent);
+        vita2d_pgf_draw_text(font, 72, y, color, 0.82f, quest.description);
+        vita2d_pgf_draw_textf(font, 72, y + 22, color, 0.76f, "%s: %s     %u silver", quest.reward_kind, quest.reward,
+                              quest.silver);
+        vita2d_pgf_draw_text(font, 720, y + 22, color, 0.76f, status);
+    }
+    list_footer(view, "Up / Down: Choose     Left / Right: Page     " CONFIRM ": Claim     " BACK ": Title");
+}
+
+static void draw_unlocks(const CombatView *view)
+{
+    static const char *const tabs[UNLOCK_TAB_COUNT] = {"Characters", "Weapons", "Tomes"};
+    panel_at(40, 32, 880, 480, "UNLOCKS");
+    vita2d_pgf_draw_textf(font, 720, 87, paper, 0.90f, "Silver %u", view->progress.silver);
+    for (unsigned i = 0; i < UNLOCK_TAB_COUNT; ++i)
+        vita2d_pgf_draw_text(font, 72 + (int)i * 180, 114, view->unlock_tab == i ? accent : paper, 0.90f, tabs[i]);
+    const UnlockTab tab = (UnlockTab)view->unlock_tab;
+    for (unsigned i = 0; i < unlock_count(tab); ++i) {
+        const UnlockRow row = unlock_row(&view->progress, tab, i);
+        const int y = 144 + (int)i * 21;
+        const unsigned color = i == view->list_row ? accent : paper;
+        if (i == view->list_row)
+            vita2d_draw_rectangle(56, y - 14, 4, 18, accent);
+        vita2d_pgf_draw_text(font, 72, y, color, 0.80f, row.name);
+        if (row.state == CONTENT_BUYABLE)
+            vita2d_pgf_draw_textf(font, 420, y, color, 0.80f, "%u silver", row.price);
+        else
+            vita2d_pgf_draw_text(font, 420, y, color, 0.80f, row.state == CONTENT_OWNED ? "Owned" : "Locked");
+    }
+    const UnlockRow chosen = unlock_row(&view->progress, tab, view->list_row);
+    if (chosen.state == CONTENT_LOCKED && chosen.requirement)
+        vita2d_pgf_draw_textf(font, 72, 448, paper, 0.80f, "Quest: %s", chosen.requirement);
+    list_footer(view, "Up / Down: Choose     Left / Right: Category     " CONFIRM ": Buy     " BACK ": Title");
+}
+#endif
 
 static void draw_ui(const Combat *game, const CombatView *view)
 {
@@ -1291,6 +1359,7 @@ static void draw_ui(const Combat *game, const CombatView *view)
 #ifdef COMBAT_OFFLINE
         panel("MEGABONK OFFLINE PREVIEW");
         vita2d_pgf_draw_text(font, 228, 249, accent, 1, CONFIRM ": Play     " BACK ": Quit");
+        vita2d_pgf_draw_text(font, 228, 271, accent, 0.90f, CLAIM ": Quests     " ACTION ": Unlocks");
 #else
         panel("FOREST COMBAT");
 #ifdef COMBAT_DESKTOP
@@ -1328,18 +1397,15 @@ static void draw_ui(const Combat *game, const CombatView *view)
         vita2d_pgf_draw_textf(font, 228, 235, accent, 1, "< %s >  /  %s", character->name, character->weapon.name);
         vita2d_pgf_draw_textf(font, 228, 261, paper, 0.86f, "%s Tier %u%s (L/R map, Up/Down)   Silver %u",
                              map_name(view->map), view->tier + 1, tier_unlocked ? "" : " locked", view->progress.silver);
-        if (view->character == COMBAT_CHARACTER_CL4NK) {
-            if (view->progress.unlocks & UNLOCK_CL4NK_OWNED)
-                vita2d_pgf_draw_text(font, 228, 286, paper, 0.86f, "CL4NK owned");
-            else if (view->progress.unlocks & UNLOCK_CL4NK_QUEST)
-                vita2d_pgf_draw_textf(font, 228, 286, accent, 0.86f, ACTION ": Buy CL4NK for %u silver",
-                                     FOREST_CL4NK_PRICE);
-            else
-                vita2d_pgf_draw_text(font, 228, 286, paper, 0.86f, "CL4NK locked: defeat the Forest Stage 1 boss");
-        }
-        if ((view->progress.unlocks & UNLOCK_CL4NK_QUEST) && !(view->progress.unlocks & UNLOCK_CL4NK_CLAIMED))
-            vita2d_pgf_draw_text(font, 228, 311, accent, 0.86f, CLAIM ": Claim CL4NK quest (2 silver)");
-        else if (view->progress.unlocks & UNLOCK_DESERT)
+        const UnlockRow gate = unlock_row(&view->progress, UNLOCK_TAB_CHARACTERS, view->character);
+        if (gate.requirement && gate.state == CONTENT_OWNED)
+            vita2d_pgf_draw_textf(font, 228, 286, paper, 0.86f, "%s owned", gate.name);
+        else if (gate.state == CONTENT_BUYABLE)
+            vita2d_pgf_draw_textf(font, 228, 286, accent, 0.86f, "%s locked: buy in Unlocks (%u silver)", gate.name,
+                                  gate.price);
+        else if (gate.state == CONTENT_LOCKED)
+            vita2d_pgf_draw_textf(font, 228, 286, paper, 0.86f, "%s locked: %s", gate.name, gate.requirement);
+        if (view->progress.unlocks & UNLOCK_DESERT)
             vita2d_pgf_draw_text(font, 228, 311, paper, 0.86f, "Desert quest complete");
         if (combat_view_can_enter(view))
             vita2d_pgf_draw_textf(font, 228, 335, paper, 0.86f, CONFIRM ": Enter %s     " BACK ": Title",
@@ -1370,6 +1436,10 @@ static void draw_ui(const Combat *game, const CombatView *view)
         if (*sweep_status())
             vita2d_pgf_draw_text(font, 228, 362, paper, 0.86f, sweep_status());
 #ifdef COMBAT_OFFLINE
+    } else if (view->screen == SCREEN_QUESTS) {
+        draw_quests(view);
+    } else if (view->screen == SCREEN_UNLOCKS) {
+        draw_unlocks(view);
     } else if (view->paused) {
         panel("PAUSED");
         static const char *const choices[] = {"Resume", "Quit run"};

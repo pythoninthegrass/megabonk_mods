@@ -527,10 +527,46 @@ def add_stages(header, maps):
     header.table("ContentEvent", "CONTENT_EVENTS", event_table)
 
 
-def add_quests(header, quests):
+REWARD_TABLES = {"Character": "Characters", "Weapon": "Weapons", "Tome": "Tomes", "Item": "Items", "Map": "Maps", "Shop upgrade": "ShopItems"}
+# Rewards whose text-table key is not their ID.
+REWARD_KEYS = {
+    "SirChadwell": "CHADWELL",
+    "SoulHarvester": "SouldHarvester",
+    "Rockets": "SLUTTYROCKET",
+    "Weapons": "WEAPON_SLOTS",
+    "Tomes": "TOME_SLOTS",
+}
+
+
+def reward_name(kind, reward, localization):
+    """The game's display name for a reward, or its ID split into words."""
+    stem = REWARD_KEYS.get(reward, reward)
+    if kind in ("Tome", "Map"):
+        stem = f"{kind}_{stem}"
+    wanted = f"{stem}_name".replace("_", "").lower()
+    for table, texts in sorted(localization.items()):
+        if table.startswith(REWARD_TABLES.get(kind, kind)):
+            for key, text in texts.items():
+                if key.replace("_", "").lower() == wanted:
+                    return re.sub(r"\{(\w+)\}", lambda match: match[1].title(), text)
+    return re.sub("(?<=[a-z])(?=[A-Z])", " ", reward)
+
+
+def quest_text(row):
+    """The quest description with its placeholders filled in."""
+    text = row["desc"]
+    if text is None:
+        return None
+    for placeholder, name in [*row.get("keys", []), ("value", str(int(row["target"])))]:
+        text = text.replace(f"{{{placeholder}}}", name)
+    return text
+
+
+def add_quests(header, quests, localization):
     header.struct(
         "ContentQuest",
-        "const char *id, *stat, *description, *reward_kind, *reward; int type, difficulty, target; float target_float; "
+        "const char *id, *stat, *description, *reward_kind, *reward, *reward_name; int type, difficulty, target; "
+        "float target_float; "
         "const char *target_string; bool use_iterations; int iteration, sorting_order; bool enabled, hidden;",
     )
     table = []
@@ -540,9 +576,10 @@ def add_quests(header, quests):
             c_row(
                 key,
                 row["stat"],
-                row["desc"],
+                quest_text(row),
                 kind,
                 reward,
+                reward and reward_name(kind, reward, localization),
                 int(row["type"]),
                 int(row["difficulty"]),
                 int(row["target"]),
@@ -573,5 +610,5 @@ def data_header(catalog):
     add_shop(header, rows["shop"])
     add_encounters(header, rows["encounters"])
     add_stages(header, rows["maps"])
-    add_quests(header, catalog["quests"])
+    add_quests(header, catalog["quests"], catalog.get("localization", {}))
     return header.render()

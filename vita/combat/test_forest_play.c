@@ -5,6 +5,9 @@
 #include "desktop.h"
 #include <math.h>
 #include "sprite_assets.h"
+#ifdef COMBAT_OFFLINE
+#include "unlocks.h"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -658,6 +661,93 @@ static void quit_run(CombatView *view)
     CHECK(view->screen == SCREEN_TITLE && !view->paused);
 }
 
+static void fail_saves(CombatView *view, SDL_Keycode code)
+{
+    char home[256];
+    snprintf(home, sizeof home, "%s", getenv("HOME"));
+    CHECK(setenv("HOME", "no-such-home", 1) == 0);
+    tap(view, code);
+    CHECK(setenv("HOME", home, 1) == 0);
+    CHECK(view->save_failed);
+}
+
+// Whether anything is drawn over the panel in a rectangle.
+static bool lettered(int left, int top, int right, int bottom)
+{
+    const unsigned background = pixel(48, 500);
+    for (int y = top; y < bottom; ++y)
+        for (int x = left; x < right; ++x)
+            if (pixel(x, y) != background)
+                return true;
+    return false;
+}
+
+// Claims every completed quest from the title, then buys CL4NK.
+static void claim_quests_and_buy_clank(CombatView *view)
+{
+    tap(view, SDLK_b);
+    CHECK(view->screen == SCREEN_QUESTS && view->list_row == 0);
+    CHECK(lettered(72, 464, 400, 482));
+    tap(view, SDLK_UP);
+    CHECK(view->list_row == 0);
+    tap(view, SDLK_DOWN);
+    CHECK(view->list_row == 1);
+    tap(view, SDLK_UP);
+    tap(view, SDLK_RIGHT);
+    CHECK(view->list_row > 1);
+    for (unsigned i = 0; i < 20; ++i)
+        tap(view, SDLK_RIGHT);
+    CHECK(view->list_row == quest_count() - 1);
+    for (unsigned i = 0; i < 20; ++i)
+        tap(view, SDLK_LEFT);
+    CHECK(view->list_row == 0);
+
+    unsigned silver = view->progress.silver;
+    CHECK(quest_row(&view->progress, 0).state == QUEST_CLAIMABLE);
+    fail_saves(view, SDLK_RETURN);
+    CHECK(view->progress.silver == silver && quest_row(&view->progress, 0).state == QUEST_CLAIMABLE);
+    while (quest_row(&view->progress, 0).state == QUEST_CLAIMABLE) {
+        silver += quest_row(&view->progress, 0).silver;
+        tap(view, SDLK_RETURN);
+        CHECK(view->progress.silver == silver && !view->save_failed);
+    }
+    CHECK(view->progress.unlocks & UNLOCK_CL4NK_CLAIMED);
+    tap(view, SDLK_RETURN);
+    CHECK(view->progress.silver == silver);
+    tap(view, SDLK_BACKSPACE);
+    CHECK(view->screen == SCREEN_TITLE);
+
+    tap(view, SDLK_e);
+    CHECK(view->screen == SCREEN_UNLOCKS && view->unlock_tab == UNLOCK_TAB_CHARACTERS && view->list_row == 0);
+    tap(view, SDLK_RETURN);
+    CHECK(view->progress.silver == silver);
+    tap(view, SDLK_LEFT);
+    CHECK(view->unlock_tab == UNLOCK_TAB_CHARACTERS);
+    tap(view, SDLK_DOWN);
+    tap(view, SDLK_RIGHT);
+    CHECK(view->unlock_tab == UNLOCK_TAB_WEAPONS && view->list_row == 0);
+    tap(view, SDLK_RIGHT);
+    tap(view, SDLK_RIGHT);
+    CHECK(view->unlock_tab == UNLOCK_TAB_TOMES);
+    // The last of the fourteen tomes and the footer both fit in the frame.
+    CHECK(lettered(72, 406, 300, 421) && lettered(72, 464, 400, 482));
+    tap(view, SDLK_LEFT);
+    tap(view, SDLK_LEFT);
+    for (unsigned i = 0; i < 4; ++i)
+        tap(view, SDLK_DOWN);
+    CHECK(view->list_row == 2);
+    const UnlockRow clank = unlock_row(&view->progress, UNLOCK_TAB_CHARACTERS, 2);
+    CHECK(clank.state == CONTENT_BUYABLE && clank.price == 14 && silver >= clank.price);
+    fail_saves(view, SDLK_RETURN);
+    CHECK(view->progress.silver == silver && !(view->progress.unlocks & UNLOCK_CL4NK_OWNED));
+    tap(view, SDLK_RETURN);
+    CHECK(view->progress.silver == silver - clank.price && (view->progress.unlocks & UNLOCK_CL4NK_OWNED));
+    tap(view, SDLK_RETURN);
+    CHECK(view->progress.silver == silver - clank.price);
+    tap(view, SDLK_ESCAPE);
+    CHECK(view->screen == SCREEN_TITLE);
+}
+
 // Presses a key in a frame too short to reach a tick.
 static void press_between_ticks(CombatView *view, SDL_Keycode code)
 {
@@ -1291,7 +1381,7 @@ int main(int argc, char **argv)
           reloaded.progress.kills == view.progress.kills);
 #ifdef COMBAT_OFFLINE
     CHECK(forest_progress_tier_unlocked(&reloaded.progress, 1));
-    CHECK(reloaded.progress.silver >= 12 && reloaded.progress.silver < FOREST_CL4NK_PRICE);
+    CHECK(reloaded.progress.silver >= 12 && reloaded.progress.silver < 14);
     tap(&reloaded, SDLK_RETURN);
     tap(&reloaded, SDLK_RIGHT);
     tap(&reloaded, SDLK_RIGHT);
@@ -1306,13 +1396,15 @@ int main(int argc, char **argv)
 #else
     CHECK(reloaded.screen == SCREEN_CHARACTER && !(reloaded.progress.unlocks & UNLOCK_CL4NK_OWNED));
 #endif
+    // The character screen neither claims nor buys.
     const unsigned silver = reloaded.progress.silver;
     tap(&reloaded, SDLK_b);
-    tap(&reloaded, SDLK_b);
-    CHECK(reloaded.progress.silver == silver + 2 && (reloaded.progress.unlocks & UNLOCK_CL4NK_CLAIMED));
     tap(&reloaded, SDLK_e);
-    tap(&reloaded, SDLK_e);
-    CHECK(reloaded.progress.silver == silver + 2 - FOREST_CL4NK_PRICE);
+    CHECK(reloaded.screen == SCREEN_CHARACTER && reloaded.progress.silver == silver);
+    CHECK(!(reloaded.progress.unlocks & (UNLOCK_CL4NK_CLAIMED | UNLOCK_CL4NK_OWNED)));
+    tap(&reloaded, SDLK_BACKSPACE);
+    CHECK(reloaded.screen == SCREEN_TITLE);
+    claim_quests_and_buy_clank(&reloaded);
     CombatView purchased = {0};
     combat_view_load_progress(&purchased);
     CHECK(purchased.progress.unlocks & UNLOCK_CL4NK_OWNED);
@@ -1324,6 +1416,7 @@ int main(int argc, char **argv)
     tap(&purchased, SDLK_DOWN);
     tap(&purchased, SDLK_RETURN);
     CHECK(purchased.screen == SCREEN_RUN && game->character == &COMBAT_CL4NK && game->tier == 1);
+    CHECK(game->upgrades.locked == UINT32_C(1) << UPGRADE_TOME_XP);
     CHECK(!game->portal_open && !(purchased.progress.unlocks & UNLOCK_DESERT));
     game->player = game->spawner;
     game->shield = game->max_shield; // Ent1's contact kills CL4NK outright

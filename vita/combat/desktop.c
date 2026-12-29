@@ -16,7 +16,7 @@ typedef struct {
     SDL_Texture *texture;
 } Label;
 
-static Label labels[20];
+static Label labels[48];
 static unsigned label_count;
 
 bool desktop_init(void)
