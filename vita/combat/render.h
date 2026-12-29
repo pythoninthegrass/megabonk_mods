@@ -25,6 +25,8 @@ typedef struct {
     float yaw;
     // Degrees away from CAMERA_PITCH_DEFAULT, so a zeroed view has the start pitch.
     float pitch_offset;
+    bool paused;
+    unsigned pause_choice;
 #endif
     bool scattered;
 #ifdef COMBAT_FOREST_RUN

@@ -17,6 +17,10 @@ void sweep_update(Combat *game);
 void sweep_forest_begin(void);
 void sweep_forest_sample(void);
 void sweep_forest_end(const Combat *game);
+#ifdef COMBAT_OFFLINE
+// Paused frames stay out of the run's frame metrics.
+void sweep_forest_pause(bool paused);
+#endif
 #endif
 const char *sweep_status(void);
 #endif

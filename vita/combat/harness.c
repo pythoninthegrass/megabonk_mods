@@ -206,6 +206,7 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
 #endif
     out_format(out, "},");
 #ifdef COMBAT_OFFLINE
+    out_format(out, "\"paused\":%s,", bool_text(view->paused));
     out_format(out, "\"tier\":%u,\"stage\":%u,\"shield\":%u,", game->tier, game->stage, (unsigned)game->shield);
 #else
     out_format(out, "\"tier\":null,\"stage\":null,\"shield\":null,");
@@ -259,6 +260,16 @@ static const char *require_run(const HarnessHost *host)
     return NULL;
 }
 
+// For the commands that change the run, which a paused run refuses.
+static const char *require_live_run(const HarnessHost *host)
+{
+#ifdef COMBAT_OFFLINE
+    if (host->view->paused)
+        return "the run is paused";
+#endif
+    return require_run(host);
+}
+
 static const char *bad_field(char *error, const char *field, const char *requirement)
 {
     snprintf(error, ERROR_MAX, "field '%s' must be %s", field, requirement);
@@ -276,7 +287,7 @@ static const char *handle_teleport(const HarnessHost *host, const Args *args, Ou
     const char *key = has_position ? "position" : "cell";
     if (json_numbers(args->text, args->length, key, values, 2, has_cell) != FIELD_OK)
         return bad_field(error, key, has_position ? "an array of 2 numbers, [x, z]" : "an array of 2 integers, [cx, cz]");
-    const char *refusal = require_run(host);
+    const char *refusal = require_live_run(host);
     if (refusal)
         return refusal;
     if (game->phase != COMBAT_PLAY) {
@@ -441,7 +452,7 @@ static const char *handle_kill_enemies(const HarnessHost *host, const Args *args
     }
     if (!known)
         return bad_field(error, "target", "one of nearest, all, bosses");
-    const char *refusal = require_run(host);
+    const char *refusal = require_live_run(host);
     if (refusal)
         return refusal;
     bool selected[COMBAT_CAPACITY];
@@ -634,7 +645,7 @@ static const char *handle_interact(const HarnessHost *host, const Args *args, Ou
         return bad_field(error, "force", "a boolean");
     if (force)
         return "unsupported: force would skip the game's own interaction rules, which the preview never bypasses";
-    const char *refusal = require_run(host);
+    const char *refusal = require_live_run(host);
     if (refusal)
         return refusal;
 #ifdef COMBAT_OFFLINE

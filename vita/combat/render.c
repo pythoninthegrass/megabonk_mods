@@ -1369,6 +1369,14 @@ static void draw_ui(const Combat *game, const CombatView *view)
 #endif
         if (*sweep_status())
             vita2d_pgf_draw_text(font, 228, 362, paper, 0.86f, sweep_status());
+#ifdef COMBAT_OFFLINE
+    } else if (view->paused) {
+        panel("PAUSED");
+        static const char *const choices[] = {"Resume", "Quit run"};
+        for (unsigned i = 0; i < 2; ++i)
+            vita2d_pgf_draw_text(font, 228, 249 + i * 40, view->pause_choice == i ? accent : paper, 1, choices[i]);
+        vita2d_pgf_draw_text(font, 228, 352, paper, 0.90f, "Up / Down: Choose     " CONFIRM ": Confirm");
+#endif
     } else if (game->phase == COMBAT_UPGRADE) {
         panel("CHOOSE AN UPGRADE");
         vita2d_draw_rectangle(196, 394, 568, 66, ink);
