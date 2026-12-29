@@ -682,6 +682,8 @@ cc -std=c11 -DCOMBAT_DESKTOP -DCOMBAT_OFFLINE -Ivita/combat vita/combat/test_spr
 
 The counted heap is what the fixture's allocator sees; it does not include allocator overhead or the font's glyph cache. CDRAM use is computed from the allocation rule, because Vita3K reports a constant free size.
 
+TODO: patched Vita3K crashes in its Vulkan draw path when the very first frames of the preview draw a few hundred sprites. The same draws later in a session, including across map and character changes, render normally. A build that loads every sprite at startup did not show it. The cause is unknown, and no console has been tried.
+
 ### Install the preview and art
 
 1. Build with `task vita:offline` using the [pinned vita-runtime checkout](vita-runtime.md#build-and-test), then install `.tools/vita-offline/megabonk-vita-combat.vpk` as `MBVK00009`.

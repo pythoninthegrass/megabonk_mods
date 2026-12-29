@@ -4,7 +4,7 @@ title: Load large sprite sets in the Vita preview without exhausting memory
 status: In Progress
 assignee: []
 created_date: '2026-12-27T21:22:08Z'
-updated_date: '2026-12-29T00:09:44Z'
+updated_date: '2026-12-29T00:23:13Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -58,7 +58,7 @@ Offline preview only (COMBAT_OFFLINE); other variants keep the old loader, verif
 <!-- SECTION:NOTES:BEGIN -->
 Verified: forest, combat, combat-runtime and profile Vita binaries are byte-identical before and after. Full 230-slot set at 256x256: heap peak 751,827 of 8,151,040 bytes, textures 60,293,120 of 110,886,912 bytes (host fixture; CDRAM computed from the allocation rule). Patched Vita3K with a 230-entry set showed no graybox fallback on Forest, Desert and Graveyard loadouts.
 
-Open: throwaway builds that added 150 or 230 extra sprite draws on the title screen crashed Vita3K in its Vulkan draw path, including one with 13 textures resident; 60 extra draws did not crash. A build of the unchanged code with 230 draws did not crash. Not yet isolated.
+Open: with 230 extra sprite draws from the first frame on the title screen, this branch crashes patched Vita3K in its Vulkan draw path every time, and the unchanged code does not (same patch and art). Loading before the first frame, synchronous shader compilation and disabling memory mapping did not stop it. Cause unknown. The same draws started after 300 frames render normally, and 230 extra draws during runs survived six map and character changes.
 
 The desktop play fixture fails intermittently on its final defeat hit, on main as well.
 
