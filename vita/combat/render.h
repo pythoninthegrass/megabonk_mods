@@ -30,6 +30,10 @@ typedef struct {
 #ifdef COMBAT_FOREST_RUN
     ForestProgress progress;
     bool save_failed;
+#ifdef COMBAT_OFFLINE
+    // Completed quests are waiting for the next save point.
+    bool progress_dirty;
+#endif
 #endif
 } CombatView;
 

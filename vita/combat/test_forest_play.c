@@ -636,6 +636,55 @@ static void lose_run(CombatView *view, Combat *game)
     CHECK(game->phase == COMBAT_DEFEAT);
 }
 
+static bool saved_clank_quest(const char *save)
+{
+    ForestProgress progress = {0};
+    CHECK(forest_progress_load(save, &progress));
+    return (progress.unlocks & UNLOCK_CL4NK_QUEST) != 0;
+}
+
+static float saved_stat(const char *save, const char *name)
+{
+    ForestProgress progress = {0};
+    CHECK(forest_progress_load(save, &progress));
+    return forest_progress_stat(&progress, name);
+}
+
+// A completion is written when a menu opens or the run is quit, not on the frame that earned it.
+static void check_quest_save_points(const char *save, Combat *game)
+{
+    for (unsigned quit = 0; quit < 2; ++quit) {
+        store_flags(save, 0);
+        CombatView view = {0};
+        combat_view_load_progress(&view);
+        tap(&view, SDLK_RETURN);
+        tap(&view, SDLK_RETURN);
+        CHECK(view.screen == SCREEN_RUN && game->map == PROGRESS_MAP_FOREST && game->stage == 0);
+        game->quest_events = QUEST_EVENT_STAGE_BOSS;
+        game->run_stats[RUN_STAT_CHESTS_BOUGHT] = 3;
+        CHECK(desktop_step(&view, 17000));
+        CHECK(game->phase == COMBAT_PLAY && (view.progress.unlocks & UNLOCK_CL4NK_QUEST));
+        CHECK(!saved_clank_quest(save));
+        if (quit) {
+            tap(&view, SDLK_ESCAPE);
+        } else {
+            game->xp = 1000;
+            game->drops[0] = (CombatDrop){game->player, true};
+            CHECK(desktop_step(&view, 17000));
+            CHECK(game->phase == COMBAT_UPGRADE);
+        }
+        CHECK(saved_clank_quest(save) && !view.progress_dirty);
+        CHECK(saved_stat(save, "chestsBought") == 3 && saved_stat(save, "runs") == 0);
+    }
+    store_flags(save, 0);
+    CombatView view = {0};
+    combat_view_load_progress(&view);
+    tap(&view, SDLK_RETURN);
+    tap(&view, SDLK_RETURN);
+    lose_run(&view, game);
+    CHECK(saved_stat(save, "runs") == 1);
+}
+
 static void check_desert_route(const char *save, Combat *game)
 {
     store_flags(save, 0);
@@ -677,7 +726,7 @@ static void check_desert_route(const char *save, Combat *game)
     CHECK(locked.map == PROGRESS_MAP_FOREST);
 #endif
 
-    store_flags(save, FOREST_DESERT_QUEST);
+    store_flags(save, UNLOCK_DESERT);
     CombatView view = {0};
     combat_view_load_progress(&view);
     tap(&view, SDLK_RETURN);
@@ -692,36 +741,36 @@ static void check_desert_route(const char *save, Combat *game)
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 0 && game->stage == 0);
 
-    game->grave_boss_defeated = true;
+    game->quest_events = QUEST_EVENT_GRAVE_BOSS;
     CHECK(desktop_step(&view, 17000));
-    CHECK(!(view.progress.flags & GRAVEYARD_QUEST));
-    game->grave_boss_defeated = false;
+    CHECK(!(view.progress.unlocks & UNLOCK_GRAVEYARD));
     lose_run(&view, game);
-    CHECK(view.progress.flags == FOREST_DESERT_QUEST);
+    CHECK(!view.progress.flags && view.progress.unlocks == UNLOCK_DESERT);
     tap(&view, SDLK_RETURN);
     CHECK(game->map == PROGRESS_MAP_DESERT && game->tier == 0);
     game->player = game->spawner;
     tap(&view, SDLK_e);
     CHECK(game->boss_spawned);
     defeat_boss(&view, game);
-    CHECK(!(view.progress.flags & FOREST_CL4NK_QUEST));
+    CHECK(!(view.progress.unlocks & UNLOCK_CL4NK_QUEST));
     lose_run(&view, game);
     CHECK((view.progress.flags & DESERT_TIER_1_CLEAR) && !(view.progress.flags & FOREST_TIER_1_CLEAR));
     CombatView cleared = {0};
     combat_view_load_progress(&cleared);
-    CHECK(cleared.progress.flags == (FOREST_DESERT_QUEST | DESERT_TIER_1_CLEAR));
+    CHECK(cleared.progress.flags == DESERT_TIER_1_CLEAR && cleared.progress.unlocks == UNLOCK_DESERT);
 
     tap(&cleared, SDLK_RETURN);
     tap(&cleared, SDLK_r);
     tap(&cleared, SDLK_DOWN);
     tap(&cleared, SDLK_RETURN);
     CHECK(cleared.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 1);
-    game->grave_boss_defeated = true;
+    game->quest_events = QUEST_EVENT_GRAVE_BOSS;
     CHECK(desktop_step(&cleared, 17000));
-    CHECK(cleared.progress.flags & GRAVEYARD_QUEST);
+    CHECK(cleared.progress.unlocks & UNLOCK_GRAVEYARD);
+    lose_run(&cleared, game);
     CombatView quest = {0};
     combat_view_load_progress(&quest);
-    CHECK(quest.progress.flags & GRAVEYARD_QUEST);
+    CHECK(quest.progress.unlocks & UNLOCK_GRAVEYARD);
 }
 
 static const CombatEnemyKind coffin_kinds[] = {
@@ -746,7 +795,7 @@ static void defeat_encounter_enemy(CombatView *view, Combat *game, CombatEnemyKi
 
 static void check_graveyard_route(const char *save, Combat *game)
 {
-    store_flags(save, GRAVEYARD_QUEST);
+    store_flags(save, UNLOCK_GRAVEYARD);
     CombatView view = {0};
     combat_view_load_progress(&view);
     tap(&view, SDLK_RETURN);
@@ -800,14 +849,14 @@ static void check_graveyard_route(const char *save, Combat *game)
     CHECK(view.progress.flags & GRAVEYARD_CLEAR);
     CombatView reloaded = {0};
     combat_view_load_progress(&reloaded);
-    CHECK(reloaded.progress.flags == (GRAVEYARD_QUEST | GRAVEYARD_CLEAR));
+    CHECK(reloaded.progress.flags == GRAVEYARD_CLEAR && reloaded.progress.unlocks == UNLOCK_GRAVEYARD);
 }
 
 static void check_grave_chain_route(const char *save, Combat *game)
 {
     static const CombatEnemyKind CHAIN[] = {COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST, COMBAT_ENEMY_GHOST_PURPLE,
                                             COMBAT_ENEMY_GHOST_RED, COMBAT_ENEMY_SKELETON_KING};
-    store_flags(save, FOREST_DESERT_QUEST | DESERT_TIER_1_CLEAR);
+    store_flags(save, UNLOCK_DESERT | DESERT_TIER_1_CLEAR);
     CombatView view = {0};
     combat_view_load_progress(&view);
     tap(&view, SDLK_RETURN);
@@ -816,7 +865,7 @@ static void check_grave_chain_route(const char *save, Combat *game)
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 1);
     for (unsigned step = 0; step < COMBAT_GRAVE_STEPS; ++step) {
-        CHECK(!(view.progress.flags & GRAVEYARD_QUEST));
+        CHECK(!(view.progress.unlocks & UNLOCK_GRAVEYARD));
         game->player = combat_encounter_position(game, step);
         game->cooldown = COMBAT_HZ;
         game->dagger_pending = 0;
@@ -825,11 +874,11 @@ static void check_grave_chain_route(const char *save, Combat *game)
         defeat_encounter_enemy(&view, game, CHAIN[step]);
     }
     CHECK(desktop_step(&view, 17000));
-    CHECK(view.progress.flags & GRAVEYARD_QUEST);
+    CHECK(view.progress.unlocks & UNLOCK_GRAVEYARD);
     lose_run(&view, game);
     CombatView reloaded = {0};
     combat_view_load_progress(&reloaded);
-    CHECK(reloaded.progress.flags & GRAVEYARD_QUEST);
+    CHECK(reloaded.progress.unlocks & UNLOCK_GRAVEYARD);
 }
 #endif
 
@@ -1008,11 +1057,8 @@ int main(int argc, char **argv)
     defeat_boss(&view, game);
 #ifdef COMBAT_OFFLINE
     CHECK(!game->portal_open && view.progress.runs == previous_runs);
-    CHECK(view.progress.flags & FOREST_CL4NK_QUEST);
+    CHECK(view.progress.unlocks & UNLOCK_CL4NK_QUEST);
     CHECK(!forest_progress_tier_unlocked(&view.progress, 1));
-    ForestProgress boss_save = {0};
-    CHECK(forest_progress_load(offline_save, &boss_save));
-    CHECK(boss_save.flags & FOREST_CL4NK_QUEST);
     tap(&view, SDLK_e);
     CHECK(game->phase == COMBAT_PLAY && view.progress.runs == previous_runs);
     CHECK(!game->final_swarm && game->ticks >= COMBAT_STAGE_TICKS - COMBAT_BOSS_GRACE_TICKS);
@@ -1057,23 +1103,23 @@ int main(int argc, char **argv)
     tap(&reloaded, SDLK_e);
     tap(&reloaded, SDLK_RETURN);
 #ifdef COMBAT_HARNESS
-    CHECK(reloaded.screen == SCREEN_RUN && !(reloaded.progress.flags & FOREST_CL4NK_OWNED));
+    CHECK(reloaded.screen == SCREEN_RUN && !(reloaded.progress.unlocks & UNLOCK_CL4NK_OWNED));
     tap(&reloaded, SDLK_ESCAPE);
     tap(&reloaded, SDLK_RETURN);
     CHECK(reloaded.screen == SCREEN_CHARACTER);
 #else
-    CHECK(reloaded.screen == SCREEN_CHARACTER && !(reloaded.progress.flags & FOREST_CL4NK_OWNED));
+    CHECK(reloaded.screen == SCREEN_CHARACTER && !(reloaded.progress.unlocks & UNLOCK_CL4NK_OWNED));
 #endif
     const unsigned silver = reloaded.progress.silver;
     tap(&reloaded, SDLK_b);
     tap(&reloaded, SDLK_b);
-    CHECK(reloaded.progress.silver == silver + 2 && (reloaded.progress.flags & FOREST_CL4NK_CLAIMED));
+    CHECK(reloaded.progress.silver == silver + 2 && (reloaded.progress.unlocks & UNLOCK_CL4NK_CLAIMED));
     tap(&reloaded, SDLK_e);
     tap(&reloaded, SDLK_e);
     CHECK(reloaded.progress.silver == silver + 2 - FOREST_CL4NK_PRICE);
     CombatView purchased = {0};
     combat_view_load_progress(&purchased);
-    CHECK(purchased.progress.flags & FOREST_CL4NK_OWNED);
+    CHECK(purchased.progress.unlocks & UNLOCK_CL4NK_OWNED);
     CHECK(purchased.progress.silver == reloaded.progress.silver);
     CHECK(forest_progress_tier_unlocked(&purchased.progress, 1));
     tap(&purchased, SDLK_RETURN);
@@ -1082,19 +1128,18 @@ int main(int argc, char **argv)
     tap(&purchased, SDLK_DOWN);
     tap(&purchased, SDLK_RETURN);
     CHECK(purchased.screen == SCREEN_RUN && game->character == &COMBAT_CL4NK && game->tier == 1);
-    CHECK(!game->portal_open && !(purchased.progress.flags & FOREST_DESERT_QUEST));
+    CHECK(!game->portal_open && !(purchased.progress.unlocks & UNLOCK_DESERT));
     game->player = game->spawner;
     game->shield = game->max_shield; // Ent1's contact kills CL4NK outright
     tap(&purchased, SDLK_e);
     CHECK(game->boss_spawned);
     defeat_boss(&purchased, game);
-    CHECK(game->portal_open && !(purchased.progress.flags & FOREST_DESERT_QUEST));
+    CHECK(game->portal_open && !(purchased.progress.unlocks & UNLOCK_DESERT));
     tap(&purchased, SDLK_e);
     CHECK(game->stage == 1 && game->phase == COMBAT_PLAY && !game->portal_open);
     CombatView after_portal = {0};
     combat_view_load_progress(&after_portal);
     CHECK(after_portal.progress.runs == previous_runs + 2 && after_portal.progress.clears == previous_clears + 1);
-    CHECK(after_portal.progress.flags & FOREST_DESERT_QUEST);
 
     ForestProgress preserved = {0};
     CHECK(forest_progress_load(forest_save, &preserved));
@@ -1107,6 +1152,9 @@ int main(int argc, char **argv)
     game->enemies[0] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
     CHECK(desktop_step(&purchased, 17000));
     CHECK(game->phase == COMBAT_DEFEAT && !(purchased.progress.flags & FOREST_TIER_3_CLEAR));
+    CombatView after_loss = {0};
+    combat_view_load_progress(&after_loss);
+    CHECK(after_loss.progress.unlocks & UNLOCK_DESERT);
     ForestProgress tier3 = purchased.progress;
     tier3.flags |= FOREST_TIER_1_CLEAR | FOREST_TIER_2_CLEAR;
     CHECK(forest_progress_store_offline(offline_save, &tier3));
@@ -1167,12 +1215,13 @@ int main(int argc, char **argv)
     game->player = game->spawner;
     tap(&finals, SDLK_e);
     CHECK(game->phase == COMBAT_EXITED);
-    CHECK((finals.progress.flags & FOREST_TIER_3_CLEAR) && (finals.progress.flags & FOREST_CL4NK_QUEST));
+    CHECK((finals.progress.flags & FOREST_TIER_3_CLEAR) && (finals.progress.unlocks & UNLOCK_CL4NK_QUEST));
     const unsigned winner_clears = finals.progress.clears, winner_runs = finals.progress.runs;
     CombatView winner = {0};
     combat_view_load_progress(&winner);
     CHECK((winner.progress.flags & FOREST_TIER_3_CLEAR) && winner.progress.clears == winner_clears &&
           winner.progress.runs == winner_runs);
+    check_quest_save_points(offline_save, game);
     check_desert_route(offline_save, game);
     check_graveyard_route(offline_save, game);
     check_grave_chain_route(offline_save, game);

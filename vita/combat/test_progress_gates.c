@@ -9,11 +9,18 @@ static ForestProgress with(uint32_t flags)
     return (ForestProgress){.flags = flags};
 }
 
+static ForestProgress with_quest(uint32_t flags, const char *quest)
+{
+    ForestProgress progress = with(flags);
+    assert(forest_progress_set_value(&progress, PROGRESS_QUEST, quest, PROGRESS_QUEST_DONE));
+    return progress;
+}
+
 static void flags_are_distinct_single_bits(void)
 {
-    const uint32_t all[] = {FOREST_TIER_1_CLEAR, FOREST_TIER_2_CLEAR, FOREST_CL4NK_QUEST, FOREST_CL4NK_CLAIMED,
-                            FOREST_CL4NK_OWNED, FOREST_DESERT_QUEST, FOREST_TIER_3_CLEAR, DESERT_TIER_1_CLEAR,
-                            DESERT_TIER_2_CLEAR, DESERT_TIER_3_CLEAR, DESERT_GRAVE_KEY, GRAVEYARD_QUEST,
+    const uint32_t all[] = {FOREST_TIER_1_CLEAR, FOREST_TIER_2_CLEAR, UNLOCK_CL4NK_QUEST, UNLOCK_CL4NK_CLAIMED,
+                            UNLOCK_CL4NK_OWNED, UNLOCK_DESERT, FOREST_TIER_3_CLEAR, DESERT_TIER_1_CLEAR,
+                            DESERT_TIER_2_CLEAR, DESERT_TIER_3_CLEAR, DESERT_GRAVE_KEY, UNLOCK_GRAVEYARD,
                             GRAVEYARD_CLEAR};
     uint32_t seen = 0;
     for (unsigned i = 0; i < sizeof all / sizeof all[0]; ++i) {
@@ -43,28 +50,28 @@ static void desert_needs_its_quest_and_then_the_prior_desert_tier(void)
     for (unsigned tier = 0; tier < 3; ++tier)
         assert(!forest_progress_slice_unlocked(&forest_only, PROGRESS_MAP_DESERT, tier));
 
-    ForestProgress opened = with(FOREST_DESERT_QUEST);
+    ForestProgress opened = with_quest(0, "a_desert");
     assert(forest_progress_slice_unlocked(&opened, PROGRESS_MAP_DESERT, 0));
     assert(!forest_progress_slice_unlocked(&opened, PROGRESS_MAP_DESERT, 1));
     assert(!forest_progress_slice_unlocked(&opened, PROGRESS_MAP_DESERT, 2));
 
-    ForestProgress forest_clears = with(FOREST_DESERT_QUEST | FOREST_TIER_1_CLEAR | FOREST_TIER_2_CLEAR);
+    ForestProgress forest_clears = with_quest(FOREST_TIER_1_CLEAR | FOREST_TIER_2_CLEAR, "a_desert");
     assert(!forest_progress_slice_unlocked(&forest_clears, PROGRESS_MAP_DESERT, 1));
 
-    ForestProgress one = with(FOREST_DESERT_QUEST | DESERT_TIER_1_CLEAR);
+    ForestProgress one = with_quest(DESERT_TIER_1_CLEAR, "a_desert");
     assert(forest_progress_slice_unlocked(&one, PROGRESS_MAP_DESERT, 1));
     assert(!forest_progress_slice_unlocked(&one, PROGRESS_MAP_DESERT, 2));
 
-    ForestProgress two = with(FOREST_DESERT_QUEST | DESERT_TIER_1_CLEAR | DESERT_TIER_2_CLEAR);
+    ForestProgress two = with_quest(DESERT_TIER_1_CLEAR | DESERT_TIER_2_CLEAR, "a_desert");
     assert(forest_progress_slice_unlocked(&two, PROGRESS_MAP_DESERT, 2));
     assert(!forest_progress_slice_unlocked(&two, PROGRESS_MAP_DESERT, 3));
 }
 
 static void graveyard_needs_its_quest_and_has_a_single_tier(void)
 {
-    ForestProgress desert = with(FOREST_DESERT_QUEST | DESERT_TIER_1_CLEAR | DESERT_TIER_2_CLEAR | DESERT_GRAVE_KEY);
+    ForestProgress desert = with_quest(DESERT_TIER_1_CLEAR | DESERT_TIER_2_CLEAR | DESERT_GRAVE_KEY, "a_desert");
     assert(!forest_progress_slice_unlocked(&desert, PROGRESS_MAP_GRAVEYARD, 0));
-    ForestProgress opened = with(GRAVEYARD_QUEST);
+    ForestProgress opened = with_quest(0, "a_graveyard");
     assert(forest_progress_slice_unlocked(&opened, PROGRESS_MAP_GRAVEYARD, 0));
     assert(!forest_progress_slice_unlocked(&opened, PROGRESS_MAP_GRAVEYARD, 1));
     assert(!forest_progress_slice_unlocked(&opened, PROGRESS_MAP_GRAVEYARD, 2));
@@ -72,29 +79,8 @@ static void graveyard_needs_its_quest_and_has_a_single_tier(void)
 
 static void unknown_maps_are_locked(void)
 {
-    ForestProgress all = with(UINT32_MAX);
+    ForestProgress all = with_quest(UINT32_MAX, "a_desert");
     assert(!forest_progress_slice_unlocked(&all, (ProgressMap)99, 0));
-}
-
-static void desert_quest_is_met_only_by_cl4nk_entering_forest_stage_two_on_tier_two(void)
-{
-    assert(forest_progress_desert_quest_met(true, PROGRESS_MAP_FOREST, 1, 1));
-    assert(!forest_progress_desert_quest_met(false, PROGRESS_MAP_FOREST, 1, 1));
-    assert(!forest_progress_desert_quest_met(true, PROGRESS_MAP_FOREST, 0, 0));
-    assert(!forest_progress_desert_quest_met(true, PROGRESS_MAP_FOREST, 1, 0));
-    assert(!forest_progress_desert_quest_met(true, PROGRESS_MAP_FOREST, 2, 1));
-    assert(!forest_progress_desert_quest_met(true, PROGRESS_MAP_FOREST, 2, 2));
-    assert(!forest_progress_desert_quest_met(true, PROGRESS_MAP_DESERT, 1, 1));
-}
-
-static void graveyard_quest_is_met_by_any_character_defeating_the_grave_boss_on_desert_tier_two(void)
-{
-    assert(forest_progress_graveyard_quest_met(PROGRESS_MAP_DESERT, 1, true));
-    assert(!forest_progress_graveyard_quest_met(PROGRESS_MAP_DESERT, 1, false));
-    assert(!forest_progress_graveyard_quest_met(PROGRESS_MAP_DESERT, 0, true));
-    assert(!forest_progress_graveyard_quest_met(PROGRESS_MAP_DESERT, 2, true));
-    assert(!forest_progress_graveyard_quest_met(PROGRESS_MAP_FOREST, 1, true));
-    assert(!forest_progress_graveyard_quest_met(PROGRESS_MAP_GRAVEYARD, 1, true));
 }
 
 static void clear_flags_follow_the_map_and_tier(void)
@@ -128,7 +114,9 @@ static void new_flags_survive_a_relaunch_and_legacy_records_unlock_nothing(const
     char base[256];
     snprintf(base, sizeof base, "%s/gates", dir);
     ForestProgress saved = {.runs = 3, .clears = 1, .kills = 40, .best_level = 5,
-                            .flags = FOREST_DESERT_QUEST | DESERT_TIER_1_CLEAR | DESERT_GRAVE_KEY | GRAVEYARD_QUEST | GRAVEYARD_CLEAR | DESERT_TIER_3_CLEAR};
+                            .flags = DESERT_TIER_1_CLEAR | DESERT_GRAVE_KEY | GRAVEYARD_CLEAR | DESERT_TIER_3_CLEAR};
+    assert(forest_progress_set_value(&saved, PROGRESS_QUEST, "a_desert", PROGRESS_QUEST_DONE));
+    assert(forest_progress_set_value(&saved, PROGRESS_QUEST, "a_graveyard", PROGRESS_QUEST_DONE));
     assert(forest_progress_store_offline(base, &saved));
     ForestProgress loaded = {0};
     assert(forest_progress_load(base, &loaded));
@@ -167,8 +155,6 @@ int main(int argc, char **argv)
     desert_needs_its_quest_and_then_the_prior_desert_tier();
     graveyard_needs_its_quest_and_has_a_single_tier();
     unknown_maps_are_locked();
-    desert_quest_is_met_only_by_cl4nk_entering_forest_stage_two_on_tier_two();
-    graveyard_quest_is_met_by_any_character_defeating_the_grave_boss_on_desert_tier_two();
     clear_flags_follow_the_map_and_tier();
     only_a_last_stage_boss_kill_saves_a_clear();
     new_flags_survive_a_relaunch_and_legacy_records_unlock_nothing(argc > 1 ? argv[1] : ".");

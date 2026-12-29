@@ -64,13 +64,14 @@ static unsigned control_cap(const Combat *game)
 }
 
 // Stun or freeze: each application counts against the cap.
-static void control(Combat *game, unsigned slot, unsigned *left, unsigned *applied)
+static bool control(Combat *game, unsigned slot, unsigned *left, unsigned *applied)
 {
     // Enemy.AddDebuff skips an invulnerable enemy.
     if (!game->enemies[slot].hp || game->enemies[slot].kind == COMBAT_ENEMY_OVERTIME_GHOST || ++*applied > control_cap(game))
-        return;
+        return false;
     refresh_ticks(left, debuff_ticks(game, 3));
     game->knockback[slot] = (CombatVec){0, 0};
+    return true;
 }
 
 bool triggers_held(const Combat *game, unsigned slot)
@@ -131,6 +132,7 @@ static void tick_debuffs(Combat *game)
         const float damage = status->poison_stacks * fmaxf(1, stat(game, STAT_DAMAGE));
         if (!--status->poison_ticks)
             status->poison_stacks = 0;
+        game->hit_source = DAMAGE_POISON;
         combat_hit_enemy(game, i, (unsigned)roundf(damage));
     }
 }
@@ -165,16 +167,21 @@ static void ice(Combat *game, unsigned slot, unsigned damage, float proc_coeffic
     if (!held || !try_proc(game, chance / (chance + 0.5f), proc_coefficient))
         return;
     combat_hit_enemy(game, slot, (unsigned)fmaxf(1, roundf(0.4f * held * damage)));
-    if (try_proc(game, freeze / (freeze + 0.6f), 1))
-        control(game, slot, &game->statuses[slot].freeze_ticks, &game->statuses[slot].freezes);
+    if (try_proc(game, freeze / (freeze + 0.6f), 1) &&
+        control(game, slot, &game->statuses[slot].freeze_ticks, &game->statuses[slot].freezes))
+        ++game->run_stats[RUN_STAT_ICE_CUBE_FREEZES];
 }
 
 // ItemMoldyCheese and ItemUnstableTransfusion.
 static void infect(Combat *game, unsigned slot, float proc_coefficient)
 {
     const unsigned cheese = game->items[ITEM_MoldyCheese], transfusion = game->items[ITEM_UnstableTransfusion];
-    if (cheese)
-        poison(game, slot, rolled_stacks(game, 0.4f * cheese, proc_coefficient));
+    if (cheese) {
+        const unsigned stacks = rolled_stacks(game, 0.4f * cheese, proc_coefficient);
+        if (game->enemies[slot].hp)
+            game->run_stats[RUN_STAT_MOLDY_CHEESE_PROCS] += stacks;
+        poison(game, slot, stacks);
+    }
     // The transfusion rolls its whole chance before it rolls for stacks.
     if (transfusion && try_proc(game, 0.35f * transfusion, proc_coefficient))
         mark(game, slot, rolled_stacks(game, 0.35f * transfusion, proc_coefficient));

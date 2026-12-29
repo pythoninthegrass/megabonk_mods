@@ -101,6 +101,7 @@ bool shrines_press(Combat *game)
     altar->used = true;
     switch (altar->kind) {
     case ALTAR_MAGNET:
+        ++game->run_stats[RUN_STAT_MAGNET_SHRINES];
         combat_collect_all_xp(game);
         break;
     case ALTAR_MOAI:
@@ -148,6 +149,7 @@ static void charge(Combat *game, CombatShrine *shrine)
     const bool inside = combat_within_reach(game, shrine->position, ZONE_RADIUS);
     if (inside && !shrine->charging)
         shrine->charge_ticks = charge_ticks(game);
+    shrine->interrupted |= shrine->charging && !inside;
     shrine->charging = inside;
     if (inside)
         shrine->progress += 1.0f / shrine->charge_ticks;
@@ -157,6 +159,9 @@ static void charge(Combat *game, CombatShrine *shrine)
     if (shrine->progress >= 0.9999f) {
         shrine->progress = 1;
         shrine->completed = true;
+        ++game->shrines_charged;
+        game->shrines_perfect += !shrine->interrupted;
+        game->quest_events |= QUEST_EVENT_SHRINE_CHARGED;
         shrine->reward_wait = COMBAT_HZ / 2;
         shrine->heals = game->items[ITEM_Beacon] > 0;
         shrine->heal_wait = 0;

@@ -64,6 +64,7 @@ void combat_heal(Combat *game, float amount)
 // PlayerHealth.UpdateMaxValues, with OnLevelUp's flat MaxHealth bonus equal to the PC level, which starts at 0.
 static void update_vitals(Combat *game)
 {
+    game->quest_events |= QUEST_EVENT_BUILD;
     const float level_bonus = game->level - 1;
     // An Addition on maximum health, such as Beer's, takes its share of the level bonus.
     const float health = upgrades_stat(&game->upgrades, game->character, STAT_MAX_HEALTH) +
@@ -102,6 +103,7 @@ void combat_refresh_items(Combat *game, bool sample)
 static void tick_vitals(Combat *game)
 {
     if (game->lifesteal_pending > 0) {
+        game->run_stats[RUN_STAT_LIFESTEAL_HEALING] += (unsigned)game->lifesteal_pending;
         combat_heal(game, game->lifesteal_pending);
         game->lifesteal_pending = 0;
     }
@@ -144,6 +146,10 @@ static void damage_player(Combat *game, float damage, bool evadable, unsigned at
     if (reduced <= 0)
         return;
     game->shield_ready_tick = game->run_ticks + SHIELD_DELAY_TICKS;
+    game->hurt = true;
+    game->hurt_tick = game->run_ticks;
+    if (game->character == &COMBAT_SIR_OOFIE && damage > reduced)
+        game->run_stats[RUN_STAT_KNIGHT_ARMOR_BLOCKED] += (unsigned)(damage - reduced);
     if (game->shield > 0)
         game->shield = floorf(fmaxf(0, game->shield - reduced));
     else
@@ -453,6 +459,9 @@ static CombatVec forest_spawn_position(const Combat *game, unsigned index, float
 
 static void set_run_enemy(Combat *game, unsigned slot, CombatVec position, float hp, CombatEnemyKind kind)
 {
+#ifdef COMBAT_OFFLINE
+    game->miniboss_spawn_tick[slot] = 0;
+#endif
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
 #ifndef COMBAT_OFFLINE
@@ -480,6 +489,9 @@ static bool spawn_enemy(Combat *game, float hp, CombatEnemyKind kind)
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->enemies[i].hp)
             continue;
+#ifdef COMBAT_OFFLINE
+        game->miniboss_spawn_tick[i] = 0;
+#endif
         const unsigned index = game->spawn_index++;
         const float angle = index * 2.399963f;
         CombatVec position = {sinf(angle) * 9, -cosf(angle) * 9};
@@ -661,8 +673,13 @@ static void tick_miniboss_timeline(Combat *game)
         const unsigned pick = game->miniboss_pool == 3 ? upgrades_rng_below(&game->miniboss_rng, 2) :
                                                         game->miniboss_pool == 2;
         const CombatEnemyKind kind = pool[pick];
-        if (spawn_enemy(game, TIMELINE_MINIBOSS_STATS[kind].hp, kind))
+        unsigned slot = 0;
+        while (slot < COMBAT_CAPACITY && game->enemies[slot].hp)
+            ++slot;
+        if (spawn_enemy(game, TIMELINE_MINIBOSS_STATS[kind].hp, kind)) {
+            game->miniboss_spawn_tick[slot] = game->run_ticks;
             game->miniboss_pool &= ~(1u << pick);
+        }
     }
 }
 
@@ -1068,6 +1085,7 @@ static void tick_crypt(Combat *game)
     if (!game->boss_spawned && game->ticks - crypt->activated_at >= 3 * COMBAT_HZ) {
         set_run_enemy(game, 0, (CombatVec){60, 52}, boss_hp(game), COMBAT_ENEMY_BOSS);
         game->boss_spawned = true;
+        game->boss_spawn_tick = game->run_ticks;
     }
     const float radius = 11.25f / COMBAT_PC_UNITS_PER_WORLD_UNIT;
     for (unsigned i = 0; i < CRYPT_LAMPS; ++i) {
@@ -1141,6 +1159,9 @@ static void enter_next_stage(Combat *game)
     game->xp_banked = 0;
     memset(game->daggers, 0, sizeof game->daggers);
     memset(game->forest_enemy_id, 0, sizeof game->forest_enemy_id);
+#ifdef COMBAT_OFFLINE
+    memset(game->miniboss_spawn_tick, 0, sizeof game->miniboss_spawn_tick);
+#endif
     game->live = game->ticks = game->swarm_ticks = game->cooldown = game->shot_ticks = game->hit_cooldown = 0;
     game->dagger_pending = game->dagger_wait = game->offer_count = game->spawn_index = 0;
     game->boss_spawned = game->boss_defeated = game->portal_open = game->final_swarm = false;
@@ -1175,6 +1196,9 @@ static void enter_final_arena(Combat *game)
     game->xp_banked = 0;
     memset(game->daggers, 0, sizeof game->daggers);
     memset(game->forest_enemy_id, 0, sizeof game->forest_enemy_id);
+#ifdef COMBAT_OFFLINE
+    memset(game->miniboss_spawn_tick, 0, sizeof game->miniboss_spawn_tick);
+#endif
     game->live = game->ticks = game->swarm_ticks = game->cooldown = game->shot_ticks = game->hit_cooldown = 0;
     game->dagger_pending = game->dagger_wait = game->offer_count = game->spawn_index = 0;
     game->boss_spawned = game->boss_defeated = game->portal_open = game->final_swarm = false;
@@ -1193,6 +1217,9 @@ static void enter_final_arena(Combat *game)
             continue;
         set_run_enemy(game, i, game->spawner, boss_hp(game), COMBAT_ENEMY_BOSS);
         game->boss_spawned = true;
+#ifdef COMBAT_OFFLINE
+        game->boss_spawn_tick = game->run_ticks;
+#endif
         return;
     }
 }
@@ -1389,9 +1416,11 @@ void combat_place_shrines(Combat *game)
         forest_routes(&game->forest, game->forest.start, reach);
     for (unsigned attempt = 0; attempt < 4000 && game->shrine_count < wanted; ++attempt) {
         CombatVec at;
-        if (random_spot(game, &game->shrine_rng, reach, &at) && shrine_spot_is_clear(game, at))
+        if (random_spot(game, &game->shrine_rng, reach, &at) && shrine_spot_is_clear(game, at)) {
             game->shrines[game->shrine_count++] =
                 (CombatShrine){.position = at, .golden = upgrades_rng_unit(&game->shrine_rng) < 0.008f};
+            ++game->shrines_spawned;
+        }
     }
 }
 
@@ -1445,6 +1474,7 @@ static bool open_chest(Combat *game)
         return false;
     game->gold -= (float)price;
     game->chests_bought += !game->chests[chest].free;
+    game->run_stats[RUN_STAT_CHESTS_BOUGHT] += !game->chests[chest].free;
     game->chests[chest].opened = true;
     game->offered_item = loot_roll_item(game->items, &game->loot_rng,
                                         upgrades_stat(&game->upgrades, game->character, STAT_LUCK));
@@ -1536,6 +1566,7 @@ static void finish_encounter(Combat *game)
         ++game->keys;
     } else if (++game->grave_step == COMBAT_GRAVE_STEPS) {
         game->grave_boss_defeated = true;
+        game->quest_events |= QUEST_EVENT_GRAVE_BOSS;
     }
 }
 #endif
@@ -1617,8 +1648,34 @@ void combat_collect_all_xp(Combat *game)
     open_menu_if_due(game);
 }
 
+#ifdef COMBAT_OFFLINE
+// TrackStats.OnEnemyDied, for the counters the quests read.
+static void count_kill(Combat *game, CombatEnemyKind kind, DamageSource source)
+{
+    unsigned *stats = game->run_stats;
+    ++stats[RUN_STAT_KILLS];
+    stats[RUN_STAT_SKELETON_KILLS] += kind == COMBAT_ENEMY_SKELETON || kind == COMBAT_ENEMY_SKELETON_ARMORED;
+    // The Forest's ordinary enemy is the Goblin.
+    stats[RUN_STAT_GOBLIN_KILLS] += game->map == PROGRESS_MAP_FOREST &&
+                                    (kind == COMBAT_ENEMY_NORMAL || kind == COMBAT_ENEMY_GOBLIN_STRONG);
+    stats[RUN_STAT_SIR_OOFIE_KILLS] += game->character == &COMBAT_SIR_OOFIE;
+    stats[RUN_STAT_CL4NK_KILLS] += game->character == &COMBAT_CL4NK;
+    stats[RUN_STAT_SCORPION_MINIBOSS_KILLS] += kind == COMBAT_ENEMY_MINIBOSS_SCORPION;
+    stats[RUN_STAT_FINAL_BOSS_KILLS] += kind == COMBAT_ENEMY_BOSS && game->final_boss;
+    stats[RUN_STAT_STANDING_STILL_KILLS] += !game->moving;
+    stats[RUN_STAT_POISON_KILLS] += source == DAMAGE_POISON;
+    // The sword's source is Sword; the Firestaff is the one fire weapon.
+    stats[RUN_STAT_SWORD_KILLS] += source == DAMAGE_WEAPON && game->character == &COMBAT_SIR_OOFIE;
+    stats[RUN_STAT_FIRE_KILLS] += source == DAMAGE_WEAPON && game->character == &COMBAT_FOX;
+}
+#endif
+
 void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 {
+#ifdef COMBAT_OFFLINE
+    const DamageSource source = game->hit_source;
+    game->hit_source = DAMAGE_OTHER;
+#endif
     CombatEnemy *enemy = &game->enemies[target];
 #ifdef COMBAT_OFFLINE
     if (enemy->kind == COMBAT_ENEMY_OVERTIME_GHOST)
@@ -1642,10 +1699,19 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 #ifdef COMBAT_OFFLINE
     // Enemy.GetMoney is 1 for every enemy.
     game->gold += upgrades_stat(&game->upgrades, game->character, STAT_GOLD);
+    count_kill(game, enemy->kind, source);
     triggers_killed(game, target);
     game->statuses[target] = (CombatStatus){0};
     if (game->fight_active && target == game->fight_slot)
         finish_encounter(game);
+    if (game->miniboss_spawn_tick[target]) {
+        const unsigned age = game->run_ticks - game->miniboss_spawn_tick[target];
+        // Keeps the fastest of the kills waiting to be applied.
+        if (!(game->quest_events & QUEST_EVENT_MINIBOSS_KILLED) || age < game->miniboss_kill_age)
+            game->miniboss_kill_age = age;
+        game->quest_events |= QUEST_EVENT_MINIBOSS_KILLED;
+        game->miniboss_spawn_tick[target] = 0;
+    }
     if (game->forest_active && game->run_ticks >= game->next_silver_tick) {
         ++game->silver;
         const float multiplier = upgrades_stat(&game->upgrades, game->character, STAT_SILVER);
@@ -1656,6 +1722,8 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
         enemy->hp = 0;
         --game->live;
 #ifdef COMBAT_OFFLINE
+        if (game->crypt.area != CRYPT_BOSS_ROOM)
+            game->quest_events |= QUEST_EVENT_BOSS_KILLED;
         // The portal waits for the last of a cursed stage's bosses.
         if (boss_standing(game))
             return;
@@ -1665,10 +1733,12 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
         if (game->crypt.area == CRYPT_BOSS_ROOM) {
             game->crypt.defeated_at = game->ticks;
             game->portal_open = true;
+            game->quest_events |= QUEST_EVENT_GHOST_BOSS;
             clear_room(game);
             return;
         }
         game->portal_open = game->final_boss || game->stage < game->tier;
+        game->quest_events |= QUEST_EVENT_STAGE_BOSS;
 #else
         game->portal_open = true;
 #endif
@@ -1804,6 +1874,7 @@ static unsigned weapon_damage(Combat *game)
         damage *= (upgrades_stat(&game->upgrades, game->character, STAT_CRIT_DAMAGE) +
                    dagger_value(game, STAT_CRIT_DAMAGE, 0)) * crit *
                   megacrit(game, game->character->weapon.proc_coefficient);
+    game->run_stats[RUN_STAT_CRITS] += crit > 1;
     damage *= triggers_strike(game);
 #endif
     return (unsigned)fmaxf(1, roundf(damage));
@@ -1819,6 +1890,7 @@ unsigned combat_item_damage(Combat *game, float base, float proc_coefficient)
     if (crit > 1)
         damage *= upgrades_stat(&game->upgrades, game->character, STAT_CRIT_DAMAGE) * crit *
                   megacrit(game, proc_coefficient);
+    game->run_stats[RUN_STAT_CRITS] += crit > 1;
     damage *= triggers_strike(game);
     return (unsigned)fmaxf(1, roundf(damage));
 }
@@ -1859,13 +1931,16 @@ static float weapon_knockback(const Combat *game)
 
 static void weapon_hit(Combat *game, unsigned slot)
 {
-    combat_proc_hit(game, slot, weapon_damage(game), game->character->weapon.proc_coefficient, weapon_knockback(game));
+    const unsigned damage = weapon_damage(game);
+    game->hit_source = DAMAGE_WEAPON;
+    combat_proc_hit(game, slot, damage, game->character->weapon.proc_coefficient, weapon_knockback(game));
 }
 
 static void swing_sword(Combat *game)
 {
     const float size = weapon_size(game);
     const float radius = 1.15f * size;
+    ++game->run_stats[RUN_STAT_PROJECTILES];
     game->shot_ticks = (unsigned)ceilf(weapon_duration(game) * COMBAT_HZ);
     game->shot_end = game->player;
     aim_at_nearest(game, 2.5f * DAGGER_WORLD_SCALE * size + radius);
@@ -1929,6 +2004,9 @@ static void emit_dagger(Combat *game)
                                 .bounces_left = weapon->can_bounce ? (unsigned)fmaxf(0, bounces) : 0,
                                 .ticks_left = (unsigned)ceilf(life * COMBAT_HZ)};
         dagger_set_target(game, dagger, target);
+#ifdef COMBAT_OFFLINE
+        ++game->run_stats[RUN_STAT_PROJECTILES];
+#endif
         return;
     }
 }
@@ -2109,6 +2187,9 @@ void combat_tick(Combat *game, CombatInput input)
     ++game->ticks;
 #ifdef COMBAT_OFFLINE
     ++game->run_ticks;
+    // The quests that wait on a clock are checked once a second, counted from the last damage.
+    if ((game->run_ticks - game->hurt_tick) % COMBAT_HZ == 1)
+        game->quest_events |= QUEST_EVENT_TIMER;
     if (!game->benchmark)
         tick_vitals(game);
     if (game->run_ticks % COMBAT_HZ == 0 && (game->items[ITEM_BeefyRing] || game->items[ITEM_SpikyShield]))
@@ -2120,6 +2201,10 @@ void combat_tick(Combat *game, CombatInput input)
     float speed = length_squared(input.move);
     const float step = PLAYER_SPEED * upgrades_stat(&game->upgrades, game->character, STAT_MOVE_SPEED);
     float movement = speed > 1 ? step / sqrtf(speed) : step;
+#ifdef COMBAT_OFFLINE
+    const CombatVec stood = game->player;
+    const float stood_height = game->player_height;
+#endif
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
 #ifdef COMBAT_OFFLINE
@@ -2149,6 +2234,7 @@ void combat_tick(Combat *game, CombatInput input)
         game->player.z = fmaxf(-COMBAT_ARENA, fminf(COMBAT_ARENA, game->player.z));
     }
 #ifdef COMBAT_OFFLINE
+    game->moving = game->player.x != stood.x || game->player.z != stood.z || game->player_height != stood_height;
     triggers_tick(game);
     tick_crypt(game);
     shrines_tick(game);
@@ -2171,6 +2257,10 @@ void combat_tick(Combat *game, CombatInput input)
 #endif
         {
             advance_stage_clock(game);
+#ifdef COMBAT_OFFLINE
+            if (game->final_swarm && game->swarm_ticks && game->swarm_ticks % COMBAT_HZ == 0)
+                game->quest_events |= QUEST_EVENT_TIMER;
+#endif
             if (game->final_swarm) {
                 if (game->swarm_ticks % (COMBAT_HZ / 2) == 0)
                     swarm_spawn(game);
@@ -2274,6 +2364,9 @@ bool combat_interact(Combat *game)
         set_run_enemy(game, i, game->spawner, boss_hp(game), COMBAT_ENEMY_BOSS);
         game->boss_spawned = true;
 #ifdef COMBAT_OFFLINE
+        game->boss_spawn_tick = game->run_ticks;
+#endif
+#ifdef COMBAT_OFFLINE
         spawn_cursed_bosses(game);
 #endif
         return true;
@@ -2304,6 +2397,7 @@ bool combat_exit(Combat *game)
         return true;
     }
     enter_next_stage(game);
+    game->quest_events |= QUEST_EVENT_STAGE_ENTERED;
     return true;
 #endif
     game->phase = COMBAT_EXITED;

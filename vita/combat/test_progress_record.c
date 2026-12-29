@@ -8,7 +8,7 @@
 #include <string.h>
 #include <sys/resource.h>
 
-enum { FILE_MAX = 40000, EMPTY_BYTES = 40, FULL_BYTES = 37928 };
+enum { FILE_MAX = 40000, UNLOCKED_BYTES = 64, FULL_BYTES = 37928 };
 
 // Written by the MFR1 and MFR2 writers this format replaces; the last two come from a played emulator save.
 static const char MFR1_NEWEST[] = "4d46523102000000010000001a0000000600000044e210aa";
@@ -108,25 +108,27 @@ static void mfr2_records_migrate_and_the_old_files_are_left_alone(const char *ba
     put_hex(slot(base, ".0"), MFR2_NEWEST);
     put_hex(slot(base, ".1"), MFR2_OLDER);
     progress = *load(base);
-    scalars_are(&progress, 172, 3, 3989, 12, 0x57, 159);
-    assert(progress.entry_count == 0);
+    // The unlock flags move into entries as the record loads.
+    scalars_are(&progress, 172, 3, 3989, 12, 0x43, 159);
+    assert(progress.entry_count == 2 && progress.unlocks == (UNLOCK_CL4NK_QUEST | UNLOCK_CL4NK_OWNED));
     for (unsigned i = 0; i < 3; ++i) {
         ++progress.silver;
         assert(forest_progress_store_offline(base, &progress));
-        scalars_are(load(base), 172, 3, 3989, 12, 0x57, 160 + i);
+        scalars_are(load(base), 172, 3, 3989, 12, 0x43, 160 + i);
     }
     static uint8_t bytes[FILE_MAX];
-    assert(get_file(slot(base, "3.0"), bytes) == EMPTY_BYTES && memcmp(bytes, "MFR3", 4) == 0);
-    assert(get_file(slot(base, "3.1"), bytes) == EMPTY_BYTES && memcmp(bytes, "MFR3", 4) == 0);
+    assert(get_file(slot(base, "3.0"), bytes) == UNLOCKED_BYTES && memcmp(bytes, "MFR3", 4) == 0);
+    assert(get_file(slot(base, "3.1"), bytes) == UNLOCKED_BYTES && memcmp(bytes, "MFR3", 4) == 0);
     assert(file_is_hex(slot(base, ".0"), MFR2_NEWEST) && file_is_hex(slot(base, ".1"), MFR2_OLDER));
 }
 
 static void every_flag_bit_keeps_its_position(const char *base)
 {
     put_hex(slot(base, ".1"), MFR2_ALL_FLAGS);
-    scalars_are(load(base), 40, 9, 123456, 31, 0x1fff, 321);
+    scalars_are(load(base), 40, 9, 123456, 31, 0x17c3, 321);
+    assert(loaded.entry_count == 4 && loaded.unlocks == 0x083c);
     assert(forest_progress_store_offline(base, &loaded));
-    scalars_are(load(base), 40, 9, 123456, 31, 0x1fff, 321);
+    scalars_are(load(base), 40, 9, 123456, 31, 0x17c3, 321);
 }
 
 typedef void (*Visit)(ProgressKind kind, const char *name, uint32_t value);
@@ -177,7 +179,7 @@ static void the_full_catalog_round_trips_across_a_relaunch(const char *base, boo
         return;
     }
     load(base);
-    scalars_are(&loaded, 7, 2, 90, 11, 5, 40);
+    scalars_are(&loaded, 7, 2, 90, 11, 1, 40);
     assert(forest_progress_stat(&loaded, "goldEarned") == 2.5f);
     assert(forest_progress_set_stat(&loaded, "goldEarned", 0));
     each_catalog_entry(check_entry);
@@ -311,7 +313,7 @@ static void unreadable_new_slots_fall_back_to_the_old_record(const char *base)
     put_hex(slot(base, ".0"), MFR2_NEWEST);
     put_file(slot(base, "3.0"), "MFR3", 4);
     put_file(slot(base, "3.1"), "", 0);
-    scalars_are(load(base), 172, 3, 3989, 12, 0x57, 159);
+    scalars_are(load(base), 172, 3, 3989, 12, 0x43, 159);
 }
 
 static void a_newer_format_is_never_overwritten(const char *base)

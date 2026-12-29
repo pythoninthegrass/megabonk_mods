@@ -27,9 +27,24 @@ enum { COMBAT_HZ = 60, COMBAT_XP_PER_LEVEL = 4, COMBAT_ARENA = 40, COMBAT_BOSS_H
        COMBAT_BOSS_GRACE_TICKS = 10 * COMBAT_HZ };
 #ifdef COMBAT_OFFLINE
 enum { COMBAT_COFFINS = 4, COMBAT_GRAVE_STEPS = 5 };
+enum {
+    QUEST_EVENT_STAGE_BOSS = 1, QUEST_EVENT_STAGE_ENTERED = 2, QUEST_EVENT_GRAVE_BOSS = 4, QUEST_EVENT_GHOST_BOSS = 8,
+    QUEST_EVENT_BOSS_KILLED = 16, QUEST_EVENT_MINIBOSS_KILLED = 32, QUEST_EVENT_TIMER = 64,
+    QUEST_EVENT_SHRINE_CHARGED = 128, QUEST_EVENT_BUILD = 256,
+};
+// What the run adds to the saved stat counters at the next save point.
+typedef enum {
+    RUN_STAT_KILLS, RUN_STAT_SKELETON_KILLS, RUN_STAT_GOBLIN_KILLS, RUN_STAT_SIR_OOFIE_KILLS, RUN_STAT_CL4NK_KILLS,
+    RUN_STAT_FINAL_BOSS_KILLS, RUN_STAT_STANDING_STILL_KILLS, RUN_STAT_SCORPION_MINIBOSS_KILLS, RUN_STAT_CRITS,
+    RUN_STAT_LIFESTEAL_HEALING, RUN_STAT_ICE_CUBE_FREEZES, RUN_STAT_MOLDY_CHEESE_PROCS,
+    RUN_STAT_KNIGHT_ARMOR_BLOCKED, RUN_STAT_CHESTS_BOUGHT, RUN_STAT_MAGNET_SHRINES, RUN_STAT_DEATHS,
+    RUN_STAT_PROJECTILES, RUN_STAT_SWORD_KILLS, RUN_STAT_FIRE_KILLS, RUN_STAT_POISON_KILLS,
+    RUN_STAT_COUNT,
+} RunStat;
 #define COMBAT_PC_UNITS_PER_WORLD_UNIT 2.9f
 #endif
 
+typedef enum { DAMAGE_OTHER, DAMAGE_WEAPON, DAMAGE_POISON } DamageSource;
 typedef struct { float x, z; } CombatVec;
 typedef struct {
     CombatVec move, aim;
@@ -84,6 +99,8 @@ typedef struct {
     CombatVec position;
     float progress;
     bool golden, charging, completed, rewarded, heals;
+    // The player has left the zone, so the charge is not a perfect one.
+    bool interrupted;
     unsigned charge_ticks, reward_wait, heal_wait;
 } CombatShrine;
 // A Balance trade doubles stat and halves lowered; a Moai offers item.
@@ -122,6 +139,17 @@ typedef struct {
     bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm, final_boss;
 #ifdef COMBAT_OFFLINE
     bool grave_boss_defeated, fight_active;
+    // QUEST_EVENT bits raised since quests_apply last ran.
+    unsigned quest_events;
+    // What the run's quest conditions need; times are run ticks, and a zero miniboss time is no miniboss.
+    bool hurt;
+    unsigned hurt_tick, boss_spawn_tick, miniboss_kill_age;
+    unsigned miniboss_spawn_tick[COMBAT_CAPACITY];
+    unsigned shrines_spawned, shrines_charged, shrines_perfect;
+    bool moving;
+    unsigned run_stats[RUN_STAT_COUNT];
+    // What deals the next hit, read and cleared by combat_hit_enemy.
+    DamageSource hit_source;
     unsigned keys, grave_step, coffins_done, fight_slot, fight_index;
     float sword_radius, player_height, player_velocity;
     ProgressMap map;

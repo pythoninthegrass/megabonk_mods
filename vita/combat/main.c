@@ -2,6 +2,9 @@
 #include "camera.h"
 #include "sweep.h"
 #include "sprite_budget.h"
+#ifdef COMBAT_OFFLINE
+#include "quests.h"
+#endif
 
 #ifdef COMBAT_FOREST_RUN
 #include <math.h>
@@ -90,7 +93,7 @@ bool combat_view_can_enter(const CombatView *view)
     return true;
 #else
     return forest_progress_slice_unlocked(&view->progress, view->map, view->tier) &&
-           (view->character != COMBAT_CHARACTER_CL4NK || (view->progress.flags & FOREST_CL4NK_OWNED));
+           (view->character != COMBAT_CHARACTER_CL4NK || (view->progress.unlocks & UNLOCK_CL4NK_OWNED));
 #endif
 }
 
@@ -98,13 +101,15 @@ static bool store_offline_progress(CombatView *view, const ForestProgress *progr
 {
     char path[768];
     view->save_failed = !progress_path(path, sizeof path) || !forest_progress_store_offline(path, progress);
+    if (!view->save_failed)
+        view->progress_dirty = false;
     return !view->save_failed;
 }
 
-static void remember_progress_flag(CombatView *view, uint32_t quest)
+static void remember_progress_flag(CombatView *view, uint32_t flag)
 {
-    if (!(view->progress.flags & quest)) {
-        view->progress.flags |= quest;
+    if (!(view->progress.flags & flag)) {
+        view->progress.flags |= flag;
         store_offline_progress(view, &view->progress);
     }
 }
@@ -140,6 +145,8 @@ static void save_run(CombatView *view)
 #endif
     forest_progress_record(&view->progress, cleared, game.kills, game.level);
 #ifdef COMBAT_OFFLINE
+    game.run_stats[RUN_STAT_DEATHS] += game.phase == COMBAT_DEFEAT;
+    quests_flush(&view->progress, &game);
     store_offline_progress(view, &view->progress);
 #else
     char path[768];
@@ -171,6 +178,22 @@ static void choose_benchmark(CombatView *view, uint32_t pressed)
     }
 }
 
+#ifdef COMBAT_OFFLINE
+// Called right after whatever raised the events, so each condition reads the state at that moment.
+static void apply_quests(CombatView *view)
+{
+    if (game.quest_events && quests_apply(&view->progress, &game))
+        view->progress_dirty = true;
+}
+
+// A save point: the run's counts join the saved stats.
+static void flush_quests(CombatView *view)
+{
+    if (quests_flush(&view->progress, &game))
+        view->progress_dirty = true;
+}
+#endif
+
 static void press_interact(CombatView *view)
 {
     if (combat_interact(&game)) {
@@ -178,14 +201,8 @@ static void press_interact(CombatView *view)
         view->choice = 0;
         return;
     }
-#ifdef COMBAT_OFFLINE
-    if (combat_exit(&game) &&
-        forest_progress_desert_quest_met(game.character == &COMBAT_CL4NK, game.map, game.tier, game.stage))
-        remember_progress_flag(view, FOREST_DESERT_QUEST);
-#else
     (void)view;
     combat_exit(&game);
-#endif
 }
 
 static bool handle_buttons(CombatView *view, uint32_t pressed)
@@ -198,6 +215,11 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
             sweep_forest_end(&game);
 #endif
         sweep_cancel();
+#ifdef COMBAT_OFFLINE
+        flush_quests(view);
+        if (view->progress_dirty)
+            store_offline_progress(view, &view->progress);
+#endif
         view->screen = SCREEN_TITLE;
         combat_start(&game);
         return true;
@@ -312,6 +334,12 @@ static void harness_start_run(CombatView *view, const uint32_t *seed)
     if (game.forest_active)
         sweep_forest_end(&game);
 #endif
+#ifdef COMBAT_OFFLINE
+    // A restart ends the run it replaces.
+    flush_quests(view);
+    if (view->progress_dirty)
+        store_offline_progress(view, &view->progress);
+#endif
     start_forest_run_seeded(view, seed ? *seed : (uint32_t)clock_us());
     view->screen = SCREEN_RUN;
     accumulator = 0;
@@ -395,6 +423,9 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
 #endif
             combat_tick(&game, input);
 #ifdef COMBAT_OFFLINE
+            apply_quests(view);
+#endif
+#ifdef COMBAT_OFFLINE
             if (game.phase == COMBAT_UPGRADE || game.phase == COMBAT_SHRINE)
 #else
             if (game.phase == COMBAT_UPGRADE)
@@ -414,11 +445,8 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
         accumulator = 0;
 #ifdef COMBAT_FOREST_RUN
 #ifdef COMBAT_OFFLINE
-    if (was_running && game.forest_active && game.map == PROGRESS_MAP_FOREST && game.stage == 0 && game.boss_defeated)
-        remember_progress_flag(view, FOREST_CL4NK_QUEST);
-    if (was_running && game.forest_active &&
-        forest_progress_graveyard_quest_met(game.map, game.tier, game.grave_boss_defeated))
-        remember_progress_flag(view, GRAVEYARD_QUEST);
+    // Events from a press, or raised between frames.
+    apply_quests(view);
     if (was_running && game.crypt.area == CRYPT_BOSS_ROOM && game.boss_defeated)
         remember_progress_flag(view, GRAVEYARD_CLEAR);
 #endif
@@ -428,6 +456,14 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
 #endif
         save_run(view);
     }
+#ifdef COMBAT_OFFLINE
+    // The PC writes completions when the game next pauses; a level-up, chest or shrine menu is that pause here.
+    if (was_running && game.phase != COMBAT_PLAY) {
+        flush_quests(view);
+        if (view->progress_dirty)
+            store_offline_progress(view, &view->progress);
+    }
+#endif
 #ifndef COMBAT_DESKTOP
     if (game.forest_active)
         sweep_forest_sample();
