@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.18
 title: Track and complete general quests from run events in the Vita preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T21:21:58Z'
-updated_date: '2026-12-29T03:21:25Z'
+updated_date: '2026-12-29T03:22:02Z'
 labels:
   - ps-vita
   - vita-delivery
