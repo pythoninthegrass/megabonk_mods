@@ -69,9 +69,9 @@ After generating the header with `task vita:offline:content`, run `task vita:off
 
 Left and right browse Sir Oofie, Fox and CL4NK. Up and down browse tiers. Tier 1 and the two starters are available on a fresh profile. A locked tier or unowned character cannot start a run.
 
-L and R (Q and R on the desktop build) switch between the Forest, Desert and Graveyard maps. Desert is a graybox of [the stock heightmap terrain](#the-desert-terrain-in-the-preview) with a Mummy and Scorpion pool and a sand palette, which each map takes from `map_palette`. It opens once the Desert quest is complete, and Desert Tier 2 and Tier 3 each need the previous Desert tier cleared. A locked map, tier or character cannot start a run, and the screen marks the selection `locked`. Graveyard opens with the Graveyard quest flag. Builds made with `COMBAT_HARNESS=ON` are development builds: every map and tier is selectable and starts without an unlock, and CL4NK starts without being owned. A Desert clear saves its own tier flag and does not set a Forest flag or the CL4NK quest; a defeat before the boss saves no flag. The HUD prefixes the stage counter with `D` on Desert runs, and the end screen names the map.
+L and R (Q and R on the desktop build) switch between the Forest, Desert and Graveyard maps. Desert is a graybox of [the stock heightmap terrain](#the-desert-terrain-in-the-preview) with a Mummy and Scorpion pool and a sand palette, which each map takes from `map_palette`. It opens once the Desert quest is complete, and Desert Tier 2 and Tier 3 each need the previous Desert tier cleared. A locked map, tier or character cannot start a run, and the screen marks the selection `locked`. Graveyard opens once the Graveyard quest is complete. Builds made with `COMBAT_HARNESS=ON` are development builds: every map and tier is selectable and starts without an unlock, and CL4NK starts without being owned. A Desert clear saves its own tier flag and does not set a Forest flag or the CL4NK quest; a defeat before the boss saves no flag. The HUD prefixes the stage counter with `D` on Desert runs, and the end screen names the map.
 
-Desert Tier 2, Stage 1 holds a five-step grave chain, and Graveyard holds four coffins. Each encounter needs Square (E) beside it, and only one grave or coffin fight runs at a time. The pinned build's scene objects are the reference: four `InteractableDesertGrave` ghosts (Ghost, GhostGreater, GhostPurple, GhostRed) chained by `nextShrine` to an `InteractableSkeletonKingStatue` whose enemy carries Calcium's Dad's stats. The preview runs them in that order, and a spawn-time check found them present for a non-Calcium character, so the chain does not depend on the character. The statue's death handler calls the achievement unlock, and the preview sets `grave_boss_defeated` there, which saves the Graveyard quest flag. The achievement name in that call is `a_graveyard`, read from the pinned build's string-literal table through the call's literal slot (measured), so the Graveyard unlock is a statue kill with no character check.
+Desert Tier 2, Stage 1 holds a five-step grave chain, and Graveyard holds four coffins. Each encounter needs Square (E) beside it, and only one grave or coffin fight runs at a time. The pinned build's scene objects are the reference: four `InteractableDesertGrave` ghosts (Ghost, GhostGreater, GhostPurple, GhostRed) chained by `nextShrine` to an `InteractableSkeletonKingStatue` whose enemy carries Calcium's Dad's stats. The preview runs them in that order, and a spawn-time check found them present for a non-Calcium character, so the chain does not depend on the character. The statue's death handler calls the achievement unlock, and the preview sets `grave_boss_defeated` there, which completes the Graveyard quest. The achievement name in that call is `a_graveyard`, read from the pinned build's string-literal table through the call's literal slot (measured), so the Graveyard unlock is a statue kill with no character check.
 
 Graveyard is one 16-minute stage. Ghosts spawn first, then ordinary cards are drawn every 60 s from the [Graveyard enemy pool](#graveyard-enemy-pool). Four timed swarms spawn alongside the ordinary stream on the outdoor map. The preview starts in a Normal crypt. Follow the corridor through three graybox rooms to the green door and press Square (E) to leave. Outside, each of the four coffins starts a fight. The first through fourth fights use GhostGrave1 through GhostGrave4 in activation order. Each defeated miniboss grants one key. The outdoor DungeonDoor refuses entry until all four are held. In the boss crypt, pass the floor marker to start the hidden timer, then take the green exit to the Ghost King room. Stand by the four lamps to remove the boss's shields. The victory exit opens immediately when the boss dies. The kill writes `GRAVEYARD_CLEAR` and leaving records a completed run. A defeat before the kill saves no clear.
 
@@ -133,19 +133,21 @@ An entry is a kind (1 byte), a name length (1 byte, 1 to 31), the name without a
 
 An entry is tied to its content by kind and ID string, never by a catalog row number, so reordering the data export changes nothing. The kind is part of the key because `Silver` is both a tome and a shop upgrade. An entry whose kind or ID this build does not know has no effect on play and is written back unchanged. A renamed ID reads as one entry removed and another added.
 
-The entry cap follows from the pinned catalog: 100 stat names (the union of those the quest rows use and the game's `EMyStat` values), 264 quests (13 of them disabled), 21 characters, 30 weapons, 26 tomes, 87 items and 8 shop upgrades make 536 entries, and the longest name is 28 characters. A full set of them takes 9,825 bytes. Nothing in gameplay writes entries yet.
+The entry cap follows from the pinned catalog: 100 stat names (the union of those the quest rows use and the game's `EMyStat` values), 264 quests (13 of them disabled), 21 characters, 30 weapons, 26 tomes, 87 items and 8 shop upgrades make 536 entries, and the longest name is 28 characters. A full set of them takes 9,825 bytes. Gameplay writes only the [quest](#quests) entries and the CL4NK purchase so far.
 
-The flag word holds the preview's clears, CL4NK state and map quests:
+The flag word holds the preview's clears and the Desert grave key:
 
 | Bit | Flag | Bit | Flag |
 | --- | --- | --- | --- |
 | 0 | Forest Tier 1 clear | 7 | Desert Tier 1 clear |
 | 1 | Forest Tier 2 clear | 8 | Desert Tier 2 clear |
-| 2 | CL4NK quest completed | 9 | Desert Tier 3 clear |
-| 3 | CL4NK quest claimed | 10 | Desert grave key |
-| 4 | CL4NK owned | 11 | Graveyard quest completed |
-| 5 | Desert quest completed | 12 | Graveyard clear |
+| 2 | Legacy: CL4NK quest completed | 9 | Desert Tier 3 clear |
+| 3 | Legacy: CL4NK quest claimed | 10 | Desert grave key |
+| 4 | Legacy: CL4NK owned | 11 | Legacy: Graveyard quest completed |
+| 5 | Legacy: Desert quest completed | 12 | Graveyard clear |
 | 6 | Forest Tier 3 clear | 13 to 31 | Unused, preserved |
+
+The five legacy bits are where earlier builds kept the CL4NK and map unlocks. Loading a record moves each set bit into its entry (quest `a_clank`, `a_desert` or `a_graveyard`, or character `Cl4nk`) and clears the bit, so the entries are the only source of truth. An earlier `MFR3` build that reads a save written afterward shows CL4NK, Desert and Graveyard as locked.
 
 #### Older records
 
@@ -154,6 +156,18 @@ Earlier preview builds wrote `progress.0` and `progress.1` as a 24-byte `MFR1` r
 The old files are only read. An earlier build therefore still finds its own save as it was at the upgrade, and cannot overwrite the `MFR3` slots, but progress made on it afterward does not reach the newer build. A slot in `progress3.0` or `progress3.1` that starts with a higher format number (`MFR4` to `MFR9`) stops this build from saving at all, and the save failure shows on screen. A change to the entry limits or layout needs a new format number.
 
 The Tony Forest title still reads and writes its own `MFR1` records.
+
+### Quests
+
+A run raises an event when something that can complete a quest happens, and `quests_apply` checks only the quests tied to that event, once, after the frame's ticks. A completed quest sets bit 0 of its entry. Three quests are wired:
+
+| Quest | Event | Condition | Effect |
+| --- | --- | --- | --- |
+| `a_clank` | A stage boss dies | Forest, first stage | CL4NK can be claimed and bought |
+| `a_desert` | A portal leads to the next stage | Forest, arriving at the second stage, as CL4NK | Desert opens |
+| `a_graveyard` | The grave chain's statue boss dies | Desert Tier 2 | Graveyard opens |
+
+The pinned build writes completions when the game next pauses (stat counters at most every 5 seconds), when it quits and in the main menu. The preview writes them when a level-up, chest or shrine menu opens, when the run ends and when Start returns to the title. It does not throttle the writes. The Vita gives the preview no hook for closing the app, so closing it, a crash or a power loss drops the completions earned since the last of those points.
 
 `task vita:offline:desktop` exercises the menu gates, boss and portal events, one-time quest claim and purchase, and reloading progression beside a seeded Forest-only save. It runs `test_desktop --sprite` with the SDL dummy video and software renderer. That mode renders an embedded 2x2 fixture through `MEGABONK_SPRITE` on a raised Forest cell and checks each texel quadrant and the graybox fallback. The manifest fixture renders distinct synthetic PNGs for each mapped slot and checks graybox rendering when a slot is absent or its file is missing, corrupt, or fully transparent. `uv run pytest tests/test_vita_offline_play.py` checks the preview weapons and Stage 2 carry-over. `uv run pytest tests/test_vita_offline_save.py` checks the [save record](#the-save-record): round trip across a relaunch, migration from `MFR1` and `MFR2` bytes, truncated, corrupt and interrupted writes, and records from a newer format. Fox's Firestaff starting weapon still comes from the catalog's wiki table and has not been confirmed against the shipped player. Additional maps, characters, quests, full item and weapon interactions, and audio remain open.
 

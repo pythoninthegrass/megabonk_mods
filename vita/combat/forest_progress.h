@@ -30,18 +30,21 @@ typedef struct {
     uint32_t flags, silver;
     uint32_t entry_count;
     ProgressEntry entries[PROGRESS_ENTRY_MAX];
+    // Derived from the entries and never saved, so menus need no entry search.
+    uint32_t unlocks;
 #endif
 } ForestProgress;
 
 #ifdef COMBAT_OFFLINE
 enum {
     FOREST_TIER_1_CLEAR = 1 << 0, FOREST_TIER_2_CLEAR = 1 << 1,
-    FOREST_CL4NK_QUEST = 1 << 2, FOREST_CL4NK_CLAIMED = 1 << 3,
-    FOREST_CL4NK_OWNED = 1 << 4, FOREST_DESERT_QUEST = 1 << 5,
+    // Unlock bits; older saves hold them in flags, at these same positions, instead of as entries.
+    UNLOCK_CL4NK_QUEST = 1 << 2, UNLOCK_CL4NK_CLAIMED = 1 << 3,
+    UNLOCK_CL4NK_OWNED = 1 << 4, UNLOCK_DESERT = 1 << 5,
     FOREST_TIER_3_CLEAR = 1 << 6,
     DESERT_TIER_1_CLEAR = 1 << 7, DESERT_TIER_2_CLEAR = 1 << 8,
     DESERT_TIER_3_CLEAR = 1 << 9, DESERT_GRAVE_KEY = 1 << 10,
-    GRAVEYARD_QUEST = 1 << 11, GRAVEYARD_CLEAR = 1 << 12,
+    UNLOCK_GRAVEYARD = 1 << 11, GRAVEYARD_CLEAR = 1 << 12,
     // The shipped purchase multiplies the serialized price by 1.75.
     FOREST_CL4NK_PRICE = CONTENT_CHARACTER_Cl4nk_PRICE * 7 / 4,
 };
@@ -57,8 +60,6 @@ bool forest_progress_tier_unlocked(const ForestProgress *progress, unsigned tier
 bool forest_progress_slice_unlocked(const ForestProgress *progress, ProgressMap map, unsigned tier);
 uint32_t forest_progress_clear_flag(ProgressMap map, unsigned tier);
 uint32_t forest_progress_run_clear_flag(ProgressMap map, unsigned tier, unsigned stage, bool boss_defeated);
-bool forest_progress_desert_quest_met(bool is_cl4nk, ProgressMap map, unsigned tier, unsigned stage);
-bool forest_progress_graveyard_quest_met(ProgressMap map, unsigned tier, bool grave_boss_defeated);
 bool forest_progress_claim_cl4nk(ForestProgress *progress);
 bool forest_progress_buy_cl4nk(ForestProgress *progress);
 void forest_progress_add_silver(ForestProgress *progress, unsigned silver);

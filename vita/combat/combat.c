@@ -1536,6 +1536,7 @@ static void finish_encounter(Combat *game)
         ++game->keys;
     } else if (++game->grave_step == COMBAT_GRAVE_STEPS) {
         game->grave_boss_defeated = true;
+        game->quest_events |= QUEST_EVENT_GRAVE_BOSS;
     }
 }
 #endif
@@ -1669,6 +1670,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
             return;
         }
         game->portal_open = game->final_boss || game->stage < game->tier;
+        game->quest_events |= QUEST_EVENT_STAGE_BOSS;
 #else
         game->portal_open = true;
 #endif
@@ -2304,6 +2306,7 @@ bool combat_exit(Combat *game)
         return true;
     }
     enter_next_stage(game);
+    game->quest_events |= QUEST_EVENT_STAGE_ENTERED;
     return true;
 #endif
     game->phase = COMBAT_EXITED;

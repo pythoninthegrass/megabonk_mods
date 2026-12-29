@@ -1329,17 +1329,17 @@ static void draw_ui(const Combat *game, const CombatView *view)
         vita2d_pgf_draw_textf(font, 228, 261, paper, 0.86f, "%s Tier %u%s (L/R map, Up/Down)   Silver %u",
                              map_name(view->map), view->tier + 1, tier_unlocked ? "" : " locked", view->progress.silver);
         if (view->character == COMBAT_CHARACTER_CL4NK) {
-            if (view->progress.flags & FOREST_CL4NK_OWNED)
+            if (view->progress.unlocks & UNLOCK_CL4NK_OWNED)
                 vita2d_pgf_draw_text(font, 228, 286, paper, 0.86f, "CL4NK owned");
-            else if (view->progress.flags & FOREST_CL4NK_QUEST)
+            else if (view->progress.unlocks & UNLOCK_CL4NK_QUEST)
                 vita2d_pgf_draw_textf(font, 228, 286, accent, 0.86f, ACTION ": Buy CL4NK for %u silver",
                                      FOREST_CL4NK_PRICE);
             else
                 vita2d_pgf_draw_text(font, 228, 286, paper, 0.86f, "CL4NK locked: defeat the Forest Stage 1 boss");
         }
-        if ((view->progress.flags & FOREST_CL4NK_QUEST) && !(view->progress.flags & FOREST_CL4NK_CLAIMED))
+        if ((view->progress.unlocks & UNLOCK_CL4NK_QUEST) && !(view->progress.unlocks & UNLOCK_CL4NK_CLAIMED))
             vita2d_pgf_draw_text(font, 228, 311, accent, 0.86f, CLAIM ": Claim CL4NK quest (2 silver)");
-        else if (view->progress.flags & FOREST_DESERT_QUEST)
+        else if (view->progress.unlocks & UNLOCK_DESERT)
             vita2d_pgf_draw_text(font, 228, 311, paper, 0.86f, "Desert quest complete");
         if (combat_view_can_enter(view))
             vita2d_pgf_draw_textf(font, 228, 335, paper, 0.86f, CONFIRM ": Enter %s     " BACK ": Title",

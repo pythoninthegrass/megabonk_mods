@@ -27,6 +27,7 @@ enum { COMBAT_HZ = 60, COMBAT_XP_PER_LEVEL = 4, COMBAT_ARENA = 40, COMBAT_BOSS_H
        COMBAT_BOSS_GRACE_TICKS = 10 * COMBAT_HZ };
 #ifdef COMBAT_OFFLINE
 enum { COMBAT_COFFINS = 4, COMBAT_GRAVE_STEPS = 5 };
+enum { QUEST_EVENT_STAGE_BOSS = 1, QUEST_EVENT_STAGE_ENTERED = 2, QUEST_EVENT_GRAVE_BOSS = 4 };
 #define COMBAT_PC_UNITS_PER_WORLD_UNIT 2.9f
 #endif
 
@@ -122,6 +123,8 @@ typedef struct {
     bool benchmark, scattered, boss_spawned, boss_defeated, portal_open, final_swarm, final_boss;
 #ifdef COMBAT_OFFLINE
     bool grave_boss_defeated, fight_active;
+    // QUEST_EVENT bits raised since quests_apply last ran.
+    unsigned quest_events;
     unsigned keys, grave_step, coffins_done, fight_slot, fight_index;
     float sword_radius, player_height, player_velocity;
     ProgressMap map;

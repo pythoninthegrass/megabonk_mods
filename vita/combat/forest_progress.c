@@ -115,6 +115,43 @@ void forest_progress_record(ForestProgress *progress, bool cleared, unsigned kil
 #ifdef COMBAT_OFFLINE
 static uint8_t record[RECORD_MAX_BYTES];
 
+// The entry bit behind each unlock.
+static const struct {
+    uint32_t unlock, bit;
+    ProgressKind kind;
+    const char *name;
+} UNLOCKS[] = {
+    {UNLOCK_CL4NK_QUEST, PROGRESS_QUEST_DONE, PROGRESS_QUEST, "a_clank"},
+    {UNLOCK_CL4NK_CLAIMED, PROGRESS_QUEST_CLAIMED, PROGRESS_QUEST, "a_clank"},
+    {UNLOCK_CL4NK_OWNED, PROGRESS_OWNED, PROGRESS_CHARACTER, "Cl4nk"},
+    {UNLOCK_DESERT, PROGRESS_QUEST_DONE, PROGRESS_QUEST, "a_desert"},
+    {UNLOCK_GRAVEYARD, PROGRESS_QUEST_DONE, PROGRESS_QUEST, "a_graveyard"},
+};
+enum { UNLOCK_COUNT = sizeof UNLOCKS / sizeof *UNLOCKS };
+
+static void note_unlocks(ForestProgress *progress, uint8_t kind, const char *name, uint32_t value)
+{
+    for (unsigned i = 0; i < UNLOCK_COUNT; ++i) {
+        if (UNLOCKS[i].kind != kind || strcmp(UNLOCKS[i].name, name))
+            continue;
+        if (value & UNLOCKS[i].bit)
+            progress->unlocks |= UNLOCKS[i].unlock;
+        else
+            progress->unlocks &= ~UNLOCKS[i].unlock;
+    }
+}
+
+// Moves a flag-only unlock into its entry; a full table leaves the flag for a later load.
+static void convert_unlock_flags(ForestProgress *progress)
+{
+    for (unsigned i = 0; i < UNLOCK_COUNT; ++i) {
+        const uint32_t value = forest_progress_value(progress, UNLOCKS[i].kind, UNLOCKS[i].name);
+        if ((progress->flags & UNLOCKS[i].unlock) &&
+            forest_progress_set_value(progress, UNLOCKS[i].kind, UNLOCKS[i].name, value | UNLOCKS[i].bit))
+            progress->flags &= ~UNLOCKS[i].unlock;
+    }
+}
+
 static bool record_path(char path[SAVE_PATH_BYTES], const char *base, unsigned slot)
 {
     int n = snprintf(path, SAVE_PATH_BYTES, "%s3.%u", base, slot);
@@ -155,6 +192,7 @@ static bool parse_record(unsigned size, ForestProgress *progress)
             progress->entries[i].kind = record[at];
             memcpy(progress->entries[i].name, record + at + 2, length);
             progress->entries[i].value = get_u32(record + at + 2 + length);
+            note_unlocks(progress, record[at], progress->entries[i].name, progress->entries[i].value);
         }
         at += ENTRY_FIXED_BYTES + length;
     }
@@ -204,12 +242,15 @@ static bool load_record(const char *base, ForestProgress *progress)
 
 bool forest_progress_load(const char *base, ForestProgress *progress)
 {
-#ifdef COMBAT_OFFLINE
-    if (load_record(base, progress))
-        return true;
-#endif
     uint32_t sequence;
+#ifdef COMBAT_OFFLINE
+    if (!load_record(base, progress) && newest_slot(base, progress, &sequence) < 0)
+        return false;
+    convert_unlock_flags(progress);
+    return true;
+#else
     return newest_slot(base, progress, &sequence) >= 0;
+#endif
 }
 
 static bool write_slot(const char *base, int newest, const ForestProgress *progress, unsigned size, uint32_t sequence)
@@ -329,6 +370,7 @@ bool forest_progress_set_value(ForestProgress *progress, ProgressKind kind, cons
         memcpy(entry->name, name, length + 1);
         entry->value = value;
     }
+    note_unlocks(progress, (uint8_t)kind, name, value);
     return true;
 }
 
@@ -380,22 +422,12 @@ bool forest_progress_slice_unlocked(const ForestProgress *progress, ProgressMap 
     switch (map) {
     case PROGRESS_MAP_FOREST: return forest_progress_tier_unlocked(progress, tier);
     case PROGRESS_MAP_DESERT:
-        if (!(progress->flags & FOREST_DESERT_QUEST) || tier > 2)
+        if (!(progress->unlocks & UNLOCK_DESERT) || tier > 2)
             return false;
         return tier == 0 || (progress->flags & forest_progress_clear_flag(PROGRESS_MAP_DESERT, tier - 1));
-    case PROGRESS_MAP_GRAVEYARD: return tier == 0 && (progress->flags & GRAVEYARD_QUEST);
+    case PROGRESS_MAP_GRAVEYARD: return tier == 0 && (progress->unlocks & UNLOCK_GRAVEYARD);
     }
     return false;
-}
-
-bool forest_progress_desert_quest_met(bool is_cl4nk, ProgressMap map, unsigned tier, unsigned stage)
-{
-    return is_cl4nk && map == PROGRESS_MAP_FOREST && tier == 1 && stage == 1;
-}
-
-bool forest_progress_graveyard_quest_met(ProgressMap map, unsigned tier, bool grave_boss_defeated)
-{
-    return map == PROGRESS_MAP_DESERT && tier == 1 && grave_boss_defeated;
 }
 
 void forest_progress_add_silver(ForestProgress *progress, unsigned silver)
@@ -405,19 +437,21 @@ void forest_progress_add_silver(ForestProgress *progress, unsigned silver)
 
 bool forest_progress_claim_cl4nk(ForestProgress *progress)
 {
-    if (!(progress->flags & FOREST_CL4NK_QUEST) || (progress->flags & FOREST_CL4NK_CLAIMED))
+    if (!(progress->unlocks & UNLOCK_CL4NK_QUEST) || (progress->unlocks & UNLOCK_CL4NK_CLAIMED) ||
+        !forest_progress_set_value(progress, PROGRESS_QUEST, "a_clank",
+                                   PROGRESS_QUEST_DONE | PROGRESS_QUEST_CLAIMED))
         return false;
-    progress->flags |= FOREST_CL4NK_CLAIMED;
     forest_progress_add_silver(progress, 2);
     return true;
 }
 
 bool forest_progress_buy_cl4nk(ForestProgress *progress)
 {
-    if (!(progress->flags & FOREST_CL4NK_QUEST) || (progress->flags & FOREST_CL4NK_OWNED) ||
-        progress->silver < FOREST_CL4NK_PRICE)
+    if (!(progress->unlocks & UNLOCK_CL4NK_QUEST) || (progress->unlocks & UNLOCK_CL4NK_OWNED) ||
+        progress->silver < FOREST_CL4NK_PRICE ||
+        !forest_progress_set_value(progress, PROGRESS_CHARACTER, "Cl4nk",
+                                   forest_progress_value(progress, PROGRESS_CHARACTER, "Cl4nk") | PROGRESS_OWNED))
         return false;
-    progress->flags |= FOREST_CL4NK_OWNED;
     progress->silver -= FOREST_CL4NK_PRICE;
     return true;
 }
