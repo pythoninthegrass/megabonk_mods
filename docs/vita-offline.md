@@ -103,9 +103,59 @@ Tier 3 plays as three consecutive stages. On the last stage the final-boss inter
 
 A controller run in patched Vita3K verified the full route on `MBVK00009`: CL4NK defeated the Stage 1 and Stage 2 bosses, took both portals, used the Stage 3 entrance on arrival, and beat the final boss. The victory exit showed `Square: Enter portal` and led to `RUN COMPLETE` at level 4 with 59 defeated. After a clean shutdown and relaunch of the isolated portable profile, character selection still showed three clears, up from two in the starting save. The checksummed save record retained the Tier 3 clear flag and both save slots were byte-identical across relaunch. This establishes the preview's route and save behavior in Vita3K; stock Tier 3 portal timing and physical Vita behavior remain unverified.
 
-The offline preview keeps its checksummed two-slot save at the same isolated paths. It reads original aggregate-only records without assigning old clears to specific tiers. Extended records persist tier clears, silver, quest flags and ownership, including purchases made without ending another run. The Tony Forest title still reads and writes its original records.
+### The save record
 
-`task vita:offline:desktop` exercises the menu gates, boss and portal events, one-time quest claim and purchase, and reloading progression beside a seeded Forest-only save. It runs `test_desktop --sprite` with the SDL dummy video and software renderer. That mode renders an embedded 2x2 fixture through `MEGABONK_SPRITE` on a raised Forest cell and checks each texel quadrant and the graybox fallback. The manifest fixture renders distinct synthetic PNGs for each mapped slot and checks graybox rendering when a slot is absent or its file is missing, corrupt, or fully transparent. `uv run pytest tests/test_vita_offline_play.py` checks the preview weapons and Stage 2 carry-over. Fox's Firestaff starting weapon still comes from the catalog's wiki table and has not been confirmed against the shipped player. Additional maps, characters, quests, full item and weapon interactions, and audio remain open.
+The preview saves an `MFR3` record in two slots, `progress3.0` and `progress3.1` under `ux0:data/megabonk-vita-offline/` (on desktop, `~/.megabonk-vita-offline-progress3.0` and `.1`). Each save overwrites the slot that does not hold the latest valid record, so a truncated, corrupt or interrupted write leaves the previous save to load. All integers are little-endian.
+
+| Offset | Size | Field |
+| --- | --- | --- |
+| 0 | 4 | `MFR3` |
+| 4 | 4 | Runs |
+| 8 | 4 | Clears, at most the run count |
+| 12 | 4 | Kills |
+| 16 | 4 | Best level, nonzero once there is a run |
+| 20 | 4 | Flags |
+| 24 | 4 | Silver |
+| 28 | 4 | Sequence, nonzero; the higher of the two slots is the latest |
+| 32 | 2 | Entry count, at most 1,024 |
+| 34 | 2 | Zero |
+| 36 | varies | Entries |
+| end | 4 | 32-bit FNV-1a of every byte before it |
+
+An entry is a kind (1 byte), a name length (1 byte, 1 to 31), the name without a terminator and a 4-byte value. An entry whose value is zero is not stored, so a record is 40 bytes without entries and 37,928 bytes at most.
+
+| Kind | Holds | Name | Value |
+| --- | --- | --- | --- |
+| 1 | Stat counter | Stat name, such as `kills` | IEEE float, as the game's `MyStat.value` is |
+| 2 | Quest | Quest ID, such as `a_clank` | Bit 0 completed, bit 1 claimed |
+| 3, 4, 5, 6 | Character, weapon, tome, item | Catalog ID | Bit 0 purchased, bit 1 toggled off |
+| 7 | Shop upgrade | Catalog ID | Level |
+
+An entry is tied to its content by kind and ID string, never by a catalog row number, so reordering the data export changes nothing. The kind is part of the key because `Silver` is both a tome and a shop upgrade. An entry whose kind or ID this build does not know has no effect on play and is written back unchanged. A renamed ID reads as one entry removed and another added.
+
+The entry cap follows from the pinned catalog: 100 stat names (the union of those the quest rows use and the game's `EMyStat` values), 264 quests (13 of them disabled), 21 characters, 30 weapons, 26 tomes, 87 items and 8 shop upgrades make 536 entries, and the longest name is 28 characters. A full set of them takes 9,825 bytes. Nothing in gameplay writes entries yet.
+
+The flag word holds the preview's clears, CL4NK state and map quests:
+
+| Bit | Flag | Bit | Flag |
+| --- | --- | --- | --- |
+| 0 | Forest Tier 1 clear | 7 | Desert Tier 1 clear |
+| 1 | Forest Tier 2 clear | 8 | Desert Tier 2 clear |
+| 2 | CL4NK quest completed | 9 | Desert Tier 3 clear |
+| 3 | CL4NK quest claimed | 10 | Desert grave key |
+| 4 | CL4NK owned | 11 | Graveyard quest completed |
+| 5 | Desert quest completed | 12 | Graveyard clear |
+| 6 | Forest Tier 3 clear | 13 to 31 | Unused, preserved |
+
+#### Older records
+
+Earlier preview builds wrote `progress.0` and `progress.1` as a 24-byte `MFR1` record (runs, clears, kills, best level, checksum) or a 36-byte `MFR2` record (the same four, then flags, silver, sequence and checksum). When neither `MFR3` slot is valid, the latest of these loads: every field keeps its value and position, `MFR1` reads as zero flags and silver with the run count as its sequence, and there are no entries. Old clears are not assigned to tiers.
+
+The old files are only read. An earlier build therefore still finds its own save as it was at the upgrade, and cannot overwrite the `MFR3` slots, but progress made on it afterward does not reach the newer build. A slot in `progress3.0` or `progress3.1` that starts with a higher format number (`MFR4` to `MFR9`) stops this build from saving at all, and the save failure shows on screen. A change to the entry limits or layout needs a new format number.
+
+The Tony Forest title still reads and writes its own `MFR1` records.
+
+`task vita:offline:desktop` exercises the menu gates, boss and portal events, one-time quest claim and purchase, and reloading progression beside a seeded Forest-only save. It runs `test_desktop --sprite` with the SDL dummy video and software renderer. That mode renders an embedded 2x2 fixture through `MEGABONK_SPRITE` on a raised Forest cell and checks each texel quadrant and the graybox fallback. The manifest fixture renders distinct synthetic PNGs for each mapped slot and checks graybox rendering when a slot is absent or its file is missing, corrupt, or fully transparent. `uv run pytest tests/test_vita_offline_play.py` checks the preview weapons and Stage 2 carry-over. `uv run pytest tests/test_vita_offline_save.py` checks the [save record](#the-save-record): round trip across a relaunch, migration from `MFR1` and `MFR2` bytes, truncated, corrupt and interrupted writes, and records from a newer format. Fox's Firestaff starting weapon still comes from the catalog's wiki table and has not been confirmed against the shipped player. Additional maps, characters, quests, full item and weapon interactions, and audio remain open.
 
 ### Graveyard enemy pool
 

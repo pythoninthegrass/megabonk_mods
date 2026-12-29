@@ -6,8 +6,14 @@
 enum { SAVE_BYTES = 24, SAVE_PATH_BYTES = 1024 };
 #ifdef COMBAT_OFFLINE
 enum { OFFLINE_SAVE_BYTES = 36, MAX_SAVE_BYTES = OFFLINE_SAVE_BYTES };
+// MFR3: the MFR2 scalars, an entry count, then entries of kind, name length, name and value, then the checksum.
+enum { RECORD_HEADER_BYTES = 36, ENTRY_FIXED_BYTES = 6 };
+enum { RECORD_MAX_BYTES = RECORD_HEADER_BYTES + PROGRESS_ENTRY_MAX * (ENTRY_FIXED_BYTES + PROGRESS_NAME_MAX) + 4 };
+// The entry table is too large for the Vita stack.
+#define SCRATCH static
 #else
 enum { MAX_SAVE_BYTES = SAVE_BYTES };
+#define SCRATCH
 #endif
 
 static uint32_t get_u32(const uint8_t *bytes)
@@ -56,8 +62,12 @@ static bool read_slot(const char *base, unsigned slot, ForestProgress *progress,
 #endif
     if ((!legacy && !offline) || get_u32(bytes + size - 4) != checksum(bytes, size))
         return false;
-    ForestProgress loaded = {.runs = get_u32(bytes + 4), .clears = get_u32(bytes + 8),
-                             .kills = get_u32(bytes + 12), .best_level = get_u32(bytes + 16)};
+    SCRATCH ForestProgress loaded;
+    memset(&loaded, 0, sizeof loaded);
+    loaded.runs = get_u32(bytes + 4);
+    loaded.clears = get_u32(bytes + 8);
+    loaded.kills = get_u32(bytes + 12);
+    loaded.best_level = get_u32(bytes + 16);
     *sequence = loaded.runs;
 #ifdef COMBAT_OFFLINE
     if (offline) {
@@ -75,7 +85,7 @@ static bool read_slot(const char *base, unsigned slot, ForestProgress *progress,
 
 static int newest_slot(const char *base, ForestProgress *progress, uint32_t *sequence)
 {
-    ForestProgress first, second;
+    SCRATCH ForestProgress first, second;
     uint32_t first_sequence, second_sequence;
     bool has_first = read_slot(base, 0, &first, &first_sequence);
     bool has_second = read_slot(base, 1, &second, &second_sequence);
@@ -102,8 +112,102 @@ void forest_progress_record(ForestProgress *progress, bool cleared, unsigned kil
         progress->best_level = level;
 }
 
+#ifdef COMBAT_OFFLINE
+static uint8_t record[RECORD_MAX_BYTES];
+
+static bool record_path(char path[SAVE_PATH_BYTES], const char *base, unsigned slot)
+{
+    int n = snprintf(path, SAVE_PATH_BYTES, "%s3.%u", base, slot);
+    return n > 0 && n < SAVE_PATH_BYTES;
+}
+
+// Returns false for a malformed record; fills progress only when it is given.
+static bool parse_record(unsigned size, ForestProgress *progress)
+{
+    if (size < RECORD_HEADER_BYTES + 4 || size > RECORD_MAX_BYTES || memcmp(record, "MFR3", 4) != 0 ||
+        get_u32(record + size - 4) != checksum(record, size))
+        return false;
+    const uint32_t runs = get_u32(record + 4), clears = get_u32(record + 8), best = get_u32(record + 16);
+    const unsigned count = record[32] | record[33] << 8;
+    if (!get_u32(record + 28) || clears > runs || (runs && !best) || count > PROGRESS_ENTRY_MAX || record[34] ||
+        record[35])
+        return false;
+    if (progress) {
+        memset(progress, 0, sizeof *progress);
+        progress->runs = runs;
+        progress->clears = clears;
+        progress->kills = get_u32(record + 12);
+        progress->best_level = best;
+        progress->flags = get_u32(record + 20);
+        progress->silver = get_u32(record + 24);
+        progress->entry_count = count;
+    }
+    unsigned at = RECORD_HEADER_BYTES;
+    const unsigned end = size - 4;
+    for (unsigned i = 0; i < count; ++i) {
+        if (end - at < ENTRY_FIXED_BYTES)
+            return false;
+        const unsigned length = record[at + 1];
+        if (!length || length > PROGRESS_NAME_MAX || end - at < ENTRY_FIXED_BYTES + length ||
+            memchr(record + at + 2, 0, length))
+            return false;
+        if (progress) {
+            progress->entries[i].kind = record[at];
+            memcpy(progress->entries[i].name, record + at + 2, length);
+            progress->entries[i].value = get_u32(record + at + 2 + length);
+        }
+        at += ENTRY_FIXED_BYTES + length;
+    }
+    return at == end;
+}
+
+// Reads a slot into the record buffer and returns its size, or 0 when there is nothing to use.
+static unsigned read_record(const char *base, unsigned slot, bool *newer)
+{
+    char path[SAVE_PATH_BYTES];
+    if (!record_path(path, base, slot))
+        return 0;
+    FILE *file = fopen(path, "rb");
+    if (!file)
+        return 0;
+    const unsigned size = (unsigned)fread(record, 1, sizeof record, file);
+    const bool complete = fgetc(file) == EOF && !ferror(file);
+    if (newer && size >= 4 && memcmp(record, "MFR", 3) == 0 && record[3] > '3' && record[3] <= '9')
+        *newer = true;
+    if (fclose(file) || !complete)
+        return 0;
+    return parse_record(size, NULL) ? size : 0;
+}
+
+// The slot holding the latest valid record, or -1.
+static int newest_record(const char *base, uint32_t *sequence, bool *newer)
+{
+    int newest = -1;
+    for (unsigned slot = 0; slot < 2; ++slot)
+        if (read_record(base, slot, newer) && (newest < 0 || get_u32(record + 28) >= *sequence)) {
+            newest = (int)slot;
+            *sequence = get_u32(record + 28);
+        }
+    return newest;
+}
+
+static bool load_record(const char *base, ForestProgress *progress)
+{
+    uint32_t sequence = 0;
+    const int newest = newest_record(base, &sequence, NULL);
+    if (newest < 0)
+        return false;
+    const unsigned size = read_record(base, (unsigned)newest, NULL);
+    return size && parse_record(size, progress);
+}
+#endif
+
 bool forest_progress_load(const char *base, ForestProgress *progress)
 {
+#ifdef COMBAT_OFFLINE
+    if (load_record(base, progress))
+        return true;
+#endif
     uint32_t sequence;
     return newest_slot(base, progress, &sequence) >= 0;
 }
@@ -118,16 +222,7 @@ static bool write_slot(const char *base, int newest, const ForestProgress *progr
     put_u32(bytes + 8, progress->clears);
     put_u32(bytes + 12, progress->kills);
     put_u32(bytes + 16, progress->best_level);
-#ifdef COMBAT_OFFLINE
-    if (size == OFFLINE_SAVE_BYTES) {
-        bytes[3] = '2';
-        put_u32(bytes + 20, progress->flags);
-        put_u32(bytes + 24, progress->silver);
-        put_u32(bytes + 28, sequence);
-    }
-#else
     (void)sequence;
-#endif
     put_u32(bytes + size - 4, checksum(bytes, size));
     FILE *file = fopen(path, "wb");
     if (!file)
@@ -138,7 +233,7 @@ static bool write_slot(const char *base, int newest, const ForestProgress *progr
 
 bool forest_progress_store(const char *base, const ForestProgress *progress)
 {
-    ForestProgress saved;
+    SCRATCH ForestProgress saved;
     uint32_t sequence;
     int newest = newest_slot(base, &saved, &sequence);
     if (!progress->runs || !progress->best_level || progress->clears > progress->runs ||
@@ -148,14 +243,109 @@ bool forest_progress_store(const char *base, const ForestProgress *progress)
 }
 
 #ifdef COMBAT_OFFLINE
+static unsigned encode_record(const ForestProgress *progress, uint32_t sequence)
+{
+    memcpy(record, "MFR3", 4);
+    put_u32(record + 4, progress->runs);
+    put_u32(record + 8, progress->clears);
+    put_u32(record + 12, progress->kills);
+    put_u32(record + 16, progress->best_level);
+    put_u32(record + 20, progress->flags);
+    put_u32(record + 24, progress->silver);
+    put_u32(record + 28, sequence);
+    put_u32(record + 32, progress->entry_count);
+    unsigned at = RECORD_HEADER_BYTES;
+    for (unsigned i = 0; i < progress->entry_count; ++i) {
+        const ProgressEntry *entry = &progress->entries[i];
+        const unsigned length = (unsigned)strlen(entry->name);
+        record[at] = entry->kind;
+        record[at + 1] = (uint8_t)length;
+        memcpy(record + at + 2, entry->name, length);
+        put_u32(record + at + 2 + length, entry->value);
+        at += ENTRY_FIXED_BYTES + length;
+    }
+    put_u32(record + at, checksum(record, at + 4));
+    return at + 4;
+}
+
+// Only the MFR3 slots are written, so an MFR2 build keeps its own save.
 bool forest_progress_store_offline(const char *base, const ForestProgress *progress)
 {
-    ForestProgress saved;
-    uint32_t sequence = 0;
-    int newest = newest_slot(base, &saved, &sequence);
-    if (sequence == UINT32_MAX || progress->clears > progress->runs || (progress->runs && !progress->best_level))
+    if (progress->clears > progress->runs || (progress->runs && !progress->best_level) ||
+        progress->entry_count > PROGRESS_ENTRY_MAX)
         return false;
-    return write_slot(base, newest, progress, OFFLINE_SAVE_BYTES, sequence + 1);
+    uint32_t sequence = 0;
+    bool newer = false;
+    const int newest = newest_record(base, &sequence, &newer);
+    // A later format in either slot belongs to a later build.
+    if (newer)
+        return false;
+    if (newest < 0) {
+        SCRATCH ForestProgress old;
+        // Leaves the sequence at 0 when there is no old record either.
+        newest_slot(base, &old, &sequence);
+    }
+    char path[SAVE_PATH_BYTES];
+    if (sequence == UINT32_MAX || !record_path(path, base, newest == 1 ? 0 : 1))
+        return false;
+    const unsigned size = encode_record(progress, sequence + 1);
+    FILE *file = fopen(path, "wb");
+    if (!file)
+        return false;
+    bool complete = fwrite(record, 1, size, file) == size;
+    return fclose(file) == 0 && complete;
+}
+
+static int find_entry(const ForestProgress *progress, ProgressKind kind, const char *name)
+{
+    for (unsigned i = 0; i < progress->entry_count; ++i)
+        if (progress->entries[i].kind == kind && !strcmp(progress->entries[i].name, name))
+            return (int)i;
+    return -1;
+}
+
+uint32_t forest_progress_value(const ForestProgress *progress, ProgressKind kind, const char *name)
+{
+    const int at = find_entry(progress, kind, name);
+    return at < 0 ? 0 : progress->entries[at].value;
+}
+
+bool forest_progress_set_value(ForestProgress *progress, ProgressKind kind, const char *name, uint32_t value)
+{
+    const size_t length = strlen(name);
+    if (!length || length > PROGRESS_NAME_MAX)
+        return false;
+    const int at = find_entry(progress, kind, name);
+    if (at >= 0) {
+        if (value)
+            progress->entries[at].value = value;
+        else
+            progress->entries[at] = progress->entries[--progress->entry_count];
+    } else if (value) {
+        if (progress->entry_count >= PROGRESS_ENTRY_MAX)
+            return false;
+        ProgressEntry *entry = &progress->entries[progress->entry_count++];
+        entry->kind = (uint8_t)kind;
+        memcpy(entry->name, name, length + 1);
+        entry->value = value;
+    }
+    return true;
+}
+
+// Stat counters are floats, as the game's MyStat.value is.
+float forest_progress_stat(const ForestProgress *progress, const char *name)
+{
+    const uint32_t bits = forest_progress_value(progress, PROGRESS_STAT, name);
+    float value;
+    memcpy(&value, &bits, sizeof value);
+    return value;
+}
+
+bool forest_progress_set_stat(ForestProgress *progress, const char *name, float value)
+{
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    return forest_progress_set_value(progress, PROGRESS_STAT, name, bits);
 }
 
 bool forest_progress_tier_unlocked(const ForestProgress *progress, unsigned tier)

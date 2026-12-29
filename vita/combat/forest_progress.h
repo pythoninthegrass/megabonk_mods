@@ -8,10 +8,28 @@
 #include "content_tables.h"
 #endif
 
+#ifdef COMBAT_OFFLINE
+// Entry kinds and value bits are part of the saved record.
+typedef enum {
+    PROGRESS_STAT = 1, PROGRESS_QUEST, PROGRESS_CHARACTER, PROGRESS_WEAPON, PROGRESS_TOME, PROGRESS_ITEM, PROGRESS_SHOP,
+} ProgressKind;
+enum { PROGRESS_QUEST_DONE = 1, PROGRESS_QUEST_CLAIMED = 2 };
+enum { PROGRESS_OWNED = 1, PROGRESS_OFF = 2 };
+enum { PROGRESS_NAME_MAX = 31, PROGRESS_ENTRY_MAX = 1024 };
+
+typedef struct {
+    uint8_t kind;
+    char name[PROGRESS_NAME_MAX + 1];
+    uint32_t value;
+} ProgressEntry;
+#endif
+
 typedef struct {
     uint32_t runs, clears, kills, best_level;
 #ifdef COMBAT_OFFLINE
     uint32_t flags, silver;
+    uint32_t entry_count;
+    ProgressEntry entries[PROGRESS_ENTRY_MAX];
 #endif
 } ForestProgress;
 
@@ -45,6 +63,11 @@ bool forest_progress_claim_cl4nk(ForestProgress *progress);
 bool forest_progress_buy_cl4nk(ForestProgress *progress);
 void forest_progress_add_silver(ForestProgress *progress, unsigned silver);
 bool forest_progress_store_offline(const char *base, const ForestProgress *progress);
+// Entries are keyed by kind and catalog ID; a zero value is the same as no entry.
+uint32_t forest_progress_value(const ForestProgress *progress, ProgressKind kind, const char *name);
+bool forest_progress_set_value(ForestProgress *progress, ProgressKind kind, const char *name, uint32_t value);
+float forest_progress_stat(const ForestProgress *progress, const char *name);
+bool forest_progress_set_stat(ForestProgress *progress, const char *name, float value);
 #endif
 
 void forest_progress_record(ForestProgress *progress, bool cleared, unsigned kills, unsigned level);
