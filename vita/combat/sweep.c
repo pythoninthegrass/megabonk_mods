@@ -42,14 +42,32 @@ static uint32_t forest_last_vcount, forest_display_errors;
 static SceKernelFreeMemorySizeInfo forest_minimum;
 static bool forest_memory_valid;
 static int forest_first_clocks[4];
+#ifdef COMBAT_OFFLINE
+static bool forest_paused, forest_resumed;
+#endif
 
 static void record_forest_vblank(bool valid, uint32_t vcount)
 {
+#ifdef COMBAT_OFFLINE
+    if (forest_paused)
+        return;
+#endif
     uint64_t now = sceKernelGetProcessTimeWide();
     if (!valid || (forest_last_time && (vcount == forest_last_vcount || now <= forest_last_time))) {
         ++forest_display_errors;
         return;
     }
+#ifdef COMBAT_OFFLINE
+    // The first frame after a pause moves the start, so elapsed time leaves the pause out.
+    if (forest_resumed && forest_last_time) {
+        forest_resumed = false;
+        forest_first_time += now - forest_last_time;
+        forest_last_time = now;
+        forest_last_vcount = vcount;
+        return;
+    }
+    forest_resumed = false;
+#endif
     if (forest_last_time) {
         uint64_t interval = now - forest_last_time;
         forest_pacing_add(&forest_pacing, interval > UINT32_MAX ? UINT32_MAX : (uint32_t)interval,
@@ -159,6 +177,9 @@ void sweep_forest_begin(void)
     sceGxmDisplayQueueFinish();
     forest_pacing = (ForestPacing){0};
     forest_first_time = forest_last_time = 0;
+#ifdef COMBAT_OFFLINE
+    forest_paused = forest_resumed = false;
+#endif
     forest_next_sample = 0;
     forest_display_errors = 0;
     forest_minimum = baseline;
@@ -168,6 +189,14 @@ void sweep_forest_begin(void)
     sweep_forest_sample();
 }
 
+#ifdef COMBAT_OFFLINE
+void sweep_forest_pause(bool paused)
+{
+    forest_resumed |= forest_paused && !paused;
+    forest_paused = paused;
+}
+
+#endif
 void sweep_forest_end(const Combat *game)
 {
     if (!atomic_load(&forest_capture))

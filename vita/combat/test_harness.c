@@ -739,6 +739,19 @@ static void pressed_shrines_are_reported_used_and_chosen(void)
     assert_ok("{\"command\":\"state\"}", "\"bossCurses\":1,");
 }
 
+static void a_paused_run_is_reported_and_not_changed(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    assert_ok("{\"command\":\"state\"}", "\"paused\":false");
+    view.paused = true;
+    assert_ok("{\"command\":\"state\"}", "\"paused\":true");
+    const CombatVec before = game.player;
+    assert_error("{\"command\":\"teleport\",\"cell\":[1,1]}", "paused");
+    assert_error("{\"command\":\"kill-enemies\",\"target\":\"all\"}", "paused");
+    assert_error("{\"command\":\"interact\"}", "paused");
+    assert(game.player.x == before.x && game.player.z == before.z && !game.harness.assisted);
+}
+
 static void queue_runs_gameplay_commands(const char *root)
 {
     begin(COMBAT_CHARACTER_OOFIE, 0);
@@ -772,6 +785,7 @@ int main(int argc, char **argv)
     queue_polls_a_bounded_number_of_commands_per_call(argv[1]);
     rejects_bad_argument_types_and_shapes();
     commands_need_a_run();
+    a_paused_run_is_reported_and_not_changed();
     teleport_moves_the_player_by_position_or_cell_and_refuses_what_the_game_would();
     desert_teleport_takes_world_positions_and_has_no_cells();
     teleport_refused_commands_leave_the_run_unlabeled();

@@ -347,6 +347,8 @@ The gameplay commands use the PC command names and argument names, and each acts
 
 Every successful result carries `assisted`. It is true once any command has changed the run (a teleport, kills, `invulnerable`, `spawns` off, an interaction, a panel choice or a load) and stays true until the next run start, which clears it together with `invulnerable` and `spawns`. A run that shows `assisted: true` is a framing or regression aid and is not evidence of a played route. A `load-level` does not check unlock progress, so it can start tier 3 or CL4NK on a profile that has not earned them. It also saves progress, silver and quest flags exactly as a played run does, and the bosses taken to reach a later stage count as kills, so use a scratch profile for it.
 
+In the offline preview `state` also carries `paused`. While the [pause panel](vita-offline.md#pausing) is open, `teleport`, `kill-enemies` and `interact` are refused, `load-level` closes the panel, and the `resume` command still only undoes `freeze`.
+
 Queued commands are applied at the start of a frame, ahead of controller input, so a command that ends a run (the victory exit, for example) is saved the same frame as a button press would be. Commands the PC harness has that are not listed here, such as `dismiss-offers` and `kill`, answer `unknown command`.
 
 The queue, the JSON field reader and the commands are tested by `vita/combat/test_harness.c`, which `uv run pytest tests/test_vita_offline_play.py` builds with `-DCOMBAT_HARNESS` and AddressSanitizer plus UndefinedBehaviorSanitizer (the other offline fixtures build without them) and runs against a scratch queue folder. The tests include running every prefix of each command through the parser on an exact-size heap buffer.

@@ -194,6 +194,52 @@ static void flush_quests(CombatView *view)
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+enum { PAUSE_RESUME, PAUSE_QUIT };
+
+// Opening the panel is a save point, as pausing is on the PC.
+static void open_pause(CombatView *view)
+{
+    view->paused = true;
+    view->pause_choice = PAUSE_RESUME;
+    flush_quests(view);
+    if (view->progress_dirty)
+        store_offline_progress(view, &view->progress);
+}
+
+// Keeps what the PC keeps on leaving a run; only the run's end writes a record.
+static void quit_run(CombatView *view)
+{
+#ifndef COMBAT_DESKTOP
+    sweep_forest_end(&game);
+#endif
+    forest_progress_add_silver(&view->progress, game.silver);
+    flush_quests(view);
+    store_offline_progress(view, &view->progress);
+    view->paused = false;
+    view->screen = SCREEN_TITLE;
+    combat_start(&game);
+}
+
+static void press_pause_panel(CombatView *view, uint32_t pressed)
+{
+    if (pressed & BUTTON(CIRCLE)) {
+        view->paused = false;
+        return;
+    }
+    if (pressed & BUTTON(UP))
+        view->pause_choice = PAUSE_RESUME;
+    if (pressed & BUTTON(DOWN))
+        view->pause_choice = PAUSE_QUIT;
+    if (!(pressed & BUTTON(CROSS)))
+        return;
+    if (view->pause_choice == PAUSE_QUIT)
+        quit_run(view);
+    else
+        view->paused = false;
+}
+#endif
+
 static void press_interact(CombatView *view)
 {
     if (combat_interact(&game)) {
@@ -207,6 +253,23 @@ static void press_interact(CombatView *view)
 
 static bool handle_buttons(CombatView *view, uint32_t pressed)
 {
+#ifdef COMBAT_OFFLINE
+    // A run in play pauses on Start; the PC refuses to pause over its level-up and chest windows.
+    if (view->screen == SCREEN_RUN && game.phase != COMBAT_DEFEAT && game.phase != COMBAT_EXITED) {
+        if (game.phase == COMBAT_PLAY && (pressed & BUTTON(START))) {
+            if (view->paused)
+                view->paused = false;
+            else
+                open_pause(view);
+            return true;
+        }
+        if (view->paused) {
+            press_pause_panel(view, pressed);
+            return true;
+        }
+        pressed &= ~(uint32_t)BUTTON(START);
+    }
+#endif
     if (pressed & BUTTON(START)) {
         if (view->screen == SCREEN_TITLE)
             return false;
@@ -340,6 +403,9 @@ static void harness_start_run(CombatView *view, const uint32_t *seed)
     if (view->progress_dirty)
         store_offline_progress(view, &view->progress);
 #endif
+#ifdef COMBAT_OFFLINE
+    view->paused = false;
+#endif
     start_forest_run_seeded(view, seed ? *seed : (uint32_t)clock_us());
     view->screen = SCREEN_RUN;
     accumulator = 0;
@@ -379,7 +445,7 @@ static CombatInput camera_relative_input(CombatView *view, uint32_t held, Combat
         view->yaw = 0;
         view->pitch_offset = 0;
     }
-    if (view->screen == SCREEN_RUN && game.phase == COMBAT_PLAY && !game.benchmark) {
+    if (view->screen == SCREEN_RUN && game.phase == COMBAT_PLAY && !view->paused && !game.benchmark) {
         const float seconds = (elapsed > 100000 ? 100000 : (unsigned)elapsed) / 1e6f;
         const float turn = !!(held & BUTTON_TURN_RIGHT) - !!(held & BUTTON_TURN_LEFT) + look.x;
         view->yaw = camera_turn(view->yaw, fmaxf(-1.0f, fminf(1.0f, turn)), seconds);
@@ -398,7 +464,12 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
 #else
     (void)held;
 #endif
-    const bool was_running = view->screen == SCREEN_RUN && game.phase == COMBAT_PLAY;
+#ifdef COMBAT_OFFLINE
+    const bool was_paused = view->paused;
+#else
+    const bool was_paused = false;
+#endif
+    const bool was_running = view->screen == SCREEN_RUN && game.phase == COMBAT_PLAY && !was_paused;
     const unsigned previous_tick = game.ticks;
 #ifdef COMBAT_OFFLINE
     // A press is kept until a tick consumes it, and only presses made while a run is in play count.
@@ -413,7 +484,12 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
 #ifdef COMBAT_PROFILE_PHASES
     profile_timing.simulation_start = vr_time_us();
 #endif
-    if (was_running && view->screen == SCREEN_RUN && game.ticks == previous_tick) {
+#ifdef COMBAT_OFFLINE
+    const bool paused = view->paused;
+#else
+    const bool paused = false;
+#endif
+    if (was_running && !paused && view->screen == SCREEN_RUN && game.ticks == previous_tick) {
         accumulator += (elapsed > 100000 ? 100000 : (unsigned)elapsed) * COMBAT_HZ;
         while (accumulator >= TICK_UNITS && game.phase == COMBAT_PLAY) {
             accumulator -= TICK_UNITS;
@@ -432,7 +508,8 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
 #endif
                 view->choice = 0;
         }
-    } else {
+    } else if (!paused && !was_paused) {
+        // A pause keeps the partial tick for the resume.
         accumulator = 0;
     }
 #ifdef COMBAT_PROFILE_PHASES
@@ -465,6 +542,9 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
     }
 #endif
 #ifndef COMBAT_DESKTOP
+#ifdef COMBAT_OFFLINE
+    sweep_forest_pause(view->paused);
+#endif
     if (game.forest_active)
         sweep_forest_sample();
 #endif

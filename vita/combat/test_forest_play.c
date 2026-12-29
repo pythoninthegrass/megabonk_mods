@@ -650,7 +650,202 @@ static float saved_stat(const char *save, const char *name)
     return forest_progress_stat(&progress, name);
 }
 
-// A completion is written when a menu opens or the run is quit, not on the frame that earned it.
+static void quit_run(CombatView *view)
+{
+    tap(view, SDLK_ESCAPE);
+    tap(view, SDLK_DOWN);
+    tap(view, SDLK_RETURN);
+    CHECK(view->screen == SCREEN_TITLE && !view->paused);
+}
+
+// Presses a key in a frame too short to reach a tick.
+static void press_between_ticks(CombatView *view, SDL_Keycode code)
+{
+    key(code, SDL_KEYDOWN);
+    CHECK(desktop_step(view, 0));
+    key(code, SDL_KEYUP);
+    CHECK(desktop_step(view, 0));
+}
+
+static void check_pause_stops_the_run_until_resume(void)
+{
+    static Combat frozen;
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    game->enemies[0] = (CombatEnemy){{game->player.x + 6, game->player.z}, 5, COMBAT_ENEMY_NORMAL};
+    game->live = 1;
+    press_between_ticks(&view, SDLK_ESCAPE);
+    CHECK(view.paused && view.screen == SCREEN_RUN && view.pause_choice == 0 && game->forest_active);
+    frozen = *game;
+    for (unsigned i = 0; i < 30; ++i)
+        CHECK(desktop_step(&view, 100000));
+    hold_steps(&view, SDLK_d, 10, 100000);
+    hold_steps(&view, SDLK_RIGHT, 5, 100000);
+    hold_steps(&view, SDLK_UP, 5, 100000);
+    hold_steps(&view, SDLK_q, 5, 100000);
+    tap(&view, SDLK_e);
+    tap(&view, SDLK_b);
+    CHECK(view.paused && view.yaw == 0 && view.pitch_offset == 0);
+    CHECK(memcmp(&frozen, game, sizeof frozen) == 0);
+    tap(&view, SDLK_ESCAPE);
+    CHECK(!view.paused && view.screen == SCREEN_RUN);
+    CHECK(desktop_step(&view, 17000));
+    CHECK(game->ticks > frozen.ticks);
+}
+
+static void check_pause_panel_buttons(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    tap(&view, SDLK_ESCAPE);
+    tap(&view, SDLK_DOWN);
+    CHECK(view.pause_choice == 1);
+    tap(&view, SDLK_UP);
+    CHECK(view.pause_choice == 0);
+    tap(&view, SDLK_RETURN);
+    CHECK(!view.paused && view.screen == SCREEN_RUN);
+    tap(&view, SDLK_ESCAPE);
+    tap(&view, SDLK_DOWN);
+    tap(&view, SDLK_BACKSPACE);
+    CHECK(!view.paused && view.screen == SCREEN_RUN);
+    tap(&view, SDLK_ESCAPE);
+    CHECK(view.paused && view.pause_choice == 0);
+}
+
+static void check_pause_keeps_the_partial_tick(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    // A frame off the run screen empties the accumulator.
+    view.screen = SCREEN_TITLE;
+    CHECK(desktop_step(&view, 0));
+    view.screen = SCREEN_RUN;
+    const unsigned before = game->ticks;
+    CHECK(desktop_step(&view, 10000));
+    press_between_ticks(&view, SDLK_ESCAPE);
+    CHECK(desktop_step(&view, 100000));
+    press_between_ticks(&view, SDLK_ESCAPE);
+    CHECK(game->ticks == before);
+    CHECK(desktop_step(&view, 10000));
+    CHECK(game->ticks == before + 1);
+}
+
+static void check_panel_presses_do_not_reach_the_run(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    // A jump buffered before the pause is dropped, and the Cross that resumes is not a jump.
+    press_between_ticks(&view, SDLK_RETURN);
+    press_between_ticks(&view, SDLK_ESCAPE);
+    press_between_ticks(&view, SDLK_RETURN);
+    CHECK(!view.paused);
+    CHECK(desktop_step(&view, 50000));
+    CHECK(game->player_height == player_ground(game) && game->player_velocity == 0);
+    key(SDLK_ESCAPE, SDL_KEYDOWN);
+    CHECK(desktop_step(&view, 0));
+    key(SDLK_ESCAPE, SDL_KEYUP);
+    key(SDLK_RETURN, SDL_KEYDOWN);
+    CHECK(desktop_step(&view, 17000));
+    CHECK(desktop_step(&view, 50000));
+    key(SDLK_RETURN, SDL_KEYUP);
+    CHECK(desktop_step(&view, 50000));
+    CHECK(!view.paused && game->player_height == player_ground(game) && game->player_velocity == 0);
+    tap(&view, SDLK_RETURN);
+    CHECK(game->player_height > player_ground(game));
+}
+
+static void check_start_is_ignored_over_menus_and_leaves_end_screens(void)
+{
+    const CombatPhase menus[] = {COMBAT_UPGRADE, COMBAT_CHEST, COMBAT_SHRINE};
+    CombatView view;
+    Combat *game = desktop_game();
+    for (unsigned i = 0; i < SDL_arraysize(menus); ++i) {
+        quiet_run(&view, game);
+        game->phase = menus[i];
+        tap(&view, SDLK_ESCAPE);
+        CHECK(!view.paused && view.screen == SCREEN_RUN && game->phase == menus[i]);
+    }
+    quiet_run(&view, game);
+    lose_run(&view, game);
+    tap(&view, SDLK_ESCAPE);
+    CHECK(!view.paused && view.screen == SCREEN_TITLE);
+}
+
+#ifdef COMBAT_HARNESS
+static void check_harness_load_leaves_the_pause(const char *home)
+{
+    char root[160], command[224];
+    snprintf(root, sizeof root, "%s/harness", home);
+    CHECK(setenv("COMBAT_HARNESS_DIR", root, 1) == 0);
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    // The harness opens its folders on the first poll, which comes within its polling interval.
+    for (unsigned i = 0; i < 30; ++i)
+        CHECK(desktop_step(&view, 0));
+    tap(&view, SDLK_ESCAPE);
+    CHECK(view.paused);
+    snprintf(command, sizeof command, "%s/commands/load.json", root);
+    FILE *file = fopen(command, "w");
+    CHECK(file && fputs("{\"command\":\"load-level\"}", file) >= 0 && fclose(file) == 0);
+    for (unsigned i = 0; i < 30 && view.paused; ++i)
+        CHECK(desktop_step(&view, 0));
+    CHECK(!view.paused && view.screen == SCREEN_RUN);
+    CHECK(unsetenv("COMBAT_HARNESS_DIR") == 0);
+}
+#endif
+
+// Quit keeps what the stock game keeps on leaving a run: silver, counters and quests, but no run record.
+static void check_quit_banks_the_run_once_and_records_no_run(const char *save, Combat *game)
+{
+    ForestProgress seed = {.runs = 3, .clears = 1, .kills = 40, .best_level = 5, .silver = 7};
+    CHECK(forest_progress_store_offline(save, &seed));
+    CombatView view = {0};
+    combat_view_load_progress(&view);
+    tap(&view, SDLK_RETURN);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_RUN && game->tier == 0);
+    game->silver = 5;
+    game->kills = 9;
+    game->level = 12;
+    game->boss_defeated = true;
+    game->run_stats[RUN_STAT_CHESTS_BOUGHT] = 3;
+    tap(&view, SDLK_ESCAPE);
+    ForestProgress paused = {0};
+    CHECK(forest_progress_load(save, &paused));
+    CHECK(paused.silver == 7 && saved_stat(save, "chestsBought") == 3);
+    tap(&view, SDLK_ESCAPE);
+    game->run_stats[RUN_STAT_CHESTS_BOUGHT] = 2;
+    quit_run(&view);
+    CombatView reloaded = {0};
+    combat_view_load_progress(&reloaded);
+    CHECK(reloaded.progress.silver == 12 && saved_stat(save, "chestsBought") == 5);
+    CHECK(reloaded.progress.runs == 3 && reloaded.progress.clears == 1 && reloaded.progress.kills == 40 &&
+          reloaded.progress.best_level == 5 && reloaded.progress.flags == 0);
+    CHECK(saved_stat(save, "runs") == 0);
+    tap(&view, SDLK_RETURN);
+    tap(&view, SDLK_ESCAPE);
+    CHECK(view.screen == SCREEN_TITLE && view.progress.silver == 12);
+    CHECK(forest_progress_load(save, &paused));
+    CHECK(paused.silver == 12);
+
+    // A run that is paused and resumed still records and banks once when it ends.
+    tap(&view, SDLK_RETURN);
+    tap(&view, SDLK_RETURN);
+    game->silver = 4;
+    tap(&view, SDLK_ESCAPE);
+    tap(&view, SDLK_ESCAPE);
+    lose_run(&view, game);
+    tap(&view, SDLK_ESCAPE);
+    CHECK(forest_progress_load(save, &paused));
+    CHECK(paused.silver == 16 && paused.runs == 4 && saved_stat(save, "runs") == 1);
+}
+
+// A completion is written when a menu opens or the run is paused, not on the frame that earned it.
 static void check_quest_save_points(const char *save, Combat *game)
 {
     for (unsigned quit = 0; quit < 2; ++quit) {
@@ -667,6 +862,9 @@ static void check_quest_save_points(const char *save, Combat *game)
         CHECK(!saved_clank_quest(save));
         if (quit) {
             tap(&view, SDLK_ESCAPE);
+            CHECK(view.paused && saved_clank_quest(save));
+            tap(&view, SDLK_DOWN);
+            tap(&view, SDLK_RETURN);
         } else {
             game->xp = 1000;
             game->drops[0] = (CombatDrop){game->player, true};
@@ -699,8 +897,7 @@ static void check_desert_route(const char *save, Combat *game)
     CHECK(locked.map == PROGRESS_MAP_GRAVEYARD);
     tap(&locked, SDLK_RETURN);
     CHECK(locked.screen == SCREEN_RUN && game->map == PROGRESS_MAP_GRAVEYARD);
-    tap(&locked, SDLK_ESCAPE);
-    CHECK(locked.screen == SCREEN_TITLE);
+    quit_run(&locked);
     tap(&locked, SDLK_RETURN);
     tap(&locked, SDLK_DOWN);
     tap(&locked, SDLK_DOWN);
@@ -708,7 +905,7 @@ static void check_desert_route(const char *save, Combat *game)
     CHECK(locked.map == PROGRESS_MAP_DESERT);
     tap(&locked, SDLK_RETURN);
     CHECK(locked.screen == SCREEN_RUN && game->map == PROGRESS_MAP_DESERT && game->tier == 2);
-    tap(&locked, SDLK_ESCAPE);
+    quit_run(&locked);
 #else
     tap(&locked, SDLK_RETURN);
     CHECK(locked.screen == SCREEN_CHARACTER);
@@ -941,8 +1138,7 @@ int main(int argc, char **argv)
 #ifdef COMBAT_HARNESS
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_RUN && game->character == &COMBAT_CL4NK);
-    tap(&view, SDLK_ESCAPE);
-    CHECK(view.screen == SCREEN_TITLE);
+    quit_run(&view);
     tap(&view, SDLK_RETURN);
     CHECK(view.screen == SCREEN_CHARACTER);
 #else
@@ -1104,7 +1300,7 @@ int main(int argc, char **argv)
     tap(&reloaded, SDLK_RETURN);
 #ifdef COMBAT_HARNESS
     CHECK(reloaded.screen == SCREEN_RUN && !(reloaded.progress.unlocks & UNLOCK_CL4NK_OWNED));
-    tap(&reloaded, SDLK_ESCAPE);
+    quit_run(&reloaded);
     tap(&reloaded, SDLK_RETURN);
     CHECK(reloaded.screen == SCREEN_CHARACTER);
 #else
@@ -1222,6 +1418,7 @@ int main(int argc, char **argv)
     CHECK((winner.progress.flags & FOREST_TIER_3_CLEAR) && winner.progress.clears == winner_clears &&
           winner.progress.runs == winner_runs);
     check_quest_save_points(offline_save, game);
+    check_quit_banks_the_run_once_and_records_no_run(offline_save, game);
     check_desert_route(offline_save, game);
     check_graveyard_route(offline_save, game);
     check_grave_chain_route(offline_save, game);
@@ -1232,6 +1429,14 @@ int main(int argc, char **argv)
     check_aim_follows_the_move_direction();
     check_tilt_never_changes_the_simulation();
     check_cross_jumps_once_during_play();
+    check_pause_stops_the_run_until_resume();
+    check_pause_panel_buttons();
+    check_pause_keeps_the_partial_tick();
+    check_panel_presses_do_not_reach_the_run();
+    check_start_is_ignored_over_menus_and_leaves_end_screens();
+#ifdef COMBAT_HARNESS
+    check_harness_load_leaves_the_pause(home);
+#endif
     check_run_start_press_does_not_jump();
     check_held_stick_walks_off_a_ledge_and_lands_below();
     check_desert_draws_its_heightfield();
