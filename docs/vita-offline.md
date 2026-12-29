@@ -614,7 +614,7 @@ jq -er '.slots[].file' "$manifest" > "$files" &&
   rm "$files"
 ```
 
-The manifest is a JSON object with a `slots` array. Each entry needs a `slot` string from the table below and a `file` string giving the case-sensitive path to a standalone PNG relative to `art/`. Use one entry per slot. Slot names and file paths must fit in 63 bytes each, and the loader reads up to 32 entries. Use PNGs with visible pixels; RGBA with a transparent background works for cutout sprites. The loader uses `slots`; `fallbacks` is audit metadata.
+The manifest is a JSON object with a `slots` array. Each entry needs a `slot` string from the table below and a `file` string giving the case-sensitive path to a standalone PNG relative to `art/`. Use one entry per slot. Slot names and file paths must fit in 63 bytes each, and the loader reads up to 256 entries (see [sprite memory](#sprite-memory)). Use PNGs with visible pixels; RGBA with a transparent background works for cutout sprites. The loader uses `slots`; `fallbacks` is audit metadata.
 
 Lil Bark, Fox, Calcium's Dad, Ghostham, the Mummy, the Scorpion and the Greater Ghost are rendered from the installed game's models, not from the art export. `task vita:offline:sprites` runs `scripts/render_vita_sprites.py`, which reads the pinned build's `Megabonk_Data` (the game install `scripts/game_paths.py` resolves, or `--data-dir`) with UnityPy and writes `LilBark.png`, `FoxWizard.png`, `CalciumDad.png`, `Ghostham.png`, `Mummy.png`, `Scorpion.png` and `GhostGreater.png`, 256 pixels tall, into `.tools/vita-offline/sprites/`. Copy them into the staging directory, then replace the `character.fox` entry in the staged manifest and add the boss and miniboss entries:
 
@@ -641,6 +641,46 @@ Each sprite is an upright, orthographic billboard on a transparent background, w
 | Greater Ghost | `Ghost`, `sharedassets1.assets` path id 1843, the mesh the whole ghost family shares | `t_ghost_black`, `sharedassets1.assets` path id 687 | upright shroud | 0.36 |
 
 The raw `Ent1.png` texture sheet and `psd_boss.png` skull icon are unsuitable as actor sprites. The current preview shares `enemy.boss` across the stage and final bosses, so a Lil Bark override also appears in the final arena. `tests/test_vita_render_sprites.py` covers the rasterizer on synthetic meshes, and renders the sprites when the game is installed. Calcium's Dad's and Ghostham's art fills the `enemy.skeleton_king` and `enemy.ghostham` slots, which draw at the table's miniboss sizes (the sprite keeps its own aspect). The Mummy, Scorpion and Greater Ghost slots take the rendered art the same way; without it they are graybox boxes. The Greater Ghost's upright shroud is stretched into the ghost quad like the other ghosts.
+
+### Sprite memory
+
+The preview keeps only the sprites the current map and character can draw. It reads the manifest, releases the JSON, and then decodes, uploads and frees one PNG at a time, so at most one decoded image is held. The swap happens before the frame's drawing scene starts, after the GPU has finished with the old textures.
+
+| Resident for | Slots |
+| --- | --- |
+| Every map | `enemy.boss`, the four ghosts, `drop.xp`, `projectile.dagger`, `portal.normal`, `portal.final` |
+| Forest only | `enemy.normal`, `deco.tree` |
+| Desert only | `enemy.mummy`, `enemy.scorpion`; `enemy.skeleton_king` is shared with Graveyard |
+| Graveyard only | `enemy.zombie`, `enemy.head`, `enemy.skeleton`, `enemy.ghoul`, `enemy.skeleton_armored`, `enemy.ghostham` |
+| Loadout | the character and, for characters with weapon art, its weapon |
+
+Stage portals and the final arena stay on the same map, so nothing is reloaded. A new run with another character or map releases what no longer applies and loads the rest. The title screen uses the Forest set with Tony. A harness `spawn-enemy` of a kind from another map draws it in graybox. Each swap logs `sprite: N of M resident` with the texture bytes, plus one `sprite: graybox for <slot>` line per missing slot once any sprite has loaded.
+
+The table holds 256 entries, which leaves room above the planned set of 230:
+
+| Group | Count |
+| --- | ---: |
+| Characters | 21 |
+| Weapons | 30 |
+| Tomes | 26 |
+| Items | 87 |
+| Enemies | 53 |
+| Shop | 8 |
+| World | 5 |
+
+The heap is 8 MiB (`_newlib_heap_size_user`). The preview held 237,568 bytes of it without sprite pixels in a short Vita3K run, which leaves 8,151,040 for loading. Textures live in CDRAM. An application has 112 MiB by default, and libvita2d holds three 2 MiB display buffers and a 256 KiB font atlas, which leaves 110,886,912 bytes. libvita2d allocates one block per texture, rounded up to 256 KiB, so a 256 by 256 RGBA sprite costs 262,144 bytes and all 230 would cost 60,293,120. Loading the 230 synthetic sprites at that size peaked at 751,827 bytes of heap in the host fixture.
+
+To check an art directory against both budgets, build and run the host fixture. It fails on more than 256 entries, any file that would fall back to graybox, or either budget:
+
+```sh
+python3 vita/combat/sprite_fixture.py --planned .tools/vita-offline/planned-art
+cc -std=c11 -DCOMBAT_DESKTOP -DCOMBAT_OFFLINE -Ivita/combat -Dmalloc=test_malloc -Drealloc=test_realloc -Dfree=test_free -include vita/combat/test_alloc.h -c vita/combat/asset_loader.c -o .tools/vita-offline/asset_loader.o
+cc -std=c11 -DCOMBAT_DESKTOP -DCOMBAT_OFFLINE -Ivita/combat -Dmalloc=test_malloc -Drealloc=test_realloc -Dfree=test_free -include vita/combat/test_alloc.h -c vita/combat/sprite_assets.c -o .tools/vita-offline/sprite_assets.o
+cc -std=c11 -DCOMBAT_DESKTOP -DCOMBAT_OFFLINE -Ivita/combat vita/combat/test_sprite_budget.c vita/combat/test_alloc.c .tools/vita-offline/asset_loader.o .tools/vita-offline/sprite_assets.o -lm -o .tools/vita-offline/test_sprite_budget
+.tools/vita-offline/test_sprite_budget "$stage"
+```
+
+The counted heap is what the fixture's allocator sees; it does not include allocator overhead or the font's glyph cache. CDRAM use is computed from the allocation rule, because Vita3K reports a constant free size.
 
 ### Install the preview and art
 

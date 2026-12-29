@@ -4,6 +4,9 @@
 #include "actor_scale.h"
 #include "asset_loader.h"
 #include "sweep.h"
+#ifdef COMBAT_OFFLINE
+#include "sprite_budget.h"
+#endif
 
 #include <math.h>
 #include <stddef.h>
@@ -146,6 +149,38 @@ static const struct {
 #endif
 };
 
+#ifdef COMBAT_OFFLINE
+// The maps each world sprite can appear on; 0 marks a character or weapon, which follows the loadout.
+enum {
+    ON_FOREST = 1 << PROGRESS_MAP_FOREST,
+    ON_DESERT = 1 << PROGRESS_MAP_DESERT,
+    ON_GRAVEYARD = 1 << PROGRESS_MAP_GRAVEYARD,
+    ON_EVERY_MAP = ON_FOREST | ON_DESERT | ON_GRAVEYARD,
+};
+static const unsigned char sprite_maps[SPRITE_COUNT] = {
+    [SPRITE_NORMAL] = ON_FOREST,
+    [SPRITE_BOSS] = ON_EVERY_MAP,
+    [SPRITE_GHOST] = ON_EVERY_MAP,
+    [SPRITE_GREATER_GHOST] = ON_EVERY_MAP,
+    [SPRITE_PURPLE_GHOST] = ON_EVERY_MAP,
+    [SPRITE_RED_GHOST] = ON_EVERY_MAP,
+    [SPRITE_XP] = ON_EVERY_MAP,
+    [SPRITE_DAGGER] = ON_EVERY_MAP,
+    [SPRITE_PORTAL] = ON_EVERY_MAP,
+    [SPRITE_FINAL_PORTAL] = ON_EVERY_MAP,
+    [SPRITE_TREE] = ON_FOREST,
+    [SPRITE_SKELETON_KING] = ON_DESERT | ON_GRAVEYARD,
+    [SPRITE_GHOSTHAM] = ON_GRAVEYARD,
+    [SPRITE_MUMMY] = ON_DESERT,
+    [SPRITE_SCORPION] = ON_DESERT,
+    [SPRITE_ZOMBIE] = ON_GRAVEYARD,
+    [SPRITE_HEAD] = ON_GRAVEYARD,
+    [SPRITE_SKELETON] = ON_GRAVEYARD,
+    [SPRITE_GHOUL] = ON_GRAVEYARD,
+    [SPRITE_SKELETON_ARMORED] = ON_GRAVEYARD,
+};
+#endif
+
 #ifdef COMBAT_DESKTOP
 enum { BOX_VERTICES = 12 };
 #else
@@ -262,6 +297,20 @@ static void sprite_upload(RenderSprite *sprite, const SpriteTexture *source)
         sprite_log("sprite: upload failed for %s\n", source->slot);
 }
 
+#ifdef COMBAT_DESKTOP
+// The single-file player sprite of the desktop fixture, used when no art directory is set.
+static void fixture_load(const char *dir)
+{
+    const char *path = getenv("MEGABONK_SPRITE");
+    SpriteTexture single = {0};
+    if (!dir && path && asset_decode_file(path, &single)) {
+        sprite_upload(&fixture_sprite, &single);
+        free(single.pixels);
+    }
+}
+#endif
+
+#ifndef COMBAT_OFFLINE
 static void sprites_load(void)
 {
     if (sprites_loaded)
@@ -277,14 +326,10 @@ static void sprites_load(void)
         sprite_upload(&sprites[i], asset_loader_find(sprite_names[i]));
     asset_loader_free();
 #ifdef COMBAT_DESKTOP
-    const char *path = getenv("MEGABONK_SPRITE");
-    SpriteTexture single = {0};
-    if (!dir && path && asset_decode_file(path, &single)) {
-        sprite_upload(&fixture_sprite, &single);
-        free(single.pixels);
-    }
+    fixture_load(dir);
 #endif
 }
+#endif
 
 static SpriteSlot character_slot(const CombatCharacter *character, bool weapon)
 {
@@ -295,6 +340,98 @@ static SpriteSlot character_slot(const CombatCharacter *character, bool weapon)
 }
 
 #ifdef COMBAT_OFFLINE
+static ProgressMap resident_map;
+static const CombatCharacter *resident_character;
+static unsigned sprite_uploads;
+
+static bool sprite_resident(SpriteSlot slot)
+{
+    return (sprite_maps[slot] & (1u << resident_map)) || slot == character_slot(resident_character, false) ||
+           slot == character_slot(resident_character, true);
+}
+
+static SpriteSlot sprite_named(const char *name)
+{
+    for (unsigned i = 0; i < SPRITE_COUNT; ++i)
+        if (strcmp(sprite_names[i], name) == 0)
+            return i;
+    return SPRITE_COUNT;
+}
+
+static bool sprite_wanted(const char *name, void *context)
+{
+    (void)context;
+    const SpriteSlot slot = sprite_named(name);
+    return slot < SPRITE_COUNT && sprite_resident(slot) && !sprites[slot].texture;
+}
+
+static void sprite_receive(const SpriteTexture *source, void *context)
+{
+    (void)context;
+    RenderSprite *sprite = &sprites[sprite_named(source->slot)];
+    sprite_upload(sprite, source);
+    sprite_uploads += sprite->texture != NULL;
+}
+
+// Swaps the resident art when the map or character changes. It must run outside a drawing scene.
+static void sprites_sync(const Combat *game)
+{
+    if (sprites_loaded && game->map == resident_map && game->character == resident_character)
+        return;
+#ifdef COMBAT_DESKTOP
+    const char *dir = getenv("MEGABONK_ASSET_DIR");
+    if (!sprites_loaded)
+        fixture_load(dir);
+#else
+    const char *dir = ASSET_DEFAULT_DIR;
+    // The GPU may still be reading the textures that are about to be freed.
+    vita2d_wait_rendering_done();
+#endif
+    sprites_loaded = true;
+    resident_map = game->map;
+    resident_character = game->character;
+    for (unsigned i = 0; i < SPRITE_COUNT; ++i)
+        if (!sprite_resident(i))
+            sprite_free(&sprites[i]);
+    asset_loader_stream(dir, sprite_wanted, sprite_receive, NULL);
+    unsigned wanted = 0, resident = 0;
+    size_t bytes = 0;
+    for (unsigned i = 0; i < SPRITE_COUNT; ++i) {
+        if (!sprite_resident(i))
+            continue;
+        ++wanted;
+        if (!sprites[i].texture)
+            continue;
+        ++resident;
+        bytes += sprite_texture_bytes(sprites[i].width, sprites[i].height);
+    }
+    for (unsigned i = 0; resident && i < SPRITE_COUNT; ++i)
+        if (sprite_resident(i) && !sprites[i].texture)
+            sprite_log("sprite: graybox for %s\n", sprite_names[i]);
+    sprite_log("sprite: %u of %u resident for map %d, %s; %u texture bytes\n", resident, wanted, (int)resident_map,
+               resident_character ? resident_character->name : "no character", (unsigned)bytes);
+}
+
+#ifdef COMBAT_DESKTOP
+bool render_sprite_resident(const char *name)
+{
+    const SpriteSlot slot = sprite_named(name);
+    return slot < SPRITE_COUNT && sprites[slot].texture;
+}
+
+unsigned render_sprite_uploads(void)
+{
+    return sprite_uploads;
+}
+
+const char *render_enemy_sprite(CombatEnemyKind kind)
+{
+    if ((unsigned)kind >= sizeof enemy_sprites / sizeof enemy_sprites[0] || enemy_sprites[kind] >= SPRITE_COUNT)
+        return NULL;
+    return sprite_names[enemy_sprites[kind]];
+}
+#endif
+
 static const char *map_name(ProgressMap map)
 {
     return map == PROGRESS_MAP_DESERT ? "Desert" : map == PROGRESS_MAP_GRAVEYARD ? "Graveyard" : "Forest";
@@ -442,7 +579,9 @@ bool render_init(void)
     }
     vita2d_set_vblank_wait(1);
     vita2d_set_clear_color(0xff343529);
+#ifndef COMBAT_OFFLINE
     sprites_load();
+#endif
     return true;
 }
 #endif
@@ -958,7 +1097,9 @@ static int compare_depth(const void *a, const void *b)
 
 static bool draw_world(const Combat *game, const CombatView *view)
 {
+#ifndef COMBAT_OFFLINE
     sprites_load();
+#endif
     world_sprite_count = 0;
 #ifdef COMBAT_DESKTOP
     static Vertex vertices[MAX_VERTICES];
@@ -1385,6 +1526,9 @@ bool render_frame(const Combat *game, const CombatView *view)
 {
 #ifdef COMBAT_PROFILE_PHASES
     profile_timing.submission_start = vr_time_us();
+#endif
+#ifdef COMBAT_OFFLINE
+    sprites_sync(game);
 #endif
 #ifdef COMBAT_DESKTOP
     desktop_clear(game_palette(game)->sky);

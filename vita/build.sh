@@ -176,6 +176,7 @@ if [[ "$platform" == desktop ]]; then
             echo "Running desktop_manifest_sprites"
             "$build/test_desktop" --manifest mapped
             "$build/test_desktop" --manifest fallback
+            "$build/test_desktop" --residency mapped
         fi
     )
     exit

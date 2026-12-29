@@ -143,21 +143,27 @@ static void check_manifest(const char *directory)
         CombatEnemyKind kind;
         unsigned sprite, box;
         bool dropped_in_fallback;
+        ProgressMap map;
     } extra[] = {
-        {COMBAT_ENEMY_MUMMY, 21, 0xff6137d8, true}, {COMBAT_ENEMY_SCORPION, 22, 0xff6137d8, false},
-        {COMBAT_ENEMY_SKELETON_KING, 19, 0xffa0a0a8, true}, {COMBAT_ENEMY_GHOSTHAM, 20, 0xff70d0a0, false},
-        {COMBAT_ENEMY_ZOMBIE, 23, 0xff607c55, false},
-        {COMBAT_ENEMY_HEAD, 24, 0xff707ec3, true},
-        {COMBAT_ENEMY_SKELETON, 25, 0xffd0dedc, false},
-        {COMBAT_ENEMY_GHOUL, 26, 0xff775ca0, false},
-        {COMBAT_ENEMY_SKELETON_ARMORED, 27, 0xff9b8a70, false},
+        {COMBAT_ENEMY_MUMMY, 21, 0xff6137d8, true, PROGRESS_MAP_DESERT},
+        {COMBAT_ENEMY_SCORPION, 22, 0xff6137d8, false, PROGRESS_MAP_DESERT},
+        {COMBAT_ENEMY_SKELETON_KING, 19, 0xffa0a0a8, true, PROGRESS_MAP_GRAVEYARD},
+        {COMBAT_ENEMY_GHOSTHAM, 20, 0xff70d0a0, false, PROGRESS_MAP_GRAVEYARD},
+        {COMBAT_ENEMY_ZOMBIE, 23, 0xff607c55, false, PROGRESS_MAP_GRAVEYARD},
+        {COMBAT_ENEMY_HEAD, 24, 0xff707ec3, true, PROGRESS_MAP_GRAVEYARD},
+        {COMBAT_ENEMY_SKELETON, 25, 0xffd0dedc, false, PROGRESS_MAP_GRAVEYARD},
+        {COMBAT_ENEMY_GHOUL, 26, 0xff775ca0, false, PROGRESS_MAP_GRAVEYARD},
+        {COMBAT_ENEMY_SKELETON_ARMORED, 27, 0xff9b8a70, false, PROGRESS_MAP_GRAVEYARD},
     };
     for (unsigned i = 0; i < SDL_arraysize(extra); ++i) {
         game->enemies[0] = (CombatEnemy){target, 2, extra[i].kind};
+        // Only the current map's art is resident.
+        game->map = extra[i].map;
         CHECK(render_frame(game, &view));
         check_world_color(game, &view, target, extra[i].kind == COMBAT_ENEMY_HEAD ? 0.30f : 0.6f,
                           fallback && extra[i].dropped_in_fallback ? front_shade(extra[i].box) : sprite_color(extra[i].sprite));
     }
+    game->map = PROGRESS_MAP_FOREST;
     game->enemies[0] = (CombatEnemy){target, 1, COMBAT_ENEMY_BOSS};
     game->final_boss = true;
     CHECK(render_frame(game, &view));
@@ -192,6 +198,114 @@ static void check_manifest(const char *directory)
     game->daggers[0] = (CombatDagger){.position = dagger, .ticks_left = 1};
     CHECK(render_frame(game, &view));
     check_world_color(game, &view, dagger, fallback ? 0.75f : 0.68f, fallback ? front_shade(0xff8eeaff) : sprite_color(12));
+    desktop_end();
+}
+
+// Every enemy a full stage and its final swarm produce must have its art resident on that map.
+static void check_spawned_kinds_are_resident(Combat *game, const CombatView *view)
+{
+    for (ProgressMap map = PROGRESS_MAP_FOREST; map <= PROGRESS_MAP_GRAVEYARD; ++map) {
+        for (unsigned stage = 0; stage < (map == PROGRESS_MAP_GRAVEYARD ? 1u : 3u); ++stage) {
+            combat_start_slice(game, 7 + stage, &COMBAT_FOX, map, 2);
+            game->stage = stage;
+            game->crypt.area = CRYPT_OUTDOOR;
+            bool seen[COMBAT_ENEMY_KIND_COUNT] = {0};
+            for (unsigned tick = 0; tick < 1500 * COMBAT_HZ; ++tick) {
+                game->health = game->max_health;
+                if (game->phase == COMBAT_UPGRADE || game->phase == COMBAT_SHRINE)
+                    CHECK(combat_choose(game, 0));
+                CHECK(game->phase == COMBAT_PLAY);
+                combat_tick(game, (CombatInput){0});
+                if (tick % COMBAT_HZ == 0)
+                    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+                        if (game->enemies[i].hp) {
+                            seen[game->enemies[i].kind] = true;
+                            game->enemies[i].hp = 0;
+                            --game->live;
+                        }
+            }
+            CHECK(render_frame(game, view));
+            unsigned kinds = 0;
+            for (unsigned kind = 0; kind < COMBAT_ENEMY_KIND_COUNT; ++kind) {
+                const char *slot = seen[kind] ? render_enemy_sprite(kind) : NULL;
+                if (!slot)
+                    continue;
+                ++kinds;
+                if (!render_sprite_resident(slot)) {
+                    fprintf(stderr, "map %d stage %u spawns %s without its art\n", map, stage, slot);
+                    exit(1);
+                }
+            }
+            CHECK(kinds >= 2);
+        }
+    }
+    render_end();
+}
+
+static void expect_resident(const char *label, const char *const *slots, bool resident)
+{
+    for (; *slots; ++slots)
+        if (render_sprite_resident(*slots) != resident) {
+            fprintf(stderr, "%s: %s should%s be resident\n", label, *slots, resident ? "" : " not");
+            exit(1);
+        }
+}
+
+#define RESIDENT(label, ...) expect_resident(label, (const char *const[]){__VA_ARGS__, NULL}, true)
+#define ABSENT(label, ...) expect_resident(label, (const char *const[]){__VA_ARGS__, NULL}, false)
+
+static void check_residency(const char *directory)
+{
+    CHECK(setenv("MEGABONK_ASSET_DIR", directory, 1) == 0);
+    CHECK(desktop_init());
+    CombatView view = {.screen = SCREEN_RUN};
+    Combat *game = desktop_game();
+    combat_start_slice(game, 42, &COMBAT_CL4NK, PROGRESS_MAP_FOREST, 2);
+    CHECK(render_frame(game, &view));
+    RESIDENT("forest", "character.cl4nk", "weapon.revolver", "enemy.normal", "enemy.boss", "enemy.ghost",
+             "enemy.ghost_red", "drop.xp", "projectile.dagger", "portal.normal", "portal.final", "deco.tree");
+    ABSENT("forest", "character.fox", "character.sir_oofie", "character.tony", "weapon.sword", "weapon.firestaff",
+           "enemy.mummy", "enemy.scorpion", "enemy.zombie", "enemy.skeleton_king", "enemy.ghostham");
+
+    // Stage portals and the final arena stay on the map, so nothing is uploaded again.
+    const unsigned forest_uploads = render_sprite_uploads();
+    game->boss_spawned = game->boss_defeated = game->portal_open = true;
+    game->player = game->spawner;
+    CHECK(combat_exit(game) && game->stage == 1);
+    CHECK(render_frame(game, &view));
+    game->stage = 2;
+    game->player = game->spawner;
+    CHECK(combat_interact(game) && game->final_boss);
+    CHECK(render_frame(game, &view));
+    CHECK(render_sprite_uploads() == forest_uploads);
+
+    combat_start_slice(game, 42, &COMBAT_FOX, PROGRESS_MAP_FOREST, 0);
+    CHECK(render_frame(game, &view));
+    RESIDENT("new character", "character.fox", "weapon.firestaff", "enemy.normal");
+    ABSENT("new character", "character.cl4nk", "weapon.revolver");
+    CHECK(render_sprite_uploads() == forest_uploads + 2);
+
+    combat_start_slice(game, 42, &COMBAT_FOX, PROGRESS_MAP_DESERT, 0);
+    CHECK(render_frame(game, &view));
+    RESIDENT("desert", "enemy.mummy", "enemy.scorpion", "enemy.skeleton_king", "enemy.boss", "character.fox");
+    ABSENT("desert", "enemy.normal", "enemy.zombie", "enemy.ghostham", "deco.tree");
+
+    combat_start_slice(game, 42, &COMBAT_FOX, PROGRESS_MAP_GRAVEYARD, 0);
+    CHECK(render_frame(game, &view));
+    RESIDENT("graveyard", "enemy.zombie", "enemy.head", "enemy.skeleton", "enemy.ghoul", "enemy.skeleton_armored",
+             "enemy.skeleton_king", "enemy.ghostham", "enemy.ghost", "enemy.boss");
+    ABSENT("graveyard", "enemy.normal", "enemy.mummy", "enemy.scorpion", "deco.tree");
+
+    // The title draws the Forest arena behind its panel, with the starter's sprite.
+    combat_start(game);
+    view.screen = SCREEN_TITLE;
+    CHECK(render_frame(game, &view));
+    RESIDENT("title", "character.tony", "enemy.normal", "deco.tree");
+    ABSENT("title", "character.fox", "weapon.firestaff", "enemy.zombie", "enemy.ghostham");
+    render_end();
+    CHECK(!render_sprite_resident("enemy.normal"));
+    view.screen = SCREEN_RUN;
+    check_spawned_kinds_are_resident(game, &view);
     desktop_end();
 }
 
@@ -724,6 +838,10 @@ int main(int argc, char **argv)
 #ifdef COMBAT_OFFLINE
     if (argc == 3 && strcmp(argv[1], "--manifest") == 0) {
         check_manifest(argv[2]);
+        return 0;
+    }
+    if (argc == 3 && strcmp(argv[1], "--residency") == 0) {
+        check_residency(argv[2]);
         return 0;
     }
 #endif

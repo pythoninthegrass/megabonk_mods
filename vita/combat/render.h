@@ -45,4 +45,11 @@ bool render_init(void);
 bool render_frame(const Combat *game, const CombatView *view);
 void render_end(void);
 
+#if defined(COMBAT_DESKTOP) && defined(COMBAT_OFFLINE)
+// Fixture queries: which slots hold a texture, how many uploads there were, and the slot an enemy draws.
+bool render_sprite_resident(const char *slot);
+unsigned render_sprite_uploads(void);
+const char *render_enemy_sprite(CombatEnemyKind kind);
+#endif
+
 #endif

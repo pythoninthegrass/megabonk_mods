@@ -1,6 +1,7 @@
 #include "render.h"
 #include "camera.h"
 #include "sweep.h"
+#include "sprite_budget.h"
 
 #ifdef COMBAT_FOREST_RUN
 #include <math.h>
@@ -41,7 +42,7 @@ ProfileTiming profile_timing;
 enum { TICK_UNITS = 1000000, COUNT_STEP = 24 };
 
 #ifndef COMBAT_DESKTOP
-unsigned int _newlib_heap_size_user = 8 * 1024 * 1024;
+unsigned int _newlib_heap_size_user = COMBAT_HEAP_BYTES;
 #endif
 
 static Combat game;

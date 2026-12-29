@@ -13,8 +13,10 @@
 #define asset_log(...) printf(__VA_ARGS__)
 #endif
 
+#ifndef COMBAT_OFFLINE
 static SpriteTexture g_table[ASSET_SPRITE_CAPACITY];
 static int g_count;
+#endif
 
 // Bounded copy for fixed-size slot/file buffers; avoids snprintf format-truncation
 // warnings when the source may not be provably NUL-terminated.
@@ -302,6 +304,46 @@ bool asset_decode_file(const char *path, SpriteTexture *out)
     return true;
 }
 
+#ifdef COMBAT_OFFLINE
+int asset_loader_stream(const char *dir, AssetWanted wanted, AssetUpload upload, void *context)
+{
+    if (!dir)
+        return 0;
+    char manifest_path[512];
+    snprintf(manifest_path, sizeof(manifest_path), "%s/%s", dir, ASSET_MANIFEST_NAME);
+    size_t size = 0;
+    unsigned char *data = read_file(manifest_path, &size);
+    if (!data) {
+        asset_log("asset: no manifest at %s, staying graybox\n", manifest_path);
+        return 0;
+    }
+    static AssetEntry entries[ASSET_SPRITE_CAPACITY];
+    const int count = asset_parse_manifest((const char *)data, size, entries, ASSET_SPRITE_CAPACITY);
+    free(data);
+    if (count <= 0) {
+        asset_log("asset: manifest empty or malformed at %s, staying graybox\n", manifest_path);
+        return 0;
+    }
+    int loaded = 0;
+    for (int i = 0; i < count; ++i) {
+        if (!wanted(entries[i].slot, context))
+            continue;
+        char path[512];
+        snprintf(path, sizeof(path), "%s/%s", dir, entries[i].file);
+        SpriteTexture tex;
+        if (!asset_decode_file(path, &tex)) {
+            asset_log("asset: missing or undecodable %s (slot %s), skipped\n", path, entries[i].slot);
+            continue;
+        }
+        copy_str(tex.slot, sizeof(tex.slot), entries[i].slot);
+        upload(&tex, context);
+        free(tex.pixels);
+        ++loaded;
+    }
+    asset_log("asset: loaded %d sprites from %s\n", loaded, dir);
+    return loaded;
+}
+#else
 int asset_loader_load(const char *dir)
 {
     g_count = 0;
@@ -361,3 +403,4 @@ void asset_loader_free(void)
     }
     g_count = 0;
 }
+#endif
