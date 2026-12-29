@@ -35,9 +35,10 @@ The same step writes two local-only headers beside the catalog. `scripts/vita_co
 | Weapon upgrade modifiers and tome modifiers | Level-up offers |
 | Enemy health, damage, speed, credit cost and spawn delay | Every enemy and boss, except the health of the Forest Stage 1 and 2 bosses |
 | Stage lengths, miniboss times and swarm times and durations | The stage clock and timelines |
-| Character prices | The CL4NK purchase, which multiplies the price by 1.75 |
+| Character, weapon and tome prices, unlock quests and enabled flags | [The unlock screen](#unlocks), which multiplies each price by 1.75 |
+| Quest stat, target, difficulty, description and reward | [The quest screen](#quest-screen) |
 
-`.tools/vita-offline/content_data.h` holds typed arrays for characters (every stat modifier, Armor included, and the passive's tuning fields), weapons (base stats and every upgrade modifier), tomes, enemies, items, shop entries, encounter effects, stages, timeline events and quests. Modifiers stay as separate (stat, type, value) rows, so Flat and Addition remain distinct. Nothing in gameplay reads these arrays yet. A value in them takes effect only when code applies it.
+`.tools/vita-offline/content_data.h` holds typed arrays for characters (every stat modifier, Armor included, and the passive's tuning fields), weapons (base stats and every upgrade modifier), tomes, enemies, items, shop entries, encounter effects, stages, timeline events and quests. Modifiers stay as separate (stat, type, value) rows, so Flat and Addition remain distinct. Gameplay reads only the quest rows and the character, weapon and tome gates, for [the menu screens](#quests-and-unlocks). Any other value takes effect only when code applies it. A quest description has its placeholders filled from the export, and each reward carries its display name from the text tables, or its ID split into words when they have none.
 
 A stat name or modifier type the generator does not know fails the build. Adding the name to `IGNORED_MODIFIERS` in the generator drops those rows instead. The list is empty. A modifier type that a character field cannot sum, such as a multiplication on maximum health, also fails the build.
 
@@ -84,9 +85,9 @@ The preview differs from the PC in these ways:
 
 ### Forest progression
 
-Left and right browse Sir Oofie, Fox and CL4NK. Up and down browse tiers. Tier 1 and the two starters are available on a fresh profile. A locked tier or unowned character cannot start a run.
+Left and right browse Sir Oofie, Fox and CL4NK. Up and down browse tiers. Tier 1 and the two starters are available on a fresh profile. A locked tier or unowned character cannot start a run, and the screen says what an unowned character still needs.
 
-L and R (Q and R on the desktop build) switch between the Forest, Desert and Graveyard maps. Desert is a graybox of [the stock heightmap terrain](#the-desert-terrain-in-the-preview) with a Mummy and Scorpion pool and a sand palette, which each map takes from `map_palette`. It opens once the Desert quest is complete, and Desert Tier 2 and Tier 3 each need the previous Desert tier cleared. A locked map, tier or character cannot start a run, and the screen marks the selection `locked`. Graveyard opens once the Graveyard quest is complete. Builds made with `COMBAT_HARNESS=ON` are development builds: every map and tier is selectable and starts without an unlock, and CL4NK starts without being owned. A Desert clear saves its own tier flag and does not set a Forest flag or the CL4NK quest; a defeat before the boss saves no flag. The HUD prefixes the stage counter with `D` on Desert runs, and the end screen names the map.
+L and R (Q and R on the desktop build) switch between the Forest, Desert and Graveyard maps. Desert is a graybox of [the stock heightmap terrain](#the-desert-terrain-in-the-preview) with a Mummy and Scorpion pool and a sand palette, which each map takes from `map_palette`. It opens once the Desert quest is complete, and Desert Tier 2 and Tier 3 each need the previous Desert tier cleared. A locked map, tier or character cannot start a run, and the screen marks the selection `locked`. Graveyard opens once the Graveyard quest is complete. Builds made with `COMBAT_HARNESS=ON` are development builds: every map and tier is selectable and starts without an unlock, and CL4NK starts without being owned; level-up offers still hold only [owned content](#unlocks). A Desert clear saves its own tier flag and does not set a Forest flag or the CL4NK quest; a defeat before the boss saves no flag. The HUD prefixes the stage counter with `D` on Desert runs, and the end screen names the map.
 
 Desert Tier 2, Stage 1 holds a five-step grave chain, and Graveyard holds four coffins. Each encounter needs Square (E) beside it, and only one grave or coffin fight runs at a time. The pinned build's scene objects are the reference: four `InteractableDesertGrave` ghosts (Ghost, GhostGreater, GhostPurple, GhostRed) chained by `nextShrine` to an `InteractableSkeletonKingStatue` whose enemy carries Calcium's Dad's stats. The preview runs them in that order, and a spawn-time check found them present for a non-Calcium character, so the chain does not depend on the character. The statue's death handler calls the achievement unlock, and the preview sets `grave_boss_defeated` there, which completes the Graveyard quest. The achievement name in that call is `a_graveyard`, read from the pinned build's string-literal table through the call's literal slot (measured), so the Graveyard unlock is a statue kill with no character check.
 
@@ -110,8 +111,8 @@ Known differences include the stock crypt room geometry and room selection rules
 In an isolated Vita3K profile, Sir Oofie started from the character menu and walked out of the Normal crypt on controller input with assistance off. The rest of the clear was harness-assisted. The harness moved the player to coffins, lamps and doors, disabled damage and ambient spawns, and defeated encounter enemies and the boss. Controller input tested refusal with three keys, entry with four, crossing the timer marker and taking both remaining exits. The selected rooms gave a 48 s limit, and one overtime Ghost appeared after the timer expired. The shield count stepped from four to zero as the lamps charged. The save contained `GRAVEYARD_CLEAR` before taking the victory exit. After relaunch, both checksummed save slots were byte-identical and the character screen showed one run and one clear. This run used a harness build and an emulator.
 
 1. In Forest Tier 1, approach the boss shrine and press Square (E). Defeating the boss completes CL4NK's quest and starts the grace period before the final swarm. There is no portal. End the run by dying after the boss kill to record the Tier 1 clear and open Tier 2.
-2. On the character screen press Triangle (B) to claim the quest's 2 silver once. Build up 14 silver for the purchase. The preview credits one silver on the first kill and then on the first kill after each 60 seconds of play, shortened by Silver Gain. These credits are banked on defeat. The preview simplifies the stock flying silver pickup and does not model the full quest or shop economy.
-3. Browse to CL4NK and press Square (E) to buy him for 14 silver. Once owned, select Forest Tier 2 and confirm with Cross (Enter). CL4NK starts with a Revolver and a 50-point shield that starts empty. He uses the preview's shared aimed-at-enemies projectile system; his full weapon effects remain open.
+2. On the title screen open [Quests](#quest-screen) with Triangle (B) and claim the quest's 2 silver with Cross (Enter). Build up 14 silver for the purchase. The preview credits one silver on the first kill and then on the first kill after each 60 seconds of play, shortened by Silver Gain. These credits are banked on defeat. The preview simplifies the stock flying silver pickup and does not model the full quest or shop economy.
+3. On the title screen open [Unlocks](#unlocks) with Square (E), move to CL4NK and buy him for 14 silver with Cross (Enter). Once owned, select Forest Tier 2 and confirm with Cross (Enter). CL4NK starts with a Revolver and a 50-point shield that starts empty. He uses the preview's shared aimed-at-enemies projectile system; his full weapon effects remain open.
 4. Summon and defeat the Stage 1 boss. Press Square (E) near the opened portal to enter Stage 2. The run keeps its character, level, XP, health, shield, kills, silver and upgrade state while regenerating the map and resetting stage-local enemies, drops and boss state. Arriving as CL4NK completes the Desert quest.
 
 The pinned Windows player marks a tier victory on its last stage boss event; the game-over handler records completion. The CL4NK quest has its own Forest Stage 1 boss trigger. The shipped character asset links that quest and the Revolver, and its serialized price of 8 is multiplied by 1.75 in the shipped purchase logic. Quest rewards are claimed separately from the purchase. The [Windows runtime portal checks](development.md#custom-tier-cap) confirm the Tier 1 no-portal rule and Tier 2 Stage 1 portal; the Tier 2 Stage 2 boss opens no portal. Native `LoadNextStage` stores the live inventory, including XP, health and owned equipment, and player spawn obtains it again. Exact stock shield and HP values immediately after portal arrival have not been measured in a live transition. The Forest-only title still uses its separate terminal portal. Every stage boss and the Forest final arena use shipped health and damage; see [encounter stats](#desert-and-graveyard-encounter-stats). The [stock Tier 3 last stage](#the-tier-3-last-stage) was established from native code and a harness load, not from a played run.
@@ -150,7 +151,7 @@ An entry is a kind (1 byte), a name length (1 byte, 1 to 31), the name without a
 
 An entry is tied to its content by kind and ID string, never by a catalog row number, so reordering the data export changes nothing. The kind is part of the key because `Silver` is both a tome and a shop upgrade. An entry whose kind or ID this build does not know has no effect on play and is written back unchanged. A renamed ID reads as one entry removed and another added.
 
-The entry cap follows from the pinned catalog: 100 stat names (the union of those the quest rows use and the game's `EMyStat` values), 264 quests (13 of them disabled), 21 characters, 30 weapons, 26 tomes, 87 items and 8 shop upgrades make 536 entries, and the longest name is 28 characters. A full set of them takes 9,825 bytes. Gameplay writes only the [quest](#quests) entries and the CL4NK purchase so far.
+The entry cap follows from the pinned catalog: 100 stat names (the union of those the quest rows use and the game's `EMyStat` values), 264 quests (13 of them disabled), 21 characters, 30 weapons, 26 tomes, 87 items and 8 shop upgrades make 536 entries, and the longest name is 28 characters. A full set of them takes 9,825 bytes. Gameplay writes the [quest](#quests) entries, their claimed bit and [purchases](#unlocks); nothing toggles content off yet.
 
 The flag word holds the preview's clears and the Desert grave key:
 
@@ -174,17 +175,37 @@ The old files are only read. An earlier build therefore still finds its own save
 
 The Tony Forest title still reads and writes its own `MFR1` records.
 
+### Quests and unlocks
+
+As on the PC, a completed quest has to be claimed for its silver, and the content it opens has to be bought before it appears in a run. The title screen opens both lists: Triangle (B) for Quests, Square (E) for Unlocks. Circle (Backspace) or Start (Esc) returns to the title. A claim or purchase takes effect only once the save record is written; if the write fails, nothing changes and the screen says so.
+
+#### Quest screen
+
+The list holds the [quests the preview records](#quests), ready-to-claim first, then open, then claimed, with the counter beside an open counter quest. Up and down choose, left and right move a page, and Cross (Enter) claims. A claim pays 1, 2, 4 or 8 silver for an Easy, Medium, Hard or Expert quest, once (`ProgressionSaveFile.ClaimAchievement`).
+
+#### Unlocks
+
+Left and right pick Characters, Weapons or Tomes, up and down choose, and Cross (Enter) buys. Each row is locked, priced or owned, and a locked row names its quest. The lists hold only content the preview implements. The rules are the pinned build's: content with no quest is owned from the start; gated content is locked until its quest is completed (`MyAchievements.IsUnlocked` reads the completed set, so claiming is not required to buy); the price is the serialized price times 1.75, rounded half to even (`UnlockableBase.GetPrice`); buying needs that much silver (`ProgressionSaveFile.PurchaseUnlockable`). These come from native code, not from a played PC run.
+
+| Gated content | Quest | Price |
+| --- | --- | --- |
+| CL4NK | `a_clank` | 14 |
+| Revolver | `a_revolver` | 9 |
+| XP Tome | `a_xpTome` | 12 |
+
+A run offers a new tome only if it is owned. The preview cannot complete `a_xpTome`, which needs pots, so the XP Tome stays locked and `a_echoShard`, which needs it at level 8, cannot be completed either. Buying the Revolver changes nothing in a run yet: CL4NK brings it regardless and a run gains no new weapons. Toggling owned content off is not implemented.
+
 ### Quests
 
 A run raises an event when something that can complete a quest happens, and `quests_apply` checks only the quests tied to that event, right after the tick that raised it. Clock conditions are checked once a second. A completed quest sets bit 0 of its entry. The conditions are the pinned build's `AchievementTracker` handlers. Three quests open content in the preview:
 
 | Quest | Event | Condition | Effect |
 | --- | --- | --- | --- |
-| `a_clank` | A stage boss dies | Forest, first stage | CL4NK can be claimed and bought |
+| `a_clank` | A stage boss dies | Forest, first stage | CL4NK can be bought |
 | `a_desert` | A portal leads to the next stage | Forest, arriving at the second stage, as CL4NK | Desert opens |
 | `a_graveyard` | The grave chain's statue boss dies | Desert Tier 2 | Graveyard opens |
 
-The rest only record completion, because the preview does not yet gate content on them:
+`a_revolver` and `a_xpTome` gate [content to buy](#unlocks). The rest only record completion and pay silver on a claim, because the preview does not yet gate content on them:
 
 | Quest | Event | Condition |
 | --- | --- | --- |
@@ -267,7 +288,7 @@ The stage-boss conditions do not run for the Graveyard crypt boss. Whether the p
 
 The pinned build writes completions when the game next pauses (stat counters at most every 5 seconds), when it quits and in the main menu. The preview writes them when a level-up, chest or shrine menu opens, when the pause panel opens or quits and when the run ends. It does not throttle the writes. The Vita gives the preview no hook for closing the app, so closing it, a crash or a power loss drops the completions earned since the last of those points.
 
-`task vita:offline:desktop` exercises the pause panel, quitting, the menu gates, boss and portal events, one-time quest claim and purchase, and reloading progression beside a seeded Forest-only save. It runs `test_desktop --sprite` with the SDL dummy video and software renderer. That mode renders an embedded 2x2 fixture through `MEGABONK_SPRITE` on a raised Forest cell and checks each texel quadrant and the graybox fallback. The manifest fixture renders distinct synthetic PNGs for each mapped slot and checks graybox rendering when a slot is absent or its file is missing, corrupt, or fully transparent. `uv run pytest tests/test_vita_offline_play.py` checks the preview weapons and Stage 2 carry-over. `uv run pytest tests/test_vita_offline_save.py` checks the [save record](#the-save-record): round trip across a relaunch, migration from `MFR1` and `MFR2` bytes, truncated, corrupt and interrupted writes, and records from a newer format. Fox's Firestaff starting weapon still comes from the catalog's wiki table and has not been confirmed against the shipped player. Additional maps, characters, quests, full item and weapon interactions, and audio remain open.
+`task vita:offline:desktop` exercises the pause panel, quitting, the menu gates, boss and portal events, the quest and unlock screens (claim, purchase and a failed save), and reloading progression beside a seeded Forest-only save. It runs `test_desktop --sprite` with the SDL dummy video and software renderer. That mode renders an embedded 2x2 fixture through `MEGABONK_SPRITE` on a raised Forest cell and checks each texel quadrant and the graybox fallback. The manifest fixture renders distinct synthetic PNGs for each mapped slot and checks graybox rendering when a slot is absent or its file is missing, corrupt, or fully transparent. `uv run pytest tests/test_vita_offline_play.py` checks the preview weapons, Stage 2 carry-over and, in `test_unlocks.c`, the price and state of each category, one-time claims and tome offers. A controller run in patched Vita3K on a scratch profile, starting from a written save with `a_clank` completed and 12 silver, claimed the quest, bought CL4NK, and after a relaunch still showed both and started a CL4NK run. `uv run pytest tests/test_vita_offline_save.py` checks the [save record](#the-save-record): round trip across a relaunch, migration from `MFR1` and `MFR2` bytes, truncated, corrupt and interrupted writes, and records from a newer format. Fox's Firestaff starting weapon still comes from the catalog's wiki table and has not been confirmed against the shipped player. Additional maps, characters, quests, full item and weapon interactions, and audio remain open.
 
 ### Graveyard enemy pool
 

@@ -1,5 +1,7 @@
 #include "quests.h"
 
+#include <stddef.h>
+
 // Each condition matches the pinned build's AchievementTracker.
 enum {
     CURSED_TOME_TICKS = 5 * 60 * COMBAT_HZ,
@@ -277,6 +279,18 @@ static const CounterQuest QUEST_COUNTS[] = {
     {"a_banish", "questsCompleted", 40},     {"a_weaponSlots2", "questsCompleted", 45},
     {"a_tomeSlots2", "questsCompleted", 55},
 };
+
+const char *quests_recorded(unsigned index)
+{
+    const unsigned events = sizeof QUESTS / sizeof *QUESTS, counters = sizeof COUNTERS / sizeof *COUNTERS;
+    if (index < events)
+        return QUESTS[index].id;
+    index -= events;
+    if (index < counters)
+        return COUNTERS[index].id;
+    index -= counters;
+    return index < sizeof QUEST_COUNTS / sizeof *QUEST_COUNTS ? QUEST_COUNTS[index].id : NULL;
+}
 
 static bool complete(ForestProgress *progress, const char *id)
 {

@@ -14,7 +14,15 @@ typedef enum {
 #ifdef COMBAT_FOREST_RUN
     SCREEN_CHARACTER,
 #endif
+#ifdef COMBAT_OFFLINE
+    SCREEN_QUESTS,
+    SCREEN_UNLOCKS,
+#endif
 } CombatScreen;
+
+#ifdef COMBAT_OFFLINE
+enum { QUEST_PAGE_ROWS = 6 };
+#endif
 
 typedef struct {
     CombatScreen screen;
@@ -27,6 +35,8 @@ typedef struct {
     float pitch_offset;
     bool paused;
     unsigned pause_choice;
+    // The cursor on the quest and unlock screens, and the unlock screen's category.
+    unsigned list_row, unlock_tab;
 #endif
     bool scattered;
 #ifdef COMBAT_FOREST_RUN

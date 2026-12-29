@@ -230,7 +230,11 @@ unsigned upgrades_roll(const UpgradeState *state, UpgradeRng *rng, float luck, U
             continue;
         if (level)
             owned[owned_count++] = (UpgradeId)id;
-        else if (upgrade_is_tome((UpgradeId)id) && tome_slot_free)
+        else if (upgrade_is_tome((UpgradeId)id) && tome_slot_free
+#ifdef COMBAT_OFFLINE
+                 && !(state->locked & (UINT32_C(1) << id))
+#endif
+                )
             available[available_count++] = (UpgradeId)id;
     }
     const unsigned total = owned_count + available_count;

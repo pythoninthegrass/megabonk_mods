@@ -45,8 +45,6 @@ enum {
     DESERT_TIER_1_CLEAR = 1 << 7, DESERT_TIER_2_CLEAR = 1 << 8,
     DESERT_TIER_3_CLEAR = 1 << 9, DESERT_GRAVE_KEY = 1 << 10,
     UNLOCK_GRAVEYARD = 1 << 11, GRAVEYARD_CLEAR = 1 << 12,
-    // The shipped purchase multiplies the serialized price by 1.75.
-    FOREST_CL4NK_PRICE = CONTENT_CHARACTER_Cl4nk_PRICE * 7 / 4,
 };
 
 typedef enum { PROGRESS_MAP_FOREST, PROGRESS_MAP_DESERT, PROGRESS_MAP_GRAVEYARD } ProgressMap;
@@ -60,8 +58,6 @@ bool forest_progress_tier_unlocked(const ForestProgress *progress, unsigned tier
 bool forest_progress_slice_unlocked(const ForestProgress *progress, ProgressMap map, unsigned tier);
 uint32_t forest_progress_clear_flag(ProgressMap map, unsigned tier);
 uint32_t forest_progress_run_clear_flag(ProgressMap map, unsigned tier, unsigned stage, bool boss_defeated);
-bool forest_progress_claim_cl4nk(ForestProgress *progress);
-bool forest_progress_buy_cl4nk(ForestProgress *progress);
 void forest_progress_add_silver(ForestProgress *progress, unsigned silver);
 bool forest_progress_store_offline(const char *base, const ForestProgress *progress);
 // Entries are keyed by kind and catalog ID; a zero value is the same as no entry.

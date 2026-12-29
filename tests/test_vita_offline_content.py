@@ -354,13 +354,28 @@ def test_data_header_carries_every_table():
         '"GreedAltar"',
         '"EGold"',
         '"sirOofieKills"',
-        r'"Kill {value} \"enemies\""',
+        r'"Kill 5000 \"enemies\""',
         '"Map", "Desert"',
         '"MinibossPig"',
     ):
         assert text in data
     assert "reuseDc" not in data and '"damageSource"' not in data
     assert content.tables.data_header(sample_catalog()) == data
+
+
+def test_quest_text_and_reward_names_are_filled_from_the_localization():
+    catalog = sample_catalog()
+    quest = catalog["quests"]["sample_quest"]
+    quest["desc"] = "Kill {value} enemies as {sir_oofie}"
+    quest["keys"] = [["sir_oofie", "Sir Oofie"]]
+    quest["reward"] = ["Item", "Rollerblades"]
+    catalog["localization"] = {"ItemsPink": {"Rollerblades_NAME": "Turbo Skates"}}
+    data = content.tables.data_header(catalog)
+    assert '"Kill 5000 enemies as Sir Oofie"' in data
+    assert '"Item", "Rollerblades", "Turbo Skates"' in data
+    catalog["localization"] = {}
+    quest["reward"] = ["Item", "BrassKnuckles"]
+    assert '"BrassKnuckles", "Brass Knuckles"' in content.tables.data_header(catalog)
 
 
 def test_header_rejects_unsupported_modifier_on_a_value_the_preview_plays():
