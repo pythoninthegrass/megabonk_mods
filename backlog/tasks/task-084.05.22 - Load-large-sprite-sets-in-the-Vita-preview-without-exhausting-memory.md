@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.22
 title: Load large sprite sets in the Vita preview without exhausting memory
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T21:22:08Z'
-updated_date: '2026-12-29T00:23:13Z'
+updated_date: '2026-12-29T00:36:31Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -64,3 +64,13 @@ The desktop play fixture fails intermittently on its final defeat hit, on main a
 
 No physical Vita check. Stage portals and the final arena were checked in the host fixture only.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The offline preview now decodes, uploads and frees one sprite at a time, holds only the current map's and loadout's art, and accepts 256 manifest entries against a planned 230. A host fixture checks the heap and CDRAM budgets. Other Vita variants build byte-identical binaries.
+
+Verified: new budget, streaming and residency tests; offline VPK; desktop fixtures; task check; patched Vita3K with a 230-entry set and no graybox fallback.
+
+Accepted risk, merged on the owner's decision: patched Vita3K crashes when the first title frames draw 230 extra sprites on this code but not on the previous code. Cause unknown; recorded in docs/vita-offline.md. No physical Vita check.
+<!-- SECTION:FINAL_SUMMARY:END -->
