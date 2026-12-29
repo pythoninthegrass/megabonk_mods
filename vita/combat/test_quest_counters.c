@@ -176,6 +176,65 @@ static void ice_cube_freezes_and_moldy_cheese_poison_are_counted(void)
     assert(stat(RUN_STAT_MOLDY_CHEESE_PROCS) >= 2 && !(stat(RUN_STAT_MOLDY_CHEESE_PROCS) % 2));
 }
 
+// Enemies the character's weapon kills with no other help.
+static void fight_weak_enemies(unsigned ticks)
+{
+    for (unsigned i = 0; i < ticks; ++i) {
+        clear_enemies();
+        game.enemies[0] = (CombatEnemy){{game.player.x + 1.0f, game.player.z}, 1, COMBAT_ENEMY_NORMAL};
+        game.live = 1;
+        game.hit_cooldown = COMBAT_HZ;
+        step((CombatInput){.aim = {1, 0}});
+    }
+}
+
+static void kills_are_counted_by_damage_source(void)
+{
+    static const struct {
+        const CombatCharacter *character;
+        bool sword, fire;
+    } rows[] = {{&COMBAT_SIR_OOFIE, true, false}, {&COMBAT_FOX, false, true}, {&COMBAT_CL4NK, false, false}};
+    for (unsigned r = 0; r < 3; ++r) {
+        start(rows[r].character, PROGRESS_MAP_FOREST, 0);
+        fight_weak_enemies(5 * COMBAT_HZ);
+        const unsigned kills = stat(RUN_STAT_KILLS);
+        assert(kills && !stat(RUN_STAT_POISON_KILLS));
+        assert(stat(RUN_STAT_SWORD_KILLS) == (rows[r].sword ? kills : 0));
+        assert(stat(RUN_STAT_FIRE_KILLS) == (rows[r].fire ? kills : 0));
+
+        // A kill that no hit of the weapon or poison tick made has no counted source.
+        start(rows[r].character, PROGRESS_MAP_FOREST, 0);
+        kill(COMBAT_ENEMY_NORMAL);
+        assert(!stat(RUN_STAT_SWORD_KILLS) && !stat(RUN_STAT_FIRE_KILLS) && !stat(RUN_STAT_POISON_KILLS));
+    }
+
+    // A poison tick kills.
+    start(&COMBAT_SIR_OOFIE, PROGRESS_MAP_FOREST, 0);
+    clear_enemies();
+    game.enemies[0] = (CombatEnemy){{game.player.x + 30, game.player.z}, 1, COMBAT_ENEMY_NORMAL};
+    game.live = 1;
+    game.statuses[0] = (CombatStatus){.poison_stacks = 5, .poison_ticks = 4};
+    game.cooldown = game.dagger_wait = 1000000;
+    for (unsigned i = 0; i < COMBAT_HZ && game.enemies[0].hp; ++i)
+        step((CombatInput){0});
+    assert(stat(RUN_STAT_POISON_KILLS) == 1 && !stat(RUN_STAT_SWORD_KILLS));
+
+    // A blood mark that the weapon's hit sets off owns its own kill.
+    start(&COMBAT_SIR_OOFIE, PROGRESS_MAP_FOREST, 0);
+    for (unsigned i = 0; i < 5 * COMBAT_HZ && !stat(RUN_STAT_KILLS); ++i) {
+        if (!i) {
+            clear_enemies();
+            game.enemies[0] = (CombatEnemy){{game.player.x + 1.0f, game.player.z}, 1000000, COMBAT_ENEMY_NORMAL};
+            game.live = 1;
+            game.statuses[0] = (CombatStatus){.mark_stacks = 1, .mark_ticks = 1000000, .mark_damage = 999999};
+        }
+        game.hit_cooldown = COMBAT_HZ;
+        game.enemies[0].position = (CombatVec){game.player.x + 1.0f, game.player.z};
+        step((CombatInput){.aim = {1, 0}});
+    }
+    assert(stat(RUN_STAT_KILLS) == 1 && !stat(RUN_STAT_SWORD_KILLS));
+}
+
 static void armor_blocks_are_counted_for_sir_oofie_only(void)
 {
     static const CombatCharacter *characters[] = {&COMBAT_SIR_OOFIE, &COMBAT_CL4NK};
@@ -304,6 +363,11 @@ static const struct {
     {"a_cursedDoll", RUN_STAT_DEATHS},
     {"a_quantityTome", RUN_STAT_PROJECTILES},
     {"a_poisonFlask", RUN_STAT_SCORPION_MINIBOSS_KILLS},
+    {"a_axe", RUN_STAT_SWORD_KILLS},
+    {"a_brassKnuckles", RUN_STAT_SWORD_KILLS},
+    {"a_dexecutioner", RUN_STAT_SWORD_KILLS},
+    {"a_dragonfire", RUN_STAT_FIRE_KILLS},
+    {"a_toxicBarrel", RUN_STAT_POISON_KILLS},
 };
 
 static void every_counter_completes_at_its_catalog_target(void)
@@ -384,6 +448,7 @@ int main(void)
     lifesteal_healing_is_counted_and_other_healing_is_not();
     ice_cube_freezes_and_moldy_cheese_poison_are_counted();
     armor_blocks_are_counted_for_sir_oofie_only();
+    kills_are_counted_by_damage_source();
     only_paid_chests_and_used_magnet_shrines_count();
     every_weapon_counts_the_projectiles_it_fires();
     tome_levels_complete_their_quests();

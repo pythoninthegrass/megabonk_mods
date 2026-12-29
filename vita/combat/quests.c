@@ -234,6 +234,9 @@ static const char *const STAT_NAMES[RUN_STAT_COUNT] = {
     [RUN_STAT_MAGNET_SHRINES] = "shrineSucc",
     [RUN_STAT_DEATHS] = "runs",
     [RUN_STAT_PROJECTILES] = "projectilesFired",
+    [RUN_STAT_SWORD_KILLS] = "swordKills",
+    [RUN_STAT_FIRE_KILLS] = "fireKills",
+    [RUN_STAT_POISON_KILLS] = "poisonKills",
 };
 
 typedef struct {
@@ -260,6 +263,11 @@ static const CounterQuest COUNTERS[] = {
     {"a_cursedDoll", "runs", 10},
     {"a_quantityTome", "projectilesFired", 5000},
     {"a_poisonFlask", "minibossScorpionKills", 3},
+    {"a_axe", "swordKills", 2000},
+    {"a_brassKnuckles", "swordKills", 5000},
+    {"a_dexecutioner", "swordKills", 12500},
+    {"a_dragonfire", "fireKills", 4000},
+    {"a_toxicBarrel", "poisonKills", 2000},
 };
 
 // These read the number of completed quests, their own included.

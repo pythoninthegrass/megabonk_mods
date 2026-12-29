@@ -132,6 +132,7 @@ static void tick_debuffs(Combat *game)
         const float damage = status->poison_stacks * fmaxf(1, stat(game, STAT_DAMAGE));
         if (!--status->poison_ticks)
             status->poison_stacks = 0;
+        game->hit_source = DAMAGE_POISON;
         combat_hit_enemy(game, i, (unsigned)roundf(damage));
     }
 }

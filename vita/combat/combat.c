@@ -1650,7 +1650,7 @@ void combat_collect_all_xp(Combat *game)
 
 #ifdef COMBAT_OFFLINE
 // TrackStats.OnEnemyDied, for the counters the quests read.
-static void count_kill(Combat *game, CombatEnemyKind kind)
+static void count_kill(Combat *game, CombatEnemyKind kind, DamageSource source)
 {
     unsigned *stats = game->run_stats;
     ++stats[RUN_STAT_KILLS];
@@ -1663,11 +1663,19 @@ static void count_kill(Combat *game, CombatEnemyKind kind)
     stats[RUN_STAT_SCORPION_MINIBOSS_KILLS] += kind == COMBAT_ENEMY_MINIBOSS_SCORPION;
     stats[RUN_STAT_FINAL_BOSS_KILLS] += kind == COMBAT_ENEMY_BOSS && game->final_boss;
     stats[RUN_STAT_STANDING_STILL_KILLS] += !game->moving;
+    stats[RUN_STAT_POISON_KILLS] += source == DAMAGE_POISON;
+    // The sword's source is Sword; the Firestaff is the one fire weapon.
+    stats[RUN_STAT_SWORD_KILLS] += source == DAMAGE_WEAPON && game->character == &COMBAT_SIR_OOFIE;
+    stats[RUN_STAT_FIRE_KILLS] += source == DAMAGE_WEAPON && game->character == &COMBAT_FOX;
 }
 #endif
 
 void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 {
+#ifdef COMBAT_OFFLINE
+    const DamageSource source = game->hit_source;
+    game->hit_source = DAMAGE_OTHER;
+#endif
     CombatEnemy *enemy = &game->enemies[target];
 #ifdef COMBAT_OFFLINE
     if (enemy->kind == COMBAT_ENEMY_OVERTIME_GHOST)
@@ -1691,7 +1699,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 #ifdef COMBAT_OFFLINE
     // Enemy.GetMoney is 1 for every enemy.
     game->gold += upgrades_stat(&game->upgrades, game->character, STAT_GOLD);
-    count_kill(game, enemy->kind);
+    count_kill(game, enemy->kind, source);
     triggers_killed(game, target);
     game->statuses[target] = (CombatStatus){0};
     if (game->fight_active && target == game->fight_slot)
@@ -1923,7 +1931,9 @@ static float weapon_knockback(const Combat *game)
 
 static void weapon_hit(Combat *game, unsigned slot)
 {
-    combat_proc_hit(game, slot, weapon_damage(game), game->character->weapon.proc_coefficient, weapon_knockback(game));
+    const unsigned damage = weapon_damage(game);
+    game->hit_source = DAMAGE_WEAPON;
+    combat_proc_hit(game, slot, damage, game->character->weapon.proc_coefficient, weapon_knockback(game));
 }
 
 static void swing_sword(Combat *game)

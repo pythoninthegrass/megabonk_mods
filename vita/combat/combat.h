@@ -38,11 +38,13 @@ typedef enum {
     RUN_STAT_FINAL_BOSS_KILLS, RUN_STAT_STANDING_STILL_KILLS, RUN_STAT_SCORPION_MINIBOSS_KILLS, RUN_STAT_CRITS,
     RUN_STAT_LIFESTEAL_HEALING, RUN_STAT_ICE_CUBE_FREEZES, RUN_STAT_MOLDY_CHEESE_PROCS,
     RUN_STAT_KNIGHT_ARMOR_BLOCKED, RUN_STAT_CHESTS_BOUGHT, RUN_STAT_MAGNET_SHRINES, RUN_STAT_DEATHS,
-    RUN_STAT_PROJECTILES, RUN_STAT_COUNT,
+    RUN_STAT_PROJECTILES, RUN_STAT_SWORD_KILLS, RUN_STAT_FIRE_KILLS, RUN_STAT_POISON_KILLS,
+    RUN_STAT_COUNT,
 } RunStat;
 #define COMBAT_PC_UNITS_PER_WORLD_UNIT 2.9f
 #endif
 
+typedef enum { DAMAGE_OTHER, DAMAGE_WEAPON, DAMAGE_POISON } DamageSource;
 typedef struct { float x, z; } CombatVec;
 typedef struct {
     CombatVec move, aim;
@@ -146,6 +148,8 @@ typedef struct {
     unsigned shrines_spawned, shrines_charged, shrines_perfect;
     bool moving;
     unsigned run_stats[RUN_STAT_COUNT];
+    // What deals the next hit, read and cleared by combat_hit_enemy.
+    DamageSource hit_source;
     unsigned keys, grave_step, coffins_done, fight_slot, fight_index;
     float sword_radius, player_height, player_velocity;
     ProgressMap map;

@@ -218,10 +218,33 @@ Counter quests read stat totals kept across runs, named as the pinned build's `T
 | `a_attractionTome` | `shrineSucc` (magnet shrines used) | 8 |
 | `a_cursedDoll` | `runs` (despite the name, deaths) | 10 |
 | `a_quantityTome` | `projectilesFired` (sword swings and daggers) | 5000 |
+| `a_axe`, `a_brassKnuckles`, `a_dexecutioner` | `swordKills` (kills by the Sword's own hit) | 2000, 5000, 12500 |
+| `a_dragonfire` | `fireKills` (kills by the Firestaff's own hit) | 4000 |
+| `a_toxicBarrel` | `poisonKills` (kills by a poison tick) | 2000 |
 
 Seven quests complete from the number of completed quests, their own included: `a_refresh` 20, `a_weaponSlots` 25, `a_skip` 30, `a_tomeSlots` 35, `a_banish` 40, `a_weaponSlots2` 45 and `a_tomeSlots2` 55. The preview counts only the general quests it records; the pinned build counts every completed achievement, so it reaches these sooner.
 
 The run holds its counts in memory and adds them to the saved totals when a level-up, chest or shrine menu opens, when the run ends, when Start returns to the title and when the harness restarts a run. Closing the app drops the counts since the last of those points. Only stats that a quest reads are kept.
+
+The general quests are the catalog quests other than the character skin and hat quests. The preview records 60 of 117. The other 57 need something it does not have, and are never completed:
+
+| Missing | Count | Quests |
+| --- | --- | --- |
+| Challenge mode | 7 | `a_anvil`, `a_challenges1` to `a_challenges4`, `a_spaceman`, `a_tony` |
+| A playable character | 7 | `a_demonicSoul`, `a_bloodyCleaver`, `a_wizardsHat`, `a_quinsMask`, `a_spaceNoodle`, `a_gasMask`, `a_eagleClaw` |
+| A weapon (for `a_lightningOrb`, any lightning damage; Glove Lightning's hit has the Neutral element) | 11 | `a_thornsTome`, `a_iceCrystal`, `a_grandmasTonic`, `a_joesDagger`, `a_mines`, `a_sluttyCannon`, `a_birdo`, `a_durationTome`, `a_wirelessDaggers`, `a_demonicBlood`, `a_lightningOrb` |
+| A tome | 6 | `a_athena`, `a_cursedGloves`, `a_corruptedSword`, `a_bloodMagic`, `a_dice`, `a_shatteredKnowledge` |
+| An item or the microwave | 3 | `a_kevin`, `a_noelle`, `a_poisonGloves` |
+| Pots, pumpkins or crypt chests | 4 | `a_goldenSneakers`, `a_xpTome`, `a_potSteel`, `a_pumpkin` |
+| Hidden objects, NPCs, quest pickups or tumbleweeds | 10 | `a_bananarang`, `a_bandit`, `a_bush`, `a_monke`, `a_snek`, `a_oldMask`, `a_katana`, `a_shotgun`, `a_boombox`, `a_luckTome` |
+| An enemy | 3 | `a_dragonsBreath`, `a_cactus`, `a_roberto` |
+| Other systems | 4 | `a_wallHugger`, `a_tornado`, `a_skuleg`, `a_bobsLantern` |
+| The unlock shop | 1 | `a_toggler` |
+| A quest count the preview cannot reach | 1 | `a_dicehead` |
+
+No general quest has a wholly unknown condition. The catalog links no reward to `a_challenges1` to `a_challenges4` or `a_wallHugger`, so what they unlock is unknown.
+
+Sword and fire kills follow the character: only Sir Oofie carries the Sword, and only Fox the Firestaff, whose place as Fox's weapon is not confirmed against the shipped player. The preview's only poison is Moldy Cheese's.
 
 The stage-boss conditions do not run for the Graveyard crypt boss. Whether the pinned build counts that boss as a miniboss for `a_tacticalGlasses` has not been checked. The pinned build does not reset the `a_aura` clock when a run starts, so a run quit without damage carries its time into the next one; the preview counts each run alone.
 
