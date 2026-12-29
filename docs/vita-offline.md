@@ -865,7 +865,69 @@ cc -std=c11 -DCOMBAT_DESKTOP -DCOMBAT_OFFLINE -Ivita/combat vita/combat/test_spr
 
 The counted heap is what the fixture's allocator sees; it does not include allocator overhead or the font's glyph cache. CDRAM use is computed from the allocation rule, because Vita3K reports a constant free size.
 
-TODO: patched Vita3K crashes in its Vulkan draw path when the very first frames of the preview draw a few hundred sprites. The same draws later in a session, including across map and character changes, render normally. A build that loads every sprite at startup did not show it. The cause is unknown, and no console has been tried.
+### Sprite draw budget
+
+**The working budget is 7,829 textured sprites in one frame, measured in an emulator only. Hardware is unmeasured, and a Vita GPU should be expected to manage far fewer.** The figure says nothing about fill rate or draw cost on a console.
+
+The limit reached is memory, not frame time. libvita2d serves each textured quad from a 2 MiB per-frame pool, 96 bytes at a time. The preview reserves its scene vertices from the same pool, about 1.28 MB, and the figure also leaves 64 KiB for the HUD. libvita2d does not check for a full pool before writing a sprite's vertices, so a frame must stay under the budget. Actor billboards and HUD text come out of the same pool.
+
+60 fps was not lost at any count up to the budget, at either size:
+
+| Scene | Sprites | Size | Median frame | p95 frame | Time to queue the sprites |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Title | 0 | 32 px | 16.6 ms | 20.3 ms | 0 ms |
+| Title | 2,048 | 32 px | 16.6 ms | 20.7 ms | 3.3 ms |
+| Title | 7,829 | 32 px | 16.6 ms | 22.8 ms | 9.8 ms |
+| Title | 7,829 | 192 px | 16.6 ms | 22.3 ms | 9.7 ms |
+| Forest | 7,829 | 32 px | 16.6 ms | 23.4 ms | 9.6 ms |
+| Forest | 7,829 | 192 px | 16.6 ms | 24.2 ms | 9.5 ms |
+
+Conditions:
+
+- Patched Vita3K with its Vulkan renderer on an Apple M4 Max with macOS 15.8, a fresh profile, 1x resolution, double-buffer memory mapping and surface sync disabled. Other processes on the host were busy, with a load average of 7 to 10.
+- Each step records 3 s after 0.5 s of warm-up. A step counts as losing 60 fps when more than 5% of its frame intervals exceed 25 ms with v-sync on, or 16.667 ms with it off.
+- Sprites are synthetic 256 by 256 RGBA round cutouts, 8 textures, drawn at 32 and 192 px and spread over the screen, so large sprites overlap heavily.
+- The title figures are three launches per mode. The Forest figures are one launch per mode, about a minute into a graybox run without user art.
+
+V-sync could not be disabled. With the guest's vblank wait and the emulator's `v-sync` setting both off, the host still presents in FIFO mode: idle frames arrive in bursts with an 8.3 ms median and a p95 of 16 ms. These results therefore only show where 60 fps is lost. Above about 4,096 sprites the guest CPU became the limit in that mode, with a 12 ms median frame at 7,829.
+
+To repeat the measurement, build the probe, which installs beside the preview as `MBVK00010`:
+
+```sh
+COMBAT_SPRITE_PROBE=ON bash vita/build.sh vita offline .tools/sprite-probe/build/probe
+```
+
+It reads `ux0:data/megabonk-vita-offline/probe.cfg`, one `key=value` per line, and writes `probe.log` and `probe.csv` beside it. Summarize the CSV files with `uv run python vita/combat/sprite_probe_report.py`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `mode` | sweep | `burst` draws `count` sprites from `start_frame` on instead of climbing the counts |
+| `scene` | title | `forest` measures over a live run with the player kept alive |
+| `vsync` | 1 | 0 skips the guest's vblank wait |
+| `count`, `start_frame` | 230, 0 | burst size and first frame |
+| `size` | 32 | burst sprite side in pixels |
+| `textures`, `textured` | 8, 1 | texture count; `textured=0` draws flat rectangles |
+| `ring_kib` | 0 | GXM VDM ring size; 0 keeps libvita2d's 128 KiB |
+
+### First-frames crash in Vita3K
+
+Patched Vita3K crashes when the very first frame of the preview draws a few hundred sprites. It depends on how much that frame draws compared with the size of the GXM VDM ring buffer, which Vita3K uses to hold its queued render commands:
+
+| VDM ring | Sprites | First drawn on frame | Result |
+| --- | ---: | ---: | --- |
+| 128 KiB | 100 | 0 | runs |
+| 128 KiB | 230 | 0 | crashes |
+| 128 KiB | 230 | 3 | runs |
+| 128 KiB | 7,829 | 300 | runs |
+| 64 KiB | 100 | 0 | crashes |
+| 1 MiB | 230 | 0 | runs |
+| 1 MiB | 3,000 | 0 | crashes |
+
+With the default ring the emulator faults in `VKContext::check_for_macroblock_change` with a null render target, so a draw ran on a context whose scene was never set up. With the other ring sizes it faults in `cmd_handle_set_state`.
+
+The probe also crashes with no user art staged, so decoding and uploading art is not needed. An earlier build that loaded every sprite at startup did not crash in four launches, which is unexplained. The following were also ruled out: textures (flat rectangles also crash), the number of textures (one is enough), loading the sprites before the first frame, vertex pool exhaustion, asynchronous pipeline compilation and memory mapping.
+
+TODO: the emulator defect behind the crash is unidentified. Overrunning the command ring while the render thread is busy with the first scene is a hypothesis, which does not explain why later frames that exceed the ring by far render normally. No console has been tried. Until this is settled, keep the first frame's draw count low.
 
 ### Install the preview and art
 
