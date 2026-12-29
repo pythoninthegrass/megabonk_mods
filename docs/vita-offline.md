@@ -159,13 +159,34 @@ The Tony Forest title still reads and writes its own `MFR1` records.
 
 ### Quests
 
-A run raises an event when something that can complete a quest happens, and `quests_apply` checks only the quests tied to that event, once, after the frame's ticks. A completed quest sets bit 0 of its entry. Three quests are wired:
+A run raises an event when something that can complete a quest happens, and `quests_apply` checks only the quests tied to that event, right after the tick that raised it. Clock conditions are checked once a second. A completed quest sets bit 0 of its entry. The conditions are the pinned build's `AchievementTracker` handlers. Three quests open content in the preview:
 
 | Quest | Event | Condition | Effect |
 | --- | --- | --- | --- |
 | `a_clank` | A stage boss dies | Forest, first stage | CL4NK can be claimed and bought |
 | `a_desert` | A portal leads to the next stage | Forest, arriving at the second stage, as CL4NK | Desert opens |
 | `a_graveyard` | The grave chain's statue boss dies | Desert Tier 2 | Graveyard opens |
+
+The rest only record completion, because the preview does not yet gate content on them:
+
+| Quest | Event | Condition |
+| --- | --- | --- |
+| `a_robinette`, `a_chadwell` | A stage boss dies | Forest, second stage or third stage (the final boss) |
+| `a_ninja`, `a_vlad` | A stage boss dies | Desert, first or second stage |
+| `a_cursedTome` | A stage boss dies | Run time 5 minutes or less |
+| `a_holyBook` | A stage boss dies | No damage taken this run, shield damage included |
+| `a_speedBoi` | A stage boss dies | 2 or more cursed shrines used on the stage |
+| `a_gamerGoggles` | A stage boss dies | Health at 10% or less |
+| `a_heroSword` | A stage boss dies | No items held and no charge shrine completed this run; the preview has no powerup pickups |
+| `a_bossBuster` | Any stage boss dies | 30 seconds or less since it was summoned |
+| `a_tacticalGlasses` | A timeline miniboss dies | 25 seconds or less since it spawned; the preview spawns these on Desert and Graveyard only |
+| `a_aura` | Each second | More than 2 minutes since the last damage in this run |
+| `a_ghost`, `a_bob`, `a_soulHarvester` | Each second | Final swarm lasted 1, 2 or 6 minutes |
+| `a_suckyMagnet` | A charge shrine completes | As many completed this run as have spawned this run |
+| `a_chaosTome` | A charge shrine completes | Third stage, and as many charges without leaving the zone this run as shrines spawned this run |
+| `a_scythe` | The crypt boss dies | Graveyard |
+
+The stage-boss conditions do not run for the Graveyard crypt boss. Whether the pinned build counts that boss as a miniboss for `a_tacticalGlasses` has not been checked. The pinned build does not reset the `a_aura` clock when a run starts, so a run quit without damage carries its time into the next one; the preview counts each run alone.
 
 The pinned build writes completions when the game next pauses (stat counters at most every 5 seconds), when it quits and in the main menu. The preview writes them when a level-up, chest or shrine menu opens, when the run ends and when Start returns to the title. It does not throttle the writes. The Vita gives the preview no hook for closing the app, so closing it, a crash or a power loss drops the completions earned since the last of those points.
 

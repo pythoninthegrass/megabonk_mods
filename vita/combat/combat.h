@@ -27,7 +27,11 @@ enum { COMBAT_HZ = 60, COMBAT_XP_PER_LEVEL = 4, COMBAT_ARENA = 40, COMBAT_BOSS_H
        COMBAT_BOSS_GRACE_TICKS = 10 * COMBAT_HZ };
 #ifdef COMBAT_OFFLINE
 enum { COMBAT_COFFINS = 4, COMBAT_GRAVE_STEPS = 5 };
-enum { QUEST_EVENT_STAGE_BOSS = 1, QUEST_EVENT_STAGE_ENTERED = 2, QUEST_EVENT_GRAVE_BOSS = 4 };
+enum {
+    QUEST_EVENT_STAGE_BOSS = 1, QUEST_EVENT_STAGE_ENTERED = 2, QUEST_EVENT_GRAVE_BOSS = 4, QUEST_EVENT_GHOST_BOSS = 8,
+    QUEST_EVENT_BOSS_KILLED = 16, QUEST_EVENT_MINIBOSS_KILLED = 32, QUEST_EVENT_TIMER = 64,
+    QUEST_EVENT_SHRINE_CHARGED = 128,
+};
 #define COMBAT_PC_UNITS_PER_WORLD_UNIT 2.9f
 #endif
 
@@ -85,6 +89,8 @@ typedef struct {
     CombatVec position;
     float progress;
     bool golden, charging, completed, rewarded, heals;
+    // The player has left the zone, so the charge is not a perfect one.
+    bool interrupted;
     unsigned charge_ticks, reward_wait, heal_wait;
 } CombatShrine;
 // A Balance trade doubles stat and halves lowered; a Moai offers item.
@@ -125,6 +131,11 @@ typedef struct {
     bool grave_boss_defeated, fight_active;
     // QUEST_EVENT bits raised since quests_apply last ran.
     unsigned quest_events;
+    // What the run's quest conditions need; times are run ticks, and a zero miniboss time is no miniboss.
+    bool hurt;
+    unsigned hurt_tick, boss_spawn_tick, miniboss_kill_age;
+    unsigned miniboss_spawn_tick[COMBAT_CAPACITY];
+    unsigned shrines_spawned, shrines_charged, shrines_perfect;
     unsigned keys, grave_step, coffins_done, fight_slot, fight_index;
     float sword_radius, player_height, player_velocity;
     ProgressMap map;

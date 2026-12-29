@@ -176,6 +176,15 @@ static void choose_benchmark(CombatView *view, uint32_t pressed)
     }
 }
 
+#ifdef COMBAT_OFFLINE
+// Called right after whatever raised the events, so each condition reads the state at that moment.
+static void apply_quests(CombatView *view)
+{
+    if (game.quest_events && quests_apply(&view->progress, &game))
+        view->progress_dirty = true;
+}
+#endif
+
 static void press_interact(CombatView *view)
 {
     if (combat_interact(&game)) {
@@ -398,6 +407,9 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
 #endif
             combat_tick(&game, input);
 #ifdef COMBAT_OFFLINE
+            apply_quests(view);
+#endif
+#ifdef COMBAT_OFFLINE
             if (game.phase == COMBAT_UPGRADE || game.phase == COMBAT_SHRINE)
 #else
             if (game.phase == COMBAT_UPGRADE)
@@ -417,8 +429,8 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
         accumulator = 0;
 #ifdef COMBAT_FOREST_RUN
 #ifdef COMBAT_OFFLINE
-    if (game.quest_events && quests_apply(&view->progress, &game))
-        view->progress_dirty = true;
+    // Events from a press, or raised between frames.
+    apply_quests(view);
     if (was_running && game.crypt.area == CRYPT_BOSS_ROOM && game.boss_defeated)
         remember_progress_flag(view, GRAVEYARD_CLEAR);
 #endif
