@@ -145,6 +145,8 @@ static void save_run(CombatView *view)
 #endif
     forest_progress_record(&view->progress, cleared, game.kills, game.level);
 #ifdef COMBAT_OFFLINE
+    game.run_stats[RUN_STAT_DEATHS] += game.phase == COMBAT_DEFEAT;
+    quests_flush(&view->progress, &game);
     store_offline_progress(view, &view->progress);
 #else
     char path[768];
@@ -183,6 +185,13 @@ static void apply_quests(CombatView *view)
     if (game.quest_events && quests_apply(&view->progress, &game))
         view->progress_dirty = true;
 }
+
+// A save point: the run's counts join the saved stats.
+static void flush_quests(CombatView *view)
+{
+    if (quests_flush(&view->progress, &game))
+        view->progress_dirty = true;
+}
 #endif
 
 static void press_interact(CombatView *view)
@@ -207,6 +216,7 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
 #endif
         sweep_cancel();
 #ifdef COMBAT_OFFLINE
+        flush_quests(view);
         if (view->progress_dirty)
             store_offline_progress(view, &view->progress);
 #endif
@@ -323,6 +333,12 @@ static void harness_start_run(CombatView *view, const uint32_t *seed)
 #if defined(COMBAT_FOREST_RUN) && !defined(COMBAT_DESKTOP)
     if (game.forest_active)
         sweep_forest_end(&game);
+#endif
+#ifdef COMBAT_OFFLINE
+    // A restart ends the run it replaces.
+    flush_quests(view);
+    if (view->progress_dirty)
+        store_offline_progress(view, &view->progress);
 #endif
     start_forest_run_seeded(view, seed ? *seed : (uint32_t)clock_us());
     view->screen = SCREEN_RUN;
@@ -442,8 +458,11 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
     }
 #ifdef COMBAT_OFFLINE
     // The PC writes completions when the game next pauses; a level-up, chest or shrine menu is that pause here.
-    if (view->progress_dirty && was_running && game.phase != COMBAT_PLAY)
-        store_offline_progress(view, &view->progress);
+    if (was_running && game.phase != COMBAT_PLAY) {
+        flush_quests(view);
+        if (view->progress_dirty)
+            store_offline_progress(view, &view->progress);
+    }
 #endif
 #ifndef COMBAT_DESKTOP
     if (game.forest_active)

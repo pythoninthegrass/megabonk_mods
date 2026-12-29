@@ -643,6 +643,13 @@ static bool saved_clank_quest(const char *save)
     return (progress.unlocks & UNLOCK_CL4NK_QUEST) != 0;
 }
 
+static float saved_stat(const char *save, const char *name)
+{
+    ForestProgress progress = {0};
+    CHECK(forest_progress_load(save, &progress));
+    return forest_progress_stat(&progress, name);
+}
+
 // A completion is written when a menu opens or the run is quit, not on the frame that earned it.
 static void check_quest_save_points(const char *save, Combat *game)
 {
@@ -654,6 +661,7 @@ static void check_quest_save_points(const char *save, Combat *game)
         tap(&view, SDLK_RETURN);
         CHECK(view.screen == SCREEN_RUN && game->map == PROGRESS_MAP_FOREST && game->stage == 0);
         game->quest_events = QUEST_EVENT_STAGE_BOSS;
+        game->run_stats[RUN_STAT_CHESTS_BOUGHT] = 3;
         CHECK(desktop_step(&view, 17000));
         CHECK(game->phase == COMBAT_PLAY && (view.progress.unlocks & UNLOCK_CL4NK_QUEST));
         CHECK(!saved_clank_quest(save));
@@ -666,7 +674,15 @@ static void check_quest_save_points(const char *save, Combat *game)
             CHECK(game->phase == COMBAT_UPGRADE);
         }
         CHECK(saved_clank_quest(save) && !view.progress_dirty);
+        CHECK(saved_stat(save, "chestsBought") == 3 && saved_stat(save, "runs") == 0);
     }
+    store_flags(save, 0);
+    CombatView view = {0};
+    combat_view_load_progress(&view);
+    tap(&view, SDLK_RETURN);
+    tap(&view, SDLK_RETURN);
+    lose_run(&view, game);
+    CHECK(saved_stat(save, "runs") == 1);
 }
 
 static void check_desert_route(const char *save, Combat *game)

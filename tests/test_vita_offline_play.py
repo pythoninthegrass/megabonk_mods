@@ -81,6 +81,10 @@ def test_quests_complete_from_run_events(tmp_path):
     run_fixture(tmp_path, "test_quests")
 
 
+def test_quest_counters_accumulate_and_complete(tmp_path):
+    run_fixture(tmp_path, "test_quest_counters")
+
+
 def test_offline_health_and_damage_are_pc_units_with_defensive_stats(tmp_path):
     run_fixture(tmp_path, "test_offline_defense")
 

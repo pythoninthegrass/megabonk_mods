@@ -64,6 +64,7 @@ void combat_heal(Combat *game, float amount)
 // PlayerHealth.UpdateMaxValues, with OnLevelUp's flat MaxHealth bonus equal to the PC level, which starts at 0.
 static void update_vitals(Combat *game)
 {
+    game->quest_events |= QUEST_EVENT_BUILD;
     const float level_bonus = game->level - 1;
     // An Addition on maximum health, such as Beer's, takes its share of the level bonus.
     const float health = upgrades_stat(&game->upgrades, game->character, STAT_MAX_HEALTH) +
@@ -102,6 +103,7 @@ void combat_refresh_items(Combat *game, bool sample)
 static void tick_vitals(Combat *game)
 {
     if (game->lifesteal_pending > 0) {
+        game->run_stats[RUN_STAT_LIFESTEAL_HEALING] += (unsigned)game->lifesteal_pending;
         combat_heal(game, game->lifesteal_pending);
         game->lifesteal_pending = 0;
     }
@@ -146,6 +148,8 @@ static void damage_player(Combat *game, float damage, bool evadable, unsigned at
     game->shield_ready_tick = game->run_ticks + SHIELD_DELAY_TICKS;
     game->hurt = true;
     game->hurt_tick = game->run_ticks;
+    if (game->character == &COMBAT_SIR_OOFIE && damage > reduced)
+        game->run_stats[RUN_STAT_KNIGHT_ARMOR_BLOCKED] += (unsigned)(damage - reduced);
     if (game->shield > 0)
         game->shield = floorf(fmaxf(0, game->shield - reduced));
     else
@@ -1470,6 +1474,7 @@ static bool open_chest(Combat *game)
         return false;
     game->gold -= (float)price;
     game->chests_bought += !game->chests[chest].free;
+    game->run_stats[RUN_STAT_CHESTS_BOUGHT] += !game->chests[chest].free;
     game->chests[chest].opened = true;
     game->offered_item = loot_roll_item(game->items, &game->loot_rng,
                                         upgrades_stat(&game->upgrades, game->character, STAT_LUCK));
@@ -1643,6 +1648,24 @@ void combat_collect_all_xp(Combat *game)
     open_menu_if_due(game);
 }
 
+#ifdef COMBAT_OFFLINE
+// TrackStats.OnEnemyDied, for the counters the quests read.
+static void count_kill(Combat *game, CombatEnemyKind kind)
+{
+    unsigned *stats = game->run_stats;
+    ++stats[RUN_STAT_KILLS];
+    stats[RUN_STAT_SKELETON_KILLS] += kind == COMBAT_ENEMY_SKELETON || kind == COMBAT_ENEMY_SKELETON_ARMORED;
+    // The Forest's ordinary enemy is the Goblin.
+    stats[RUN_STAT_GOBLIN_KILLS] += game->map == PROGRESS_MAP_FOREST &&
+                                    (kind == COMBAT_ENEMY_NORMAL || kind == COMBAT_ENEMY_GOBLIN_STRONG);
+    stats[RUN_STAT_SIR_OOFIE_KILLS] += game->character == &COMBAT_SIR_OOFIE;
+    stats[RUN_STAT_CL4NK_KILLS] += game->character == &COMBAT_CL4NK;
+    stats[RUN_STAT_SCORPION_MINIBOSS_KILLS] += kind == COMBAT_ENEMY_MINIBOSS_SCORPION;
+    stats[RUN_STAT_FINAL_BOSS_KILLS] += kind == COMBAT_ENEMY_BOSS && game->final_boss;
+    stats[RUN_STAT_STANDING_STILL_KILLS] += !game->moving;
+}
+#endif
+
 void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 {
     CombatEnemy *enemy = &game->enemies[target];
@@ -1668,6 +1691,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 #ifdef COMBAT_OFFLINE
     // Enemy.GetMoney is 1 for every enemy.
     game->gold += upgrades_stat(&game->upgrades, game->character, STAT_GOLD);
+    count_kill(game, enemy->kind);
     triggers_killed(game, target);
     game->statuses[target] = (CombatStatus){0};
     if (game->fight_active && target == game->fight_slot)
@@ -1842,6 +1866,7 @@ static unsigned weapon_damage(Combat *game)
         damage *= (upgrades_stat(&game->upgrades, game->character, STAT_CRIT_DAMAGE) +
                    dagger_value(game, STAT_CRIT_DAMAGE, 0)) * crit *
                   megacrit(game, game->character->weapon.proc_coefficient);
+    game->run_stats[RUN_STAT_CRITS] += crit > 1;
     damage *= triggers_strike(game);
 #endif
     return (unsigned)fmaxf(1, roundf(damage));
@@ -1857,6 +1882,7 @@ unsigned combat_item_damage(Combat *game, float base, float proc_coefficient)
     if (crit > 1)
         damage *= upgrades_stat(&game->upgrades, game->character, STAT_CRIT_DAMAGE) * crit *
                   megacrit(game, proc_coefficient);
+    game->run_stats[RUN_STAT_CRITS] += crit > 1;
     damage *= triggers_strike(game);
     return (unsigned)fmaxf(1, roundf(damage));
 }
@@ -1904,6 +1930,7 @@ static void swing_sword(Combat *game)
 {
     const float size = weapon_size(game);
     const float radius = 1.15f * size;
+    ++game->run_stats[RUN_STAT_PROJECTILES];
     game->shot_ticks = (unsigned)ceilf(weapon_duration(game) * COMBAT_HZ);
     game->shot_end = game->player;
     aim_at_nearest(game, 2.5f * DAGGER_WORLD_SCALE * size + radius);
@@ -1967,6 +1994,9 @@ static void emit_dagger(Combat *game)
                                 .bounces_left = weapon->can_bounce ? (unsigned)fmaxf(0, bounces) : 0,
                                 .ticks_left = (unsigned)ceilf(life * COMBAT_HZ)};
         dagger_set_target(game, dagger, target);
+#ifdef COMBAT_OFFLINE
+        ++game->run_stats[RUN_STAT_PROJECTILES];
+#endif
         return;
     }
 }
@@ -2161,6 +2191,10 @@ void combat_tick(Combat *game, CombatInput input)
     float speed = length_squared(input.move);
     const float step = PLAYER_SPEED * upgrades_stat(&game->upgrades, game->character, STAT_MOVE_SPEED);
     float movement = speed > 1 ? step / sqrtf(speed) : step;
+#ifdef COMBAT_OFFLINE
+    const CombatVec stood = game->player;
+    const float stood_height = game->player_height;
+#endif
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
 #ifdef COMBAT_OFFLINE
@@ -2190,6 +2224,7 @@ void combat_tick(Combat *game, CombatInput input)
         game->player.z = fmaxf(-COMBAT_ARENA, fminf(COMBAT_ARENA, game->player.z));
     }
 #ifdef COMBAT_OFFLINE
+    game->moving = game->player.x != stood.x || game->player.z != stood.z || game->player_height != stood_height;
     triggers_tick(game);
     tick_crypt(game);
     shrines_tick(game);

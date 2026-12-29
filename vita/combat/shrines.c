@@ -101,6 +101,7 @@ bool shrines_press(Combat *game)
     altar->used = true;
     switch (altar->kind) {
     case ALTAR_MAGNET:
+        ++game->run_stats[RUN_STAT_MAGNET_SHRINES];
         combat_collect_all_xp(game);
         break;
     case ALTAR_MOAI:

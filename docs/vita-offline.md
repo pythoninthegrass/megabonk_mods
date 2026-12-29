@@ -186,6 +186,43 @@ The rest only record completion, because the preview does not yet gate content o
 | `a_chaosTome` | A charge shrine completes | Third stage, and as many charges without leaving the zone this run as shrines spawned this run |
 | `a_scythe` | The crypt boss dies | Graveyard |
 
+Tome and health quests are checked whenever a level or item changes the build:
+
+| Quest | Condition |
+| --- | --- |
+| `a_turboSocks`, `a_battery` | Agility or Cooldown tome at level 5 |
+| `a_turboSkates` | Agility and Cooldown tomes both at level 5 |
+| `a_megachad` | Damage tome at level 7 |
+| `a_leechingCrystal`, `a_echoShard` | Regen or XP tome at level 8 |
+| `a_sniperRifle`, `a_blackHole` | Precision or Knockback tome at level 10 |
+| `a_chonkplate` | Maximum health 500 or more |
+
+Counter quests read stat totals kept across runs, named as the pinned build's `TrackStats` names them:
+
+| Quest | Stat | Target |
+| --- | --- | --- |
+| `a_bloodTome`, `a_revolver` | `kills` | 12500, 7500 |
+| `a_calcium` | `skeletonKills` | 1000 |
+| `a_ogre` | `goblinKills` | 15000 |
+| `a_armorTome` | `sirOofieKills` (kills as Sir Oofie) | 5000 |
+| `a_sluttyRocket` | `cl4nkKills` (kills as CL4NK) | 15000 |
+| `a_energyCore` | `finalBossKills` | 2 |
+| `a_idleJuice` | `standingStillKills` (the player did not move on that tick, airborne counts as moving) | 500 |
+| `a_poisonFlask` | `minibossScorpionKills` | 3 |
+| `a_forbiddenJuice` | `crits` | 100 |
+| `a_demonicBlade` | `lifestealHealing` | 350 |
+| `a_frostwalker` | `icecubeFreezes` | 1000 |
+| `a_amog` | `moldyCheeseProcs` | 50000 |
+| `a_aegis` | `damageReductionArmorAsKnight` (damage armor removed from hits on Sir Oofie) | 500 |
+| `a_key` | `chestsBought` (free chests do not count) | 25 |
+| `a_attractionTome` | `shrineSucc` (magnet shrines used) | 8 |
+| `a_cursedDoll` | `runs` (despite the name, deaths) | 10 |
+| `a_quantityTome` | `projectilesFired` (sword swings and daggers) | 5000 |
+
+Seven quests complete from the number of completed quests, their own included: `a_refresh` 20, `a_weaponSlots` 25, `a_skip` 30, `a_tomeSlots` 35, `a_banish` 40, `a_weaponSlots2` 45 and `a_tomeSlots2` 55. The preview counts only the general quests it records; the pinned build counts every completed achievement, so it reaches these sooner.
+
+The run holds its counts in memory and adds them to the saved totals when a level-up, chest or shrine menu opens, when the run ends, when Start returns to the title and when the harness restarts a run. Closing the app drops the counts since the last of those points. Only stats that a quest reads are kept.
+
 The stage-boss conditions do not run for the Graveyard crypt boss. Whether the pinned build counts that boss as a miniboss for `a_tacticalGlasses` has not been checked. The pinned build does not reset the `a_aura` clock when a run starts, so a run quit without damage carries its time into the next one; the preview counts each run alone.
 
 The pinned build writes completions when the game next pauses (stat counters at most every 5 seconds), when it quits and in the main menu. The preview writes them when a level-up, chest or shrine menu opens, when the run ends and when Start returns to the title. It does not throttle the writes. The Vita gives the preview no hook for closing the app, so closing it, a crash or a power loss drops the completions earned since the last of those points.

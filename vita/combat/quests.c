@@ -11,6 +11,7 @@ enum {
     GHOST_TICKS = 60 * COMBAT_HZ,
     BOB_TICKS = 2 * 60 * COMBAT_HZ,
     SOUL_HARVESTER_TICKS = 6 * 60 * COMBAT_HZ,
+    CHONKPLATE_HEALTH = 500,
 };
 
 static bool on(const Combat *game, ProgressMap map, unsigned stage)
@@ -121,6 +122,56 @@ static bool perfect_third_stage(const Combat *game)
     return game->stage > 1 && game->shrines_perfect >= game->shrines_spawned;
 }
 
+static bool tome(const Combat *game, UpgradeId id, unsigned level)
+{
+    return game->upgrades.level[id] >= level;
+}
+
+static bool turbo_socks(const Combat *game)
+{
+    return tome(game, UPGRADE_TOME_AGILITY, 5);
+}
+
+static bool battery(const Combat *game)
+{
+    return tome(game, UPGRADE_TOME_COOLDOWN, 5);
+}
+
+static bool leeching_crystal(const Combat *game)
+{
+    return tome(game, UPGRADE_TOME_REGEN, 8);
+}
+
+static bool echo_shard(const Combat *game)
+{
+    return tome(game, UPGRADE_TOME_XP, 8);
+}
+
+static bool turbo_skates(const Combat *game)
+{
+    return turbo_socks(game) && battery(game);
+}
+
+static bool sniper_rifle(const Combat *game)
+{
+    return tome(game, UPGRADE_TOME_PRECISION, 10);
+}
+
+static bool black_hole(const Combat *game)
+{
+    return tome(game, UPGRADE_TOME_KNOCKBACK, 10);
+}
+
+static bool megachad(const Combat *game)
+{
+    return tome(game, UPGRADE_TOME_DAMAGE, 7);
+}
+
+static bool chonkplate(const Combat *game)
+{
+    return game->max_health >= CHONKPLATE_HEALTH;
+}
+
 static bool always(const Combat *game)
 {
     (void)game;
@@ -154,20 +205,124 @@ static const struct {
     {"a_soulHarvester", QUEST_EVENT_TIMER, swarm_soul},
     {"a_suckyMagnet", QUEST_EVENT_SHRINE_CHARGED, every_shrine},
     {"a_chaosTome", QUEST_EVENT_SHRINE_CHARGED, perfect_third_stage},
+    {"a_turboSocks", QUEST_EVENT_BUILD, turbo_socks},
+    {"a_battery", QUEST_EVENT_BUILD, battery},
+    {"a_leechingCrystal", QUEST_EVENT_BUILD, leeching_crystal},
+    {"a_echoShard", QUEST_EVENT_BUILD, echo_shard},
+    {"a_turboSkates", QUEST_EVENT_BUILD, turbo_skates},
+    {"a_sniperRifle", QUEST_EVENT_BUILD, sniper_rifle},
+    {"a_blackHole", QUEST_EVENT_BUILD, black_hole},
+    {"a_megachad", QUEST_EVENT_BUILD, megachad},
+    {"a_chonkplate", QUEST_EVENT_BUILD, chonkplate},
 };
+
+static const char *const STAT_NAMES[RUN_STAT_COUNT] = {
+    [RUN_STAT_KILLS] = "kills",
+    [RUN_STAT_SKELETON_KILLS] = "skeletonKills",
+    [RUN_STAT_GOBLIN_KILLS] = "goblinKills",
+    [RUN_STAT_SIR_OOFIE_KILLS] = "sirOofieKills",
+    [RUN_STAT_CL4NK_KILLS] = "cl4nkKills",
+    [RUN_STAT_FINAL_BOSS_KILLS] = "finalBossKills",
+    [RUN_STAT_STANDING_STILL_KILLS] = "standingStillKills",
+    [RUN_STAT_SCORPION_MINIBOSS_KILLS] = "minibossScorpionKills",
+    [RUN_STAT_CRITS] = "crits",
+    [RUN_STAT_LIFESTEAL_HEALING] = "lifestealHealing",
+    [RUN_STAT_ICE_CUBE_FREEZES] = "icecubeFreezes",
+    [RUN_STAT_MOLDY_CHEESE_PROCS] = "moldyCheeseProcs",
+    [RUN_STAT_KNIGHT_ARMOR_BLOCKED] = "damageReductionArmorAsKnight",
+    [RUN_STAT_CHESTS_BOUGHT] = "chestsBought",
+    [RUN_STAT_MAGNET_SHRINES] = "shrineSucc",
+    [RUN_STAT_DEATHS] = "runs",
+    [RUN_STAT_PROJECTILES] = "projectilesFired",
+};
+
+typedef struct {
+    const char *id, *stat;
+    unsigned target;
+} CounterQuest;
+
+static const CounterQuest COUNTERS[] = {
+    {"a_bloodTome", "kills", 12500},
+    {"a_revolver", "kills", 7500},
+    {"a_calcium", "skeletonKills", 1000},
+    {"a_ogre", "goblinKills", 15000},
+    {"a_armorTome", "sirOofieKills", 5000},
+    {"a_sluttyRocket", "cl4nkKills", 15000},
+    {"a_energyCore", "finalBossKills", 2},
+    {"a_idleJuice", "standingStillKills", 500},
+    {"a_forbiddenJuice", "crits", 100},
+    {"a_demonicBlade", "lifestealHealing", 350},
+    {"a_frostwalker", "icecubeFreezes", 1000},
+    {"a_amog", "moldyCheeseProcs", 50000},
+    {"a_aegis", "damageReductionArmorAsKnight", 500},
+    {"a_key", "chestsBought", 25},
+    {"a_attractionTome", "shrineSucc", 8},
+    {"a_cursedDoll", "runs", 10},
+    {"a_quantityTome", "projectilesFired", 5000},
+    {"a_poisonFlask", "minibossScorpionKills", 3},
+};
+
+// These read the number of completed quests, their own included.
+static const CounterQuest QUEST_COUNTS[] = {
+    {"a_refresh", "questsCompleted", 20},    {"a_weaponSlots", "questsCompleted", 25},
+    {"a_skip", "questsCompleted", 30},       {"a_tomeSlots", "questsCompleted", 35},
+    {"a_banish", "questsCompleted", 40},     {"a_weaponSlots2", "questsCompleted", 45},
+    {"a_tomeSlots2", "questsCompleted", 55},
+};
+
+static bool complete(ForestProgress *progress, const char *id)
+{
+    const uint32_t value = forest_progress_value(progress, PROGRESS_QUEST, id);
+    return !(value & PROGRESS_QUEST_DONE) &&
+           forest_progress_set_value(progress, PROGRESS_QUEST, id, value | PROGRESS_QUEST_DONE);
+}
+
+static bool reach(ForestProgress *progress, const CounterQuest *quests, unsigned count)
+{
+    bool completed = false;
+    for (unsigned i = 0; i < count; ++i)
+        if (forest_progress_stat(progress, quests[i].stat) >= (float)quests[i].target)
+            completed |= complete(progress, quests[i].id);
+    return completed;
+}
+
+static unsigned completed_quests(const ForestProgress *progress)
+{
+    unsigned count = 0;
+    for (unsigned i = 0; i < progress->entry_count; ++i)
+        count += progress->entries[i].kind == PROGRESS_QUEST && (progress->entries[i].value & PROGRESS_QUEST_DONE);
+    return count;
+}
+
+bool quests_flush(ForestProgress *progress, Combat *game)
+{
+    if (!game->forest_active)
+        return false;
+    bool changed = false;
+    for (unsigned i = 0; i < RUN_STAT_COUNT; ++i) {
+        if (!game->run_stats[i])
+            continue;
+        const float total = forest_progress_stat(progress, STAT_NAMES[i]) + (float)game->run_stats[i];
+        changed |= forest_progress_set_stat(progress, STAT_NAMES[i], total);
+        game->run_stats[i] = 0;
+    }
+    changed |= reach(progress, COUNTERS, sizeof COUNTERS / sizeof *COUNTERS);
+    // A quest count quest raises the count, so it can complete the next one.
+    do {
+        const float count = (float)completed_quests(progress);
+        if (count != forest_progress_stat(progress, "questsCompleted"))
+            changed |= forest_progress_set_stat(progress, "questsCompleted", count);
+    } while (reach(progress, QUEST_COUNTS, sizeof QUEST_COUNTS / sizeof *QUEST_COUNTS));
+    return changed;
+}
 
 bool quests_apply(ForestProgress *progress, Combat *game)
 {
     const unsigned events = game->forest_active ? game->quest_events : 0;
     bool completed = false;
     game->quest_events = 0;
-    for (unsigned i = 0; i < sizeof QUESTS / sizeof *QUESTS; ++i) {
-        if (!(events & QUESTS[i].event) || !QUESTS[i].met(game))
-            continue;
-        const uint32_t value = forest_progress_value(progress, PROGRESS_QUEST, QUESTS[i].id);
-        if (!(value & PROGRESS_QUEST_DONE) &&
-            forest_progress_set_value(progress, PROGRESS_QUEST, QUESTS[i].id, value | PROGRESS_QUEST_DONE))
-            completed = true;
-    }
+    for (unsigned i = 0; i < sizeof QUESTS / sizeof *QUESTS; ++i)
+        if ((events & QUESTS[i].event) && QUESTS[i].met(game))
+            completed |= complete(progress, QUESTS[i].id);
     return completed;
 }
