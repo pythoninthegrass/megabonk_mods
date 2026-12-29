@@ -38,6 +38,9 @@
 #ifdef COMBAT_HARNESS
 #include "harness.h"
 #endif
+#ifdef COMBAT_SPRITE_PROBE
+#include "sprite_probe_vita.h"
+#endif
 #ifdef COMBAT_PROFILE_PHASES
 #include "profile_timing.h"
 ProfileTiming profile_timing;
@@ -637,6 +640,32 @@ bool desktop_step(CombatView *view, uint64_t elapsed)
     return advance_frame(view, pressed, pad.buttons, runtime_input(&pad), elapsed);
 }
 #elif !defined(COMBAT_PROFILE)
+#ifdef COMBAT_SPRITE_PROBE
+enum { PROBE_SEED = 1, PROBE_FAST_FORWARD_SECONDS = 60 };
+
+// Keeps an unattended run alive and in play.
+static void probe_hold_run(void)
+{
+    game.health = game.max_health;
+    if (game.phase == COMBAT_UPGRADE || game.phase == COMBAT_SHRINE)
+        combat_choose(&game, 0);
+    else if (game.phase == COMBAT_CHEST)
+        combat_leave_item(&game);
+}
+
+// The same seeded Forest run, a minute in, for every step.
+static void probe_start_forest(CombatView *view)
+{
+    start_forest_run_seeded(view, PROBE_SEED);
+    for (unsigned i = 0; i < PROBE_FAST_FORWARD_SECONDS * COMBAT_HZ; ++i) {
+        probe_hold_run();
+        combat_tick(&game, (CombatInput){0});
+    }
+    view->screen = SCREEN_RUN;
+    accumulator = 0;
+}
+#endif
+
 int main(void)
 {
     sweep_memory_baseline();
@@ -656,6 +685,9 @@ int main(void)
     combat_view_load_progress(&view);
 #endif
     combat_start(&game);
+#ifdef COMBAT_SPRITE_PROBE
+    sprite_probe_init();
+#endif
     uint32_t previous_buttons = 0;
     uint64_t last = clock_us();
     for (;;) {
@@ -680,6 +712,15 @@ int main(void)
             .move = {combat_axis(pad.lx), combat_axis(pad.ly)},
             .aim = {combat_axis(pad.rx), combat_axis(pad.ry)},
         };
+#endif
+#ifdef COMBAT_SPRITE_PROBE
+        if (sprite_probe_take_restart()) {
+            probe_start_forest(&view);
+            last = clock_us();
+            elapsed = 0;
+        }
+        if (view.screen == SCREEN_RUN)
+            probe_hold_run();
 #endif
         if (!advance_frame(&view, pressed, pad.buttons, input, elapsed))
             break;

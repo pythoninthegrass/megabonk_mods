@@ -4,6 +4,9 @@
 #include "actor_scale.h"
 #include "asset_loader.h"
 #include "sweep.h"
+#ifdef COMBAT_SPRITE_PROBE
+#include "sprite_probe_vita.h"
+#endif
 #ifdef COMBAT_OFFLINE
 #include "sprite_budget.h"
 #include "unlocks.h"
@@ -545,6 +548,33 @@ static void draw_sprite(const RenderSprite *sprite, float x, float y, float w, f
         w / (float)sprite->width, h / (float)sprite->height);
 #endif
 }
+
+#ifdef COMBAT_SPRITE_PROBE
+static RenderSprite probe_sprites[PROBE_TEXTURE_LIMIT];
+
+void render_probe_textures(unsigned count)
+{
+    static unsigned char pixels[PROBE_TEXTURE_BYTES];
+    for (unsigned i = 0; i < count; ++i) {
+        probe_texture(pixels, i);
+        const SpriteTexture source = {"probe", PROBE_TEXTURE_SIDE, PROBE_TEXTURE_SIDE, pixels};
+        sprite_upload(&probe_sprites[i], &source);
+    }
+}
+
+void render_probe_sprites(unsigned count, unsigned size, unsigned textures, bool textured)
+{
+    for (unsigned i = 0; i < count; ++i) {
+        float x, y;
+        probe_place(i, size, &x, &y);
+        const RenderSprite *sprite = &probe_sprites[i % textures];
+        if (!textured)
+            vita2d_draw_rectangle(x, y, (float)size, (float)size, accent);
+        else if (sprite->texture)
+            draw_sprite(sprite, x, y, (float)size, (float)size);
+    }
+}
+#endif
 
 static void sprites_free(void)
 {
@@ -1626,6 +1656,9 @@ void render_end(void)
 }
 #else
     SceGxmContext *ctx = vita2d_get_context();
+#ifdef COMBAT_SPRITE_PROBE
+    sprite_probe_submit_begin();
+#endif
     vita2d_start_drawing();
     sceGxmSetFrontDepthFunc(ctx, SCE_GXM_DEPTH_FUNC_ALWAYS);
     sceGxmSetFrontDepthWriteEnable(ctx, SCE_GXM_DEPTH_WRITE_ENABLED);
@@ -1637,12 +1670,21 @@ void render_end(void)
     sceGxmSetFrontDepthWriteEnable(ctx, SCE_GXM_DEPTH_WRITE_DISABLED);
     if (rendered)
         draw_billboards();
+#ifdef COMBAT_SPRITE_PROBE
+    sprite_probe_draw();
+#endif
     draw_ui(game, view);
     vita2d_end_drawing();
+#ifdef COMBAT_SPRITE_PROBE
+    sprite_probe_submit_end();
+#endif
 #ifdef COMBAT_PROFILE_PHASES
     profile_timing.submission_end = profile_timing.present_start = vr_time_us();
 #endif
     vita2d_swap_buffers();
+#ifdef COMBAT_SPRITE_PROBE
+    sprite_probe_frame_end();
+#endif
 #ifdef COMBAT_PROFILE_PHASES
     profile_timing.present_end = vr_time_us();
 #endif

@@ -119,6 +119,18 @@ if [[ "$app" == combat ]] && profile_flag_enabled "${COMBAT_HARNESS:-OFF}"; then
     sources+=(vita/combat/harness.c vita/combat/harness_json.c)
 fi
 
+if [[ "$app" == combat ]] && profile_flag_enabled "${COMBAT_SPRITE_PROBE:-OFF}"; then
+    if [[ "$platform" != vita || "$variant" != offline ]] || $harness; then
+        echo "COMBAT_SPRITE_PROBE applies to the Vita offline variant without the harness" >&2
+        exit 2
+    fi
+    flags+=(-DCOMBAT_SPRITE_PROBE)
+    sources+=(vita/combat/{sprite_probe,sprite_probe_vita}.c)
+    title_id=MBVK00010
+    title="Sprite Probe"
+    flags+=("-Wl,--wrap=sceGxmCreateContext")
+fi
+
 if [[ "$platform" == desktop ]]; then
     compiler=${CC:-cc}
     require_runtime
