@@ -55,6 +55,14 @@ void combat_view_load_progress(CombatView *view);
 #ifdef COMBAT_OFFLINE
 bool combat_view_can_enter(const CombatView *view);
 bool render_world_to_screen(const Combat *game, const CombatView *view, float x, float y, float z, float *sx, float *sy);
+#ifdef COMBAT_HARNESS
+typedef struct {
+    unsigned billboards, scenery, terrain_vertices, water_vertices;
+    bool textured_surface;
+} RenderDesertStats;
+
+RenderDesertStats render_desert_stats(void);
+#endif
 #endif
 
 bool render_init(void);

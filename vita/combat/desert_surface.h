@@ -3,6 +3,8 @@
 
 #include <stdbool.h>
 
+#define DESERT_WATER_PC_Y 6.0f
+
 typedef struct { float x, y, z; } DesertSurfacePoint;
 
 static inline unsigned desert_shore_polygon(const DesertSurfacePoint ground[3], float level, bool water,

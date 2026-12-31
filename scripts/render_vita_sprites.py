@@ -89,14 +89,14 @@ def render_billboard(verts, uvs, faces, texture, height, front_sign):
         cols = np.clip((u * (tex_w - 1)).round().astype(int) % tex_w, 0, tex_w - 1)
         colors = texture[rows, cols]
         window = depth[lo_y : hi_y + 1, lo_x : hi_x + 1]
-        win = inside & (z > window)
+        rgba = colors if colors.shape[2] == 4 else np.dstack([colors, np.full(colors.shape[:2], 255, np.uint8)])
+        win = inside & (z > window) & (rgba[:, :, 3] > 0)
         window[win] = z[win]
-        rgba = np.dstack([colors, np.full(colors.shape[:2], 255, np.uint8)])
         image[lo_y : hi_y + 1, lo_x : hi_x + 1][win] = rgba[win]
     return image
 
 
-def render_sprite(data_dir, spec, height):
+def render_sprite(data_dir, spec, height, *, texture_alpha=False):
     """Read the sprite's mesh and texture from the game's asset files and render it."""
     import UnityPy
 
@@ -108,7 +108,8 @@ def render_sprite(data_dir, spec, height):
         raise SystemExit(f"{type_name} {path_id} not found in {file_name}")
 
     mesh = read(spec.mesh_file, spec.mesh_id, "Mesh")
-    texture = np.array(read(spec.texture_file, spec.texture_id, "Texture2D").image.convert("RGB"))
+    mode = "RGBA" if texture_alpha else "RGB"
+    texture = np.array(read(spec.texture_file, spec.texture_id, "Texture2D").image.convert(mode))
     verts, uvs, faces = parse_obj(mesh.export())
     return render_billboard(verts, uvs, faces, texture, height, spec.front_sign)
 
