@@ -125,6 +125,7 @@ static void start_forest_run_seeded(const CombatView *view, uint32_t seed)
     combat_start_slice(&game, seed, COMBAT_CHARACTERS[view->character], view->map, view->tier);
     game.past_runs = view->progress.runs;
     game.upgrades.locked = unlock_locked_upgrades(&view->progress);
+    game.upgrades.weapon_slots = unlock_weapon_slots(&view->progress);
 #else
     (void)view;
     combat_start_forest(&game, seed);

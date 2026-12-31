@@ -85,7 +85,8 @@ static void applying_offers(void)
         .modifiers = {{STAT_DAMAGE, MODIFY_FLAT, 2.8f}, {STAT_PROJECTILES, MODIFY_FLAT, 1.4f}}};
     upgrades_apply(&state, &dagger);
     assert(state.level[UPGRADE_WIRELESS_DAGGER] == 2);
-    assert(near(state.weapon_flat[STAT_DAMAGE], 2.8f) && near(state.weapon_flat[STAT_PROJECTILES], 1.4f));
+    assert(near(state.weapon_flat[WEAPON_DAGGER][STAT_DAMAGE], 2.8f) &&
+           near(state.weapon_flat[WEAPON_DAGGER][STAT_PROJECTILES], 1.4f));
 }
 
 static void tome_slots_and_levels(void)

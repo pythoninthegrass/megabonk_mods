@@ -28,6 +28,7 @@ unsigned unlock_count(UnlockTab tab);
 UnlockRow unlock_row(const ForestProgress *progress, UnlockTab tab, unsigned index);
 bool unlock_buy(ForestProgress *progress, UnlockTab tab, unsigned index);
 // Bit per UpgradeId that an offer may not introduce.
+unsigned unlock_weapon_slots(const ForestProgress *progress);
 uint32_t unlock_locked_upgrades(const ForestProgress *progress);
 
 unsigned quest_count(void);

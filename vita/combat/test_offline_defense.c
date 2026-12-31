@@ -28,7 +28,7 @@ static void touch(Combat *game, CombatEnemyKind kind)
     game->enemies[0] = (CombatEnemy){game->player, 100000, kind};
     game->live = 1;
     game->hit_cooldown = 0;
-    game->cooldown = 1000;
+    game->weapons[0].cooldown = 1000;
     combat_tick(game, (CombatInput){0});
 }
 

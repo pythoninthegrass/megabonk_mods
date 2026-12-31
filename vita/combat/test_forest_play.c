@@ -198,9 +198,24 @@ static void check_manifest(const char *directory)
     check_world_color(game, &view, dagger, fallback ? 0.6f : 1.6f, fallback ? front_shade(0xffc84bd8) : sprite_color(14));
 
     game->boss_spawned = true;
-    game->daggers[0] = (CombatDagger){.position = dagger, .ticks_left = 1};
+    game->shots[0] = (CombatShot){.position = dagger, .ticks_left = 1};
     CHECK(render_frame(game, &view));
     check_world_color(game, &view, dagger, fallback ? 0.75f : 0.68f, fallback ? front_shade(0xff8eeaff) : sprite_color(12));
+
+    // Bullets and fireballs are plain boxes, and a second weapon adds a list of the slots.
+    game->shots[0].weapon = WEAPON_REVOLVER;
+    CHECK(render_frame(game, &view));
+    check_world_color(game, &view, dagger, 0.75f, front_shade(0xff2bd7ff));
+    game->shots[0].weapon = WEAPON_FIRESTAFF;
+    CHECK(render_frame(game, &view));
+    check_world_color(game, &view, dagger, 0.75f, front_shade(0xff2a7aff));
+    game->weapon_count = 1;
+    CHECK(render_frame(game, &view));
+    CHECK(pixel(22, 500) != 0xff24201a);
+    game->weapons[1] = (CombatWeaponSlot){.kind = WEAPON_REVOLVER};
+    game->weapon_count = 2;
+    CHECK(render_frame(game, &view));
+    CHECK(pixel(22, 500) == 0xff24201a);
     desktop_end();
 }
 
@@ -333,10 +348,14 @@ static void defeat_boss(CombatView *view, Combat *game)
 #endif
     }
     game->live = 1;
-    game->cooldown = 0;
+    for (unsigned i = 0; i < game->weapon_count; ++i)
+        game->weapons[i].cooldown = 0;
     for (unsigned remaining = COMBAT_HZ; remaining && !game->boss_defeated; --remaining)
         CHECK(desktop_step(view, 17000));
     CHECK(game->boss_defeated);
+    // What the run had already killed can add up to a level by now.
+    while (game->phase == COMBAT_UPGRADE)
+        CHECK(combat_choose(game, 0));
 }
 
 #ifdef COMBAT_OFFLINE
@@ -1072,7 +1091,8 @@ static void defeat_encounter_enemy(CombatView *view, Combat *game, CombatEnemyKi
         game->enemies[i].hp = i == slot;
     game->enemies[slot].position = (CombatVec){game->player.x + 0.8f * game->aim.x, game->player.z + 0.8f * game->aim.z};
     game->live = 1;
-    game->cooldown = 0;
+    for (unsigned i = 0; i < game->weapon_count; ++i)
+        game->weapons[i].cooldown = 0;
     for (unsigned remaining = COMBAT_HZ; remaining && game->enemies[slot].hp; --remaining)
         CHECK(desktop_step(view, 17000));
     CHECK(!game->enemies[slot].hp);
@@ -1154,8 +1174,8 @@ static void check_grave_chain_route(const char *save, Combat *game)
     for (unsigned step = 0; step < COMBAT_GRAVE_STEPS; ++step) {
         CHECK(!(view.progress.unlocks & UNLOCK_GRAVEYARD));
         game->player = combat_encounter_position(game, step);
-        game->cooldown = COMBAT_HZ;
-        game->dagger_pending = 0;
+        game->weapons[0].cooldown = COMBAT_HZ;
+        game->weapons[0].pending = 0;
         tap(&view, SDLK_e);
         CHECK(game->fight_active);
         defeat_encounter_enemy(&view, game, CHAIN[step]);
@@ -1416,7 +1436,8 @@ int main(int argc, char **argv)
     tap(&purchased, SDLK_DOWN);
     tap(&purchased, SDLK_RETURN);
     CHECK(purchased.screen == SCREEN_RUN && game->character == &COMBAT_CL4NK && game->tier == 1);
-    CHECK(game->upgrades.locked == UINT32_C(1) << UPGRADE_TOME_XP);
+    CHECK(game->upgrades.locked == (UINT32_C(1) << UPGRADE_TOME_XP | UINT32_C(1) << UPGRADE_REVOLVER));
+    CHECK(game->upgrades.weapon_slots == 2 && game->weapon_count == 1);
     CHECK(!game->portal_open && !(purchased.progress.unlocks & UNLOCK_DESERT));
     game->player = game->spawner;
     game->shield = game->max_shield; // Ent1's contact kills CL4NK outright

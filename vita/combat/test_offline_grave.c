@@ -31,7 +31,7 @@ static void the_chain_runs_four_ghosts_then_the_statue_boss_and_sets_the_graveya
         assert(game.enemies[slot].hp == pc_hp[step]);
         const CombatVec origin = game.player;
         game.enemies[slot].position.z += 1.5f;
-        game.cooldown = COMBAT_HZ;
+        game.weapons[0].cooldown = COMBAT_HZ;
         combat_tick(&game, (CombatInput){0});
         assert(fabsf(origin.z + 1.5f - game.enemies[slot].position.z -
                      pc_speed[step] / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT)) < 0.00002f);

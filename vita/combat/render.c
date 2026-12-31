@@ -230,11 +230,11 @@ enum {
     WIDTH = 960, HEIGHT = 544, GROUND_RADIUS = 5, TREE_COUNT = 28, QUAD_VERTICES = 6,
 #ifdef COMBAT_FOREST_RUN
     FOREST_VERTICES = (FOREST_CELLS + 2 * FOREST_SIDE * (FOREST_SIDE - 1)) * QUAD_VERTICES,
-    DAGGER_VERTICES = COMBAT_DAGGER_CAPACITY * BOX_VERTICES,
-    FOREST_VERTEX_BOUND = FOREST_VERTICES + DAGGER_VERTICES + (2 * COMBAT_CAPACITY + 3) * BOX_VERTICES,
+    SHOT_VERTICES = COMBAT_SHOT_CAPACITY * BOX_VERTICES,
+    FOREST_VERTEX_BOUND = FOREST_VERTICES + SHOT_VERTICES + (2 * COMBAT_CAPACITY + 3) * BOX_VERTICES,
 #else
     FOREST_VERTICES = 0,
-    DAGGER_VERTICES = 0,
+    SHOT_VERTICES = 0,
     FOREST_VERTEX_BOUND = 0,
 #endif
 #ifdef COMBAT_OFFLINE
@@ -248,7 +248,7 @@ enum {
     CLIP_VERTICES = 0,
     DESERT_GROUND_VERTICES = 0,
 #endif
-    MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 + FOREST_VERTICES + DAGGER_VERTICES + CLIP_VERTICES +
+    MAX_VERTICES = (2 * COMBAT_CAPACITY + 72) * 36 + FOREST_VERTICES + SHOT_VERTICES + CLIP_VERTICES +
                    DESERT_GROUND_VERTICES + CHEST_VERTICES,
     SCENE_VERTEX_BOUND = 4 * GROUND_RADIUS * GROUND_RADIUS * QUAD_VERTICES +
                          (3 * TREE_COUNT + 2 * COMBAT_CAPACITY + 3) * BOX_VERTICES + QUAD_VERTICES,
@@ -294,7 +294,7 @@ static bool sprites_loaded;
 static RenderSprite fixture_sprite;
 #endif
 enum {
-    WORLD_BILLBOARD_CAPACITY = 2 * COMBAT_CAPACITY + DAGGER_VERTICES / BOX_VERTICES + TREE_COUNT + 2
+    WORLD_BILLBOARD_CAPACITY = 2 * COMBAT_CAPACITY + SHOT_VERTICES / BOX_VERTICES + TREE_COUNT + 2
 #ifdef COMBAT_OFFLINE
         + DESERT_PROP_CAPACITY
 #endif
@@ -1332,6 +1332,25 @@ static int compare_depth(const void *a, const void *b)
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+static void ground_ring(Scene *scene, CombatVec center, float outer, unsigned color)
+{
+    const float y = 0.15f, inner = outer * 0.94f, step = 6.2831853f / 12;
+    for (unsigned i = 0; i < 12; ++i) {
+        const float ax = cosf(i * step), az = sinf(i * step);
+        const float bx = cosf((i + 1) * step), bz = sinf((i + 1) * step);
+        Point ring[4] = {{center.x + ax * outer, y, center.z + az * outer},
+                         {center.x + ax * inner, y, center.z + az * inner},
+                         {center.x + bx * inner, y, center.z + bz * inner},
+                         {center.x + bx * outer, y, center.z + bz * outer}};
+        // Forest keeps the ring at a fixed height; Desert lays it on the slope.
+        for (unsigned k = 0; scene->desert && k < 4; ++k)
+            ring[k].y += desert_surface(scene->desert, ring[k].x, ring[k].z);
+        quad(scene, ring[0], ring[1], ring[2], ring[3], color);
+    }
+}
+#endif
+
 static bool draw_world(const Combat *game, const CombatView *view)
 {
 #ifndef COMBAT_OFFLINE
@@ -1455,10 +1474,15 @@ static bool draw_world(const Combat *game, const CombatView *view)
     }
 #ifdef COMBAT_FOREST_RUN
     if (has_terrain(&scene)) {
-        for (unsigned i = 0; i < COMBAT_DAGGER_CAPACITY; ++i) {
-            if (game->daggers[i].ticks_left &&
-                !queue_sprite(&scene, &sprites[SPRITE_DAGGER], game->daggers[i].position, 0.55f, 0.13f, 0.20f))
-                box(&scene, game->daggers[i].position, 0.55f, 0.13f, 0.20f, 0.13f, 0xff8eeaff);
+        for (unsigned i = 0; i < COMBAT_SHOT_CAPACITY; ++i) {
+            const CombatShot *shot = &game->shots[i];
+            if (!shot->ticks_left)
+                continue;
+            if (shot->weapon != WEAPON_DAGGER)
+                box(&scene, shot->position, 0.55f, 0.13f, 0.20f, 0.13f,
+                    shot->weapon == WEAPON_REVOLVER ? 0xff2bd7ff : 0xff2a7aff);
+            else if (!queue_sprite(&scene, &sprites[SPRITE_DAGGER], shot->position, 0.55f, 0.13f, 0.20f))
+                box(&scene, shot->position, 0.55f, 0.13f, 0.20f, 0.13f, 0xff8eeaff);
         }
     }
 #endif
@@ -1483,24 +1507,10 @@ static bool draw_world(const Combat *game, const CombatView *view)
     qsort(vertices + first_box, (scene.count - first_box) / BOX_VERTICES, BOX_VERTICES * sizeof(Vertex), compare_depth);
 #endif
 #ifdef COMBAT_OFFLINE
-    if (has_terrain(&scene) && game->shot_ticks && game->sword_radius > 0) {
-        const CombatVec center = game->shot_end;
-        const float y = 0.15f;
-        const float outer = game->sword_radius, inner = outer * 0.94f;
-        const float step = 6.2831853f / 12;
-        for (unsigned i = 0; i < 12; ++i) {
-            const float ax = cosf(i * step), az = sinf(i * step);
-            const float bx = cosf((i + 1) * step), bz = sinf((i + 1) * step);
-            Point ring[4] = {{center.x + ax * outer, y, center.z + az * outer},
-                             {center.x + ax * inner, y, center.z + az * inner},
-                             {center.x + bx * inner, y, center.z + bz * inner},
-                             {center.x + bx * outer, y, center.z + bz * outer}};
-            // Forest keeps the ring at a fixed height; Desert lays it on the slope.
-            for (unsigned k = 0; scene.desert && k < 4; ++k)
-                ring[k].y += desert_surface(scene.desert, ring[k].x, ring[k].z);
-            quad(&scene, ring[0], ring[1], ring[2], ring[3], 0xff8eeaff);
-        }
-    }
+    if (has_terrain(&scene) && game->shot_ticks && game->sword_radius > 0)
+        ground_ring(&scene, game->shot_end, game->sword_radius, 0xff8eeaff);
+    if (has_terrain(&scene) && game->blast_ticks)
+        ground_ring(&scene, game->blast, game->blast_radius, 0xff2a7aff);
 #endif
     if (!has_terrain(&scene)) {
         CombatVec end = game->shot_ticks ? game->shot_end :
@@ -1620,6 +1630,19 @@ static void draw_unlocks(const CombatView *view)
     if (chosen.state == CONTENT_LOCKED && chosen.requirement)
         vita2d_pgf_draw_textf(font, 72, 448, paper, 0.80f, "Quest: %s", chosen.requirement);
     list_footer(view, "Up / Down: Choose     Left / Right: Category     " CONFIRM ": Buy     " BACK ": Title");
+}
+#endif
+
+#ifdef COMBAT_OFFLINE
+static void draw_weapons(const Combat *game)
+{
+    for (unsigned i = 0; game->weapon_count > 1 && i < game->weapon_count; ++i) {
+        const WeaponKind kind = game->weapons[i].kind;
+        const int y = HEIGHT - 28 - 26 * (int)(game->weapon_count - 1 - i);
+        vita2d_draw_rectangle(18, y, 200, 24, ink);
+        vita2d_pgf_draw_textf(font, 28, y + 18, paper, 0.7f, "%s  LV %u", combat_weapon(kind)->name,
+                              game->upgrades.level[upgrade_for_weapon(kind)]);
+    }
 }
 #endif
 
@@ -1801,6 +1824,7 @@ static void draw_ui(const Combat *game, const CombatView *view)
                                  game->character->weapon.name,
                                  game->map == PROGRESS_MAP_FOREST ? "" : map_tag(game->map), game->tier + 1, game->stage + 1,
                                  game->final_boss ? " FINAL" : "", game->silver);
+            draw_weapons(game);
         }
 #else
             vita2d_pgf_draw_textf(font, 30, 45, paper, 0.90f, "HP %u   XP %d/%u   LV %u   WIRELESS DAGGER",

@@ -130,6 +130,14 @@ def test_offline_starter_sword_hits_nearby_enemies_on_its_attack_cycle(tmp_path)
     run_fixture(tmp_path, "test_offline_sword")
 
 
+def test_offline_weapons_fill_slots_and_behave_as_the_pinned_build_does(tmp_path):
+    run_fixture(tmp_path, "test_offline_weapons")
+
+
+def test_offline_four_weapons_survive_a_full_field(tmp_path):
+    run_fixture(tmp_path, "test_offline_weapon_stress", "-O2")
+
+
 def test_offline_jump_leaves_the_ground_and_lands_on_the_terrain_surface(tmp_path):
     run_fixture(tmp_path, "test_offline_jump")
 

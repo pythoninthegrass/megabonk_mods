@@ -30,14 +30,13 @@ static void stand(Combat *game, CombatEnemyKind kind, float distance)
     game->enemies[0] = (CombatEnemy){{game->player.x + distance, game->player.z}, 100000, kind};
     game->live = 1;
     game->knockback[0] = (CombatVec){0, 0};
-    game->cooldown = 1000;
+    game->weapons[0].cooldown = 1000;
 }
 
 // One volley on the next tick at the enemy in slot 0.
 static void attack(Combat *game)
 {
-    game->cooldown = 0;
-    game->dagger_pending = game->dagger_wait = 0;
+    game->weapons[0].cooldown = game->weapons[0].pending = game->weapons[0].wait = 0;
     combat_tick(game, (CombatInput){0});
 }
 
@@ -149,11 +148,11 @@ static void crit_tiers(void)
 static void a_certain_crit_doubles_the_hit(void)
 {
     Combat game = start(&COMBAT_SIR_OOFIE);
-    game.upgrades.weapon_flat[STAT_CRIT_CHANCE] = 0.99f;
+    game.upgrades.weapon_flat[WEAPON_SWORD][STAT_CRIT_CHANCE] = 0.99f;
     stand(&game, COMBAT_ENEMY_NORMAL, 0.5f);
     attack(&game);
     assert(game.enemies[0].hp == 100000 - 22);
-    game.upgrades.weapon_flat[STAT_CRIT_DAMAGE] = 0.5f;
+    game.upgrades.weapon_flat[WEAPON_SWORD][STAT_CRIT_DAMAGE] = 0.5f;
     stand(&game, COMBAT_ENEMY_NORMAL, 0.5f);
     attack(&game);
     assert(game.enemies[0].hp == 100000 - 33);
@@ -171,8 +170,9 @@ static void the_precision_tome_raises_crit_chance(void)
 static bool projectile_reaches(Combat *game, float distance)
 {
     stand(game, COMBAT_ENEMY_NORMAL, 0.5f);
-    game->daggers[0] = (CombatDagger){.position = {game->enemies[0].position.x - distance, game->enemies[0].position.z},
-                                      .target = 0, .target_id = game->forest_enemy_id[0], .ticks_left = 10};
+    game->shots[0] = (CombatShot){.position = {game->enemies[0].position.x - distance, game->enemies[0].position.z},
+                                  .direction = {1, 0}, .weapon = game->character->weapon.kind,
+                                  .target = COMBAT_CAPACITY, .ticks_left = 10};
     combat_tick(game, (CombatInput){0});
     return game->enemies[0].hp < 100000;
 }
@@ -199,21 +199,21 @@ static void size_widens_the_sword(void)
     choose(&game, UPGRADE_TOME_SIZE, STAT_SIZE, MODIFY_ADDITION, 1);
     stand(&game, COMBAT_ENEMY_NORMAL, 0.5f);
     attack(&game);
-    assert(close_to(game.sword_radius, 2.3f));
+    assert(close_to(game.sword_radius, 2 * 5.25f / COMBAT_PC_UNITS_PER_WORLD_UNIT));
 }
 
 // WeaponUtility duration: weapon * player, capped at maxDuration.
 static void duration_sets_projectile_life(void)
 {
     Combat game = start(&COMBAT_CL4NK);
-    game.upgrades.weapon_addition[STAT_DURATION] = 0.5f;
+    game.upgrades.weapon_addition[WEAPON_REVOLVER][STAT_DURATION] = 0.5f;
     stand(&game, COMBAT_ENEMY_NORMAL, 5);
     attack(&game);
     const unsigned life = (unsigned)ceilf(fminf(COMBAT_CL4NK.weapon.attack_duration * 1.5f,
                                                 COMBAT_CL4NK.weapon.max_duration) * COMBAT_HZ);
-    assert(game.daggers[0].ticks_left == life - 1);
+    assert(game.shots[0].ticks_left == life - 1);
     game = start(&COMBAT_SIR_OOFIE);
-    game.upgrades.weapon_addition[STAT_DURATION] = 0.5f;
+    game.upgrades.weapon_addition[WEAPON_SWORD][STAT_DURATION] = 0.5f;
     stand(&game, COMBAT_ENEMY_NORMAL, 0.5f);
     attack(&game);
     assert(game.shot_ticks == 30);
@@ -222,17 +222,17 @@ static void duration_sets_projectile_life(void)
 static void projectile_count_is_truncated(void)
 {
     Combat game = start(&COMBAT_FOX);
-    game.upgrades.weapon_flat[STAT_PROJECTILES] = 1.2f;
+    game.upgrades.weapon_flat[WEAPON_FIRESTAFF][STAT_PROJECTILES] = 1.2f;
     stand(&game, COMBAT_ENEMY_NORMAL, 5);
     attack(&game);
-    assert(game.dagger_pending == 1);
+    assert(game.weapons[0].pending == 1);
 }
 
 // Knockback(dir, k) adds (weapon * player - resistance), at most 5, times 10 PC units per second.
 static float knocked(const CombatCharacter *character, CombatEnemyKind kind, float extra_weapon_addition)
 {
     Combat game = start(character);
-    game.upgrades.weapon_addition[STAT_KNOCKBACK] = extra_weapon_addition;
+    game.upgrades.weapon_addition[character->weapon.kind][STAT_KNOCKBACK] = extra_weapon_addition;
     stand(&game, kind, 0.5f);
     attack(&game);
     return game.knockback[0].x;
@@ -261,7 +261,7 @@ static void the_knockback_tome_pushes_harder(void)
 static void a_boss_in_flight_ignores_more_knockback(void)
 {
     Combat game = start(&COMBAT_SIR_OOFIE);
-    game.upgrades.weapon_addition[STAT_KNOCKBACK] = 4;
+    game.upgrades.weapon_addition[WEAPON_SWORD][STAT_KNOCKBACK] = 4;
     stand(&game, COMBAT_ENEMY_SKELETON_KING, 0.5f);
     attack(&game);
     game.enemies[0].position = (CombatVec){game.player.x + 0.5f, game.player.z};
@@ -290,7 +290,7 @@ static void a_projectile_pushes_along_its_flight(void)
 {
     Combat game = start(&COMBAT_TONY_MCZOOM);
     stand(&game, COMBAT_ENEMY_NORMAL, 0.5f);
-    game.daggers[0] = (CombatDagger){.position = {game.enemies[0].position.x, game.enemies[0].position.z - 0.3f},
+    game.shots[0] = (CombatShot){.position = {game.enemies[0].position.x, game.enemies[0].position.z - 0.3f},
                                      .target = 0, .target_id = game.forest_enemy_id[0], .ticks_left = 10};
     combat_tick(&game, (CombatInput){0});
     // Dagger knockback 0.4 is 4 units a second.

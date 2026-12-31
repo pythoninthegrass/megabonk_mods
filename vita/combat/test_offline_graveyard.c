@@ -40,7 +40,7 @@ static void win_coffin(Combat *game, unsigned coffin)
     if (game->keys == 1) {
         game->shield = 1;
         game->hit_cooldown = 0;
-        game->cooldown = COMBAT_HZ;
+        game->weapons[0].cooldown = COMBAT_HZ;
         const unsigned health = game->health;
         combat_tick(game, (CombatInput){0});
         assert(game->shield == 0 && game->health == health);
@@ -230,7 +230,7 @@ static void the_four_key_crypt_starts_its_timer_only_at_the_trigger(void)
     assert(combat_crypt_armor(&game) == armor[0] && combat_crypt_shields(&game) == 4);
     const unsigned full_hp = game.enemies[boss].hp;
     game.player = (CombatVec){game.enemies[boss].position.x - 1, game.enemies[boss].position.z};
-    game.cooldown = game.dagger_pending = 0;
+    game.weapons[0].cooldown = game.weapons[0].pending = 0;
     tick_steps(&game, 1);
     assert(game.enemies[boss].hp == full_hp && game.crypt.boss_damage_remainder > 0);
     game.player = combat_crypt_lamp_position(0);
@@ -257,7 +257,7 @@ static void the_four_key_crypt_starts_its_timer_only_at_the_trigger(void)
     tick_steps(&game, 3 * COMBAT_HZ);
     assert(combat_crypt_armor(&game) == 0);
     game.player = (CombatVec){game.enemies[boss].position.x - 1, game.enemies[boss].position.z};
-    game.cooldown = game.dagger_pending = 0;
+    game.weapons[0].cooldown = game.weapons[0].pending = 0;
     tick_steps(&game, 1);
     assert(game.enemies[boss].hp < full_hp);
 

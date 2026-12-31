@@ -138,7 +138,8 @@ static void claimable_quests_lead_and_claimed_ones_trail(void)
 static void offers_hold_a_tome_only_once_it_is_bought(void)
 {
     reset();
-    assert(unlock_locked_upgrades(&progress) == UINT32_C(1) << UPGRADE_TOME_XP);
+    assert(unlock_locked_upgrades(&progress) ==
+           (UINT32_C(1) << UPGRADE_TOME_XP | UINT32_C(1) << UPGRADE_REVOLVER));
     UpgradeState state;
     upgrades_init(&state);
     state.level[UPGRADE_WIRELESS_DAGGER] = 0;
@@ -155,7 +156,7 @@ static void offers_hold_a_tome_only_once_it_is_bought(void)
     progress.silver = 12;
     assert(unlock_locked_upgrades(&progress));
     assert(unlock_buy(&progress, UNLOCK_TAB_TOMES, find(UNLOCK_TAB_TOMES, "XP Tome")));
-    assert(!unlock_locked_upgrades(&progress));
+    assert(unlock_locked_upgrades(&progress) == UINT32_C(1) << UPGRADE_REVOLVER);
 }
 
 static void claims_and_purchases_survive_a_reload(void)

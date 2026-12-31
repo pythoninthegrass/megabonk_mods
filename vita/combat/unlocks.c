@@ -112,9 +112,20 @@ bool unlock_buy(ForestProgress *progress, UnlockTab tab, unsigned index)
     return true;
 }
 
+unsigned unlock_weapon_slots(const ForestProgress *progress)
+{
+    const uint32_t level = forest_progress_value(progress, PROGRESS_SHOP, "Weapons");
+    const unsigned extra = UPGRADE_WEAPON_SLOTS - UPGRADE_WEAPON_BASE_SLOTS;
+    return UPGRADE_WEAPON_BASE_SLOTS + (level < extra ? level : extra);
+}
+
+// The Wireless Dagger has no row: its quest needs a weapon the preview lacks, so the preview always offers it.
 uint32_t unlock_locked_upgrades(const ForestProgress *progress)
 {
     uint32_t locked = 0;
+    for (unsigned i = 0; i < unlock_count(UNLOCK_TAB_WEAPONS); ++i)
+        if (unlock_row(progress, UNLOCK_TAB_WEAPONS, i).state != CONTENT_OWNED)
+            locked |= UINT32_C(1) << WEAPONS[i].upgrade;
     for (unsigned i = 0; i < unlock_count(UNLOCK_TAB_TOMES); ++i)
         if (unlock_row(progress, UNLOCK_TAB_TOMES, i).state != CONTENT_OWNED)
             locked |= UINT32_C(1) << TOMES[i].upgrade;

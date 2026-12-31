@@ -30,8 +30,8 @@ static void tick(Combat *game, unsigned count)
 static unsigned flying(const Combat *game)
 {
     unsigned count = 0;
-    for (unsigned i = 0; i < COMBAT_DAGGER_CAPACITY; ++i)
-        count += game->daggers[i].ticks_left != 0;
+    for (unsigned i = 0; i < COMBAT_SHOT_CAPACITY; ++i)
+        count += game->shots[i].ticks_left != 0;
     return count;
 }
 
@@ -74,16 +74,16 @@ static void upgrades_and_pause(void)
 {
     static Combat game;
     reset(&game);
-    game.upgrades.weapon_flat[STAT_DAMAGE] = 2;
-    game.upgrades.weapon_flat[STAT_PROJECTILE_BOUNCES] = 2;
+    game.upgrades.weapon_flat[WEAPON_DAGGER][STAT_DAMAGE] = 2;
+    game.upgrades.weapon_flat[WEAPON_DAGGER][STAT_PROJECTILE_BOUNCES] = 2;
     target(&game, 0, 1, 5.5f, 70);
     target(&game, 1, 2, 6.9f, 70);
     tick(&game, 1);
     assert(flying(&game) == 1);
     game.phase = COMBAT_UPGRADE;
-    CombatDagger shot = game.daggers[0];
+    CombatShot shot = game.shots[0];
     tick(&game, 20);
-    assert(game.daggers[0].ticks_left == shot.ticks_left && game.daggers[0].position.x == shot.position.x);
+    assert(game.shots[0].ticks_left == shot.ticks_left && game.shots[0].position.x == shot.position.x);
     game.phase = COMBAT_PLAY;
     tick(&game, 60);
     assert(game.enemies[0].hp == 48 && game.enemies[1].hp == 48 && !flying(&game));

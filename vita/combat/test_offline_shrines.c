@@ -22,7 +22,7 @@ static void start_map(ProgressMap map)
 {
     combat_start_slice(&game, 495261, &COMBAT_SIR_OOFIE, map, 0);
     clear_enemies();
-    game.cooldown = game.dagger_interval = 1000000;
+    game.weapons[0].cooldown = game.weapons[0].interval = 1000000;
 }
 
 // One shrine under the player.
@@ -36,7 +36,7 @@ static void start(void)
 static void tick(void)
 {
     clear_enemies();
-    game.cooldown = game.dagger_wait = 1000000;
+    game.weapons[0].cooldown = game.weapons[0].wait = 1000000;
     combat_tick(&game, (CombatInput){0});
 }
 
