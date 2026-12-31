@@ -53,12 +53,16 @@ typedef struct {
 #endif
 } CombatInput;
 #ifdef COMBAT_FOREST_RUN
-enum { COMBAT_DAGGER_CAPACITY = 128 };
+enum { COMBAT_SHOT_CAPACITY = 128 };
 typedef struct {
-    CombatVec position;
+    CombatVec position, direction;
     float speed;
+    WeaponKind weapon;
+    // A homing shot's enemy; a straight shot keeps the one it last struck.
     unsigned target, target_id, bounces_left, ticks_left;
-} CombatDagger;
+} CombatShot;
+// One weapon's attack clock; fired counts the shots of the current volley.
+typedef struct { WeaponKind kind; unsigned cooldown, pending, wait, interval, fired; } CombatWeaponSlot;
 #endif
 typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST,
     COMBAT_ENEMY_GHOST_PURPLE, COMBAT_ENEMY_GHOST_RED, COMBAT_ENEMY_MUMMY, COMBAT_ENEMY_SCORPION,
@@ -150,6 +154,7 @@ typedef struct {
     unsigned run_stats[RUN_STAT_COUNT];
     // What deals the next hit, read and cleared by combat_hit_enemy.
     DamageSource hit_source;
+    WeaponKind hit_weapon;
     unsigned keys, grave_step, coffins_done, fight_slot, fight_index;
     float sword_radius, player_height, player_velocity;
     ProgressMap map;
@@ -191,9 +196,14 @@ typedef struct {
 #endif
 #ifdef COMBAT_FOREST_RUN
     ForestMap forest;
-    CombatDagger daggers[COMBAT_DAGGER_CAPACITY];
+    CombatShot shots[COMBAT_SHOT_CAPACITY];
+    CombatWeaponSlot weapons[UPGRADE_WEAPON_SLOTS];
+    unsigned weapon_count;
+    // The last explosion, for drawing.
+    CombatVec blast;
+    float blast_radius;
+    unsigned blast_ticks;
     unsigned forest_enemy_id[COMBAT_CAPACITY], forest_enemy_serial;
-    unsigned dagger_pending, dagger_wait, dagger_interval;
     int16_t routes[FOREST_CELLS];
     int route_target;
     uint32_t forest_seed;

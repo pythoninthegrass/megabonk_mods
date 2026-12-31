@@ -24,7 +24,7 @@ static void start_as(const CombatCharacter *character)
     combat_start_slice(&game, 495261, character, PROGRESS_MAP_FOREST, 0);
     clear_enemies();
     // No attack of the player's own unless a test asks for one.
-    game.cooldown = game.dagger_interval = 1000000;
+    game.weapons[0].cooldown = game.weapons[0].interval = 1000000;
 }
 
 static void start(void)
@@ -50,7 +50,7 @@ static void grant(unsigned item, unsigned copies)
 
 static void tick(void)
 {
-    game.cooldown = game.dagger_wait = 1000000;
+    game.weapons[0].cooldown = game.weapons[0].wait = 1000000;
     combat_tick(&game, (CombatInput){0});
 }
 

@@ -94,19 +94,46 @@ const char *upgrade_name(UpgradeId id)
     return id == UPGRADE_WIRELESS_DAGGER ? "Wireless Dagger" : TOMES[id].name;
 }
 
-bool upgrade_is_tome(UpgradeId id)
+UpgradeId upgrade_for_weapon(WeaponKind kind)
 {
 #ifdef COMBAT_OFFLINE
-    if (id == UPGRADE_SWORD || id == UPGRADE_FIRESTAFF || id == UPGRADE_REVOLVER)
-        return false;
+    if (kind == WEAPON_SWORD)
+        return UPGRADE_SWORD;
+    if (kind == WEAPON_FIRESTAFF)
+        return UPGRADE_FIRESTAFF;
+    if (kind == WEAPON_REVOLVER)
+        return UPGRADE_REVOLVER;
+#else
+    (void)kind;
 #endif
-    return id != UPGRADE_WIRELESS_DAGGER;
+    return UPGRADE_WIRELESS_DAGGER;
+}
+
+int upgrade_weapon(UpgradeId id)
+{
+    if (id == UPGRADE_WIRELESS_DAGGER)
+        return WEAPON_DAGGER;
+#ifdef COMBAT_OFFLINE
+    if (id == UPGRADE_SWORD)
+        return WEAPON_SWORD;
+    if (id == UPGRADE_FIRESTAFF)
+        return WEAPON_FIRESTAFF;
+    if (id == UPGRADE_REVOLVER)
+        return WEAPON_REVOLVER;
+#endif
+    return -1;
+}
+
+bool upgrade_is_tome(UpgradeId id)
+{
+    return upgrade_weapon(id) < 0;
 }
 
 void upgrades_init(UpgradeState *state)
 {
     *state = (UpgradeState){0};
     state->level[UPGRADE_WIRELESS_DAGGER] = 1;
+    state->weapon_slots = UPGRADE_WEAPON_BASE_SLOTS;
 }
 
 float upgrades_rng_unit(UpgradeRng *rng)
@@ -173,6 +200,25 @@ static unsigned owned_tomes(const UpgradeState *state)
     return count;
 }
 
+static unsigned owned_weapons(const UpgradeState *state)
+{
+    unsigned count = 0;
+    for (unsigned id = 0; id < UPGRADE_COUNT; ++id)
+        if (!upgrade_is_tome((UpgradeId)id) && state->level[id])
+            ++count;
+    return count;
+}
+
+// An unowned upgrade needs a free slot of its kind.
+static bool may_join(const UpgradeState *state, UpgradeId id)
+{
+#ifdef COMBAT_OFFLINE
+    if (state->locked & (UINT32_C(1) << id))
+        return false;
+#endif
+    return upgrade_is_tome(id) ? owned_tomes(state) < UPGRADE_TOME_SLOTS : owned_weapons(state) < state->weapon_slots;
+}
+
 static void take(UpgradeId *pool, unsigned *count, unsigned index, UpgradeId *out)
 {
     *out = pool[index];
@@ -183,6 +229,9 @@ static void build_offer(const UpgradeState *state, UpgradeRng *rng, float luck, 
 {
     *offer = (UpgradeOffer){.id = id};
     if (!state->level[id]) {
+        // A new weapon comes as it is.
+        if (!upgrade_is_tome(id))
+            return;
         offer->modifiers[0] = TOMES[id].tome;
         offer->modifier_count = 1;
         return;
@@ -223,18 +272,13 @@ unsigned upgrades_roll(const UpgradeState *state, UpgradeRng *rng, float luck, U
 {
     UpgradeId owned[UPGRADE_COUNT], available[UPGRADE_COUNT];
     unsigned owned_count = 0, available_count = 0;
-    const bool tome_slot_free = owned_tomes(state) < UPGRADE_TOME_SLOTS;
     for (unsigned id = 0; id < UPGRADE_COUNT; ++id) {
         const unsigned level = state->level[id];
         if (level >= max_level((UpgradeId)id))
             continue;
         if (level)
             owned[owned_count++] = (UpgradeId)id;
-        else if (upgrade_is_tome((UpgradeId)id) && tome_slot_free
-#ifdef COMBAT_OFFLINE
-                 && !(state->locked & (UINT32_C(1) << id))
-#endif
-                )
+        else if (may_join(state, (UpgradeId)id))
             available[available_count++] = (UpgradeId)id;
     }
     const unsigned total = owned_count + available_count;
@@ -289,6 +333,8 @@ void upgrades_describe(const UpgradeOffer *offer, char *out, unsigned size)
     unsigned used = 0;
     if (size)
         out[0] = 0;
+    if (!offer->modifier_count && upgrade_weapon(offer->id) >= 0)
+        snprintf(out, size, "New weapon");
     for (unsigned i = 0; i < offer->modifier_count && used + 1 < size; ++i) {
         const UpgradeModifier *modifier = &offer->modifiers[i];
         bool percent = modifier->type != MODIFY_FLAT;
@@ -326,9 +372,9 @@ void upgrades_apply(UpgradeState *state, const UpgradeOffer *offer)
         if (upgrade_is_tome(id))
             state->tome_total[id] += modifier->value;
         else if (modifier->type == MODIFY_FLAT)
-            state->weapon_flat[modifier->stat] += modifier->value;
+            state->weapon_flat[upgrade_weapon(id)][modifier->stat] += modifier->value;
         else if (modifier->type == MODIFY_ADDITION)
-            state->weapon_addition[modifier->stat] += modifier->value;
+            state->weapon_addition[upgrade_weapon(id)][modifier->stat] += modifier->value;
     }
 }
 

@@ -23,7 +23,7 @@ static void kill_boss(Combat *game)
     game->live = 1;
     game->enemies[boss].hp = 1;
     game->enemies[boss].position = (CombatVec){game->player.x + 1.0f, game->player.z};
-    game->cooldown = 0;
+    game->weapons[0].cooldown = 0;
     for (unsigned i = 0; i < COMBAT_HZ && !game->boss_defeated; ++i)
         combat_tick(game, (CombatInput){.aim = {1, 0}});
     assert(game->boss_defeated);
@@ -88,7 +88,7 @@ static void final_boss_death_opens_the_victory_exit(void)
     const unsigned boss = find_boss(&game);
     game.enemies[boss].hp = 1;
     game.enemies[boss].position = (CombatVec){game.player.x + 1.0f, game.player.z};
-    game.cooldown = 0;
+    game.weapons[0].cooldown = 0;
     for (unsigned i = 0; i < COMBAT_HZ && !game.boss_defeated; ++i)
         combat_tick(&game, (CombatInput){.aim = {1, 0}});
     assert(game.boss_defeated && game.portal_open && !game.final_swarm);

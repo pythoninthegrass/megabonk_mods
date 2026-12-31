@@ -85,6 +85,12 @@ static void update_vitals(Combat *game)
 }
 
 static void refresh_stats(Combat *game);
+#ifdef COMBAT_FOREST_RUN
+#ifdef COMBAT_OFFLINE
+static void stop_attacks(Combat *game);
+static void reset_weapons(Combat *game);
+#endif
+#endif
 
 // BeefyRing and SpikyShield sample the health and armor they scale with.
 void combat_refresh_items(Combat *game, bool sample)
@@ -171,8 +177,15 @@ static void steal_health(Combat *game)
 }
 #endif
 
+#ifdef COMBAT_FOREST_RUN
+static void sync_weapons(Combat *game);
+#endif
+
 static void refresh_stats(Combat *game)
 {
+#ifdef COMBAT_FOREST_RUN
+    sync_weapons(game);
+#endif
     const float attack_speed = upgrades_stat(&game->upgrades, game->character, STAT_ATTACK_SPEED);
     const unsigned interval = (unsigned)lroundf(BASE_INTERVAL / attack_speed);
     game->interval = interval < MIN_INTERVAL ? MIN_INTERVAL : interval;
@@ -904,9 +917,10 @@ static void clear_room(Combat *game)
 #endif
     memset(game->drops, 0, sizeof game->drops);
     game->xp_banked = 0;
-    memset(game->daggers, 0, sizeof game->daggers);
+    memset(game->shots, 0, sizeof game->shots);
     game->live = game->shot_ticks = game->hit_cooldown = 0;
-    game->cooldown = game->dagger_pending = 0;
+    game->cooldown = 0;
+    stop_attacks(game);
 }
 
 static void draw_crypt_rooms(GraveyardCrypt *crypt)
@@ -1121,12 +1135,7 @@ void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *char
     game->tier = map == PROGRESS_MAP_GRAVEYARD ? 0 : tier < 2 ? tier : 2;
     game->character = character;
     game->upgrades.level[UPGRADE_WIRELESS_DAGGER] = 0;
-    UpgradeId weapon = UPGRADE_SWORD;
-    if (character == &COMBAT_FOX)
-        weapon = UPGRADE_FIRESTAFF;
-    else if (character == &COMBAT_CL4NK)
-        weapon = UPGRADE_REVOLVER;
-    game->upgrades.level[weapon] = 1;
+    game->upgrades.level[upgrade_for_weapon(character->weapon.kind)] = 1;
     refresh_stats(game);
     game->health = game->max_health;
     if (map == PROGRESS_MAP_GRAVEYARD) {
@@ -1157,13 +1166,13 @@ static void enter_next_stage(Combat *game)
 #endif
     memset(game->drops, 0, sizeof game->drops);
     game->xp_banked = 0;
-    memset(game->daggers, 0, sizeof game->daggers);
+    reset_weapons(game);
     memset(game->forest_enemy_id, 0, sizeof game->forest_enemy_id);
 #ifdef COMBAT_OFFLINE
     memset(game->miniboss_spawn_tick, 0, sizeof game->miniboss_spawn_tick);
 #endif
     game->live = game->ticks = game->swarm_ticks = game->cooldown = game->shot_ticks = game->hit_cooldown = 0;
-    game->dagger_pending = game->dagger_wait = game->offer_count = game->spawn_index = 0;
+    game->offer_count = game->spawn_index = 0;
     game->boss_spawned = game->boss_defeated = game->portal_open = game->final_swarm = false;
     game->final_boss = game->fight_active = false;
     game->phase = COMBAT_PLAY;
@@ -1194,13 +1203,13 @@ static void enter_final_arena(Combat *game)
 #endif
     memset(game->drops, 0, sizeof game->drops);
     game->xp_banked = 0;
-    memset(game->daggers, 0, sizeof game->daggers);
+    reset_weapons(game);
     memset(game->forest_enemy_id, 0, sizeof game->forest_enemy_id);
 #ifdef COMBAT_OFFLINE
     memset(game->miniboss_spawn_tick, 0, sizeof game->miniboss_spawn_tick);
 #endif
     game->live = game->ticks = game->swarm_ticks = game->cooldown = game->shot_ticks = game->hit_cooldown = 0;
-    game->dagger_pending = game->dagger_wait = game->offer_count = game->spawn_index = 0;
+    game->offer_count = game->spawn_index = 0;
     game->boss_spawned = game->boss_defeated = game->portal_open = game->final_swarm = false;
     game->final_boss = true;
     game->fight_active = false;
@@ -1650,7 +1659,7 @@ void combat_collect_all_xp(Combat *game)
 
 #ifdef COMBAT_OFFLINE
 // TrackStats.OnEnemyDied, for the counters the quests read.
-static void count_kill(Combat *game, CombatEnemyKind kind, DamageSource source)
+static void count_kill(Combat *game, CombatEnemyKind kind, DamageSource source, WeaponKind weapon)
 {
     unsigned *stats = game->run_stats;
     ++stats[RUN_STAT_KILLS];
@@ -1665,8 +1674,8 @@ static void count_kill(Combat *game, CombatEnemyKind kind, DamageSource source)
     stats[RUN_STAT_STANDING_STILL_KILLS] += !game->moving;
     stats[RUN_STAT_POISON_KILLS] += source == DAMAGE_POISON;
     // The sword's source is Sword; the Firestaff is the one fire weapon.
-    stats[RUN_STAT_SWORD_KILLS] += source == DAMAGE_WEAPON && game->character == &COMBAT_SIR_OOFIE;
-    stats[RUN_STAT_FIRE_KILLS] += source == DAMAGE_WEAPON && game->character == &COMBAT_FOX;
+    stats[RUN_STAT_SWORD_KILLS] += source == DAMAGE_WEAPON && weapon == WEAPON_SWORD;
+    stats[RUN_STAT_FIRE_KILLS] += source == DAMAGE_WEAPON && weapon == WEAPON_FIRESTAFF;
 }
 #endif
 
@@ -1674,6 +1683,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 {
 #ifdef COMBAT_OFFLINE
     const DamageSource source = game->hit_source;
+    const WeaponKind weapon = game->hit_weapon;
     game->hit_source = DAMAGE_OTHER;
 #endif
     CombatEnemy *enemy = &game->enemies[target];
@@ -1699,7 +1709,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
 #ifdef COMBAT_OFFLINE
     // Enemy.GetMoney is 1 for every enemy.
     game->gold += upgrades_stat(&game->upgrades, game->character, STAT_GOLD);
-    count_kill(game, enemy->kind, source);
+    count_kill(game, enemy->kind, source, weapon);
     triggers_killed(game, target);
     game->statuses[target] = (CombatStatus){0};
     if (game->fight_active && target == game->fight_slot)
@@ -1811,35 +1821,48 @@ static void fire(Combat *game)
 }
 
 #ifdef COMBAT_FOREST_RUN
-static const float DAGGER_WORLD_SCALE = FOREST_TILE_WIDTH / 40.0f;
+// PC distances and per-step speeds in preview units; the builds without PC units keep their tile scale.
+#ifdef COMBAT_OFFLINE
+static const float SHOT_DISTANCE_SCALE = 1 / COMBAT_PC_UNITS_PER_WORLD_UNIT;
+// A PC speed is units per 0.02 s fixed step (ProjectileBase.StepMovement), and the preview ticks at 60 Hz.
+static const float SHOT_SPEED_SCALE = 50.0f / COMBAT_HZ / COMBAT_PC_UNITS_PER_WORLD_UNIT;
+#else
+static const float SHOT_DISTANCE_SCALE = FOREST_TILE_WIDTH / 40.0f, SHOT_SPEED_SCALE = FOREST_TILE_WIDTH / 40.0f;
+#endif
 
-static float dagger_value(const Combat *game, UpgradeStat stat, float base)
+static float weapon_value(const Combat *game, WeaponKind kind, UpgradeStat stat, float base)
 {
-    return (base + game->upgrades.weapon_flat[stat]) * (1 + game->upgrades.weapon_addition[stat]);
+    return (base + game->upgrades.weapon_flat[kind][stat]) * (1 + game->upgrades.weapon_addition[kind][stat]);
 }
 
 // WeaponUtility duration: weapon times player, capped at the weapon's maxDuration.
-static float weapon_duration(const Combat *game)
+static float weapon_duration(const Combat *game, WeaponKind kind)
 {
-    const CombatWeapon *weapon = &game->character->weapon;
-    const float duration = dagger_value(game, STAT_DURATION, weapon->attack_duration) *
+    const CombatWeapon *weapon = combat_weapon(kind);
+    const float duration = weapon_value(game, kind, STAT_DURATION, weapon->attack_duration) *
                            upgrades_stat(&game->upgrades, game->character, STAT_DURATION);
     return weapon->max_duration > 0 ? fminf(duration, weapon->max_duration) : duration;
 }
 
 #ifdef COMBAT_OFFLINE
 // WeaponUtility size: weapon times player, capped at maxSizeMultiplier when that is above 1.
-static float weapon_size(const Combat *game)
+static float weapon_size(const Combat *game, WeaponKind kind)
 {
-    const float size = dagger_value(game, STAT_SIZE, 1) * upgrades_stat(&game->upgrades, game->character, STAT_SIZE);
-    const float cap = game->character->weapon.max_size;
+    const float size = weapon_value(game, kind, STAT_SIZE, 1) *
+                       upgrades_stat(&game->upgrades, game->character, STAT_SIZE);
+    const float cap = combat_weapon(kind)->max_size;
     return cap > 1 ? fminf(size, cap) : size;
+}
+
+static float crit_chance(const Combat *game, WeaponKind kind)
+{
+    return upgrades_stat(&game->upgrades, game->character, STAT_CRIT_CHANCE) +
+           weapon_value(game, kind, STAT_CRIT_CHANCE, combat_weapon(kind)->crit_chance);
 }
 
 float combat_crit_chance(const Combat *game)
 {
-    return upgrades_stat(&game->upgrades, game->character, STAT_CRIT_CHANCE) +
-           dagger_value(game, STAT_CRIT_CHANCE, game->character->weapon.crit_chance);
+    return crit_chance(game, game->character->weapon.kind);
 }
 
 // DamageUtility.GetCritDamageMultiplier: each whole 100% is a tier and the remainder is a roll for one more.
@@ -1863,21 +1886,22 @@ static float megacrit(Combat *game, float proc_coefficient)
 }
 #endif
 
-// One hit's damage, rounded to the preview's whole health points.
-static unsigned weapon_damage(Combat *game)
+// One hit's damage, rounded to the preview's whole health points; share is what an explosion's bystander takes.
+static unsigned weapon_damage(Combat *game, WeaponKind kind, float share)
 {
-    float damage = dagger_value(game, STAT_DAMAGE, game->character->weapon.damage) *
+    const CombatWeapon *weapon = combat_weapon(kind);
+    float damage = weapon_value(game, kind, STAT_DAMAGE, weapon->damage) *
                    upgrades_stat(&game->upgrades, game->character, STAT_DAMAGE);
 #ifdef COMBAT_OFFLINE
-    const float crit = combat_crit_multiplier(combat_crit_chance(game), upgrades_rng_unit(&game->offense_rng));
+    const float crit = combat_crit_multiplier(crit_chance(game, kind), upgrades_rng_unit(&game->offense_rng));
     if (crit > 1)
         damage *= (upgrades_stat(&game->upgrades, game->character, STAT_CRIT_DAMAGE) +
-                   dagger_value(game, STAT_CRIT_DAMAGE, 0)) * crit *
-                  megacrit(game, game->character->weapon.proc_coefficient);
+                   weapon_value(game, kind, STAT_CRIT_DAMAGE, 0)) * crit *
+                  megacrit(game, weapon->proc_coefficient);
     game->run_stats[RUN_STAT_CRITS] += crit > 1;
     damage *= triggers_strike(game);
 #endif
-    return (unsigned)fmaxf(1, roundf(damage));
+    return (unsigned)fmaxf(1, roundf(damage * share));
 }
 
 #ifdef COMBAT_OFFLINE
@@ -1923,44 +1947,53 @@ void combat_knock(Combat *game, unsigned slot, CombatVec direction, float knockb
     advance(velocity, direction, 10 * fminf(knockback - resistance, stats ? 2.25f : 5) / length);
 }
 
-static float weapon_knockback(const Combat *game)
+static float weapon_knockback(const Combat *game, WeaponKind kind)
 {
-    return dagger_value(game, STAT_KNOCKBACK, game->character->weapon.knockback) *
+    return weapon_value(game, kind, STAT_KNOCKBACK, combat_weapon(kind)->knockback) *
            upgrades_stat(&game->upgrades, game->character, STAT_KNOCKBACK);
-}
-
-static void weapon_hit(Combat *game, unsigned slot)
-{
-    const unsigned damage = weapon_damage(game);
-    game->hit_source = DAMAGE_WEAPON;
-    combat_proc_hit(game, slot, damage, game->character->weapon.proc_coefficient, weapon_knockback(game));
-}
-
-static void swing_sword(Combat *game)
-{
-    const float size = weapon_size(game);
-    const float radius = 1.15f * size;
-    ++game->run_stats[RUN_STAT_PROJECTILES];
-    game->shot_ticks = (unsigned)ceilf(weapon_duration(game) * COMBAT_HZ);
-    game->shot_end = game->player;
-    aim_at_nearest(game, 2.5f * DAGGER_WORLD_SCALE * size + radius);
-    advance(&game->shot_end, game->aim, 2.5f * DAGGER_WORLD_SCALE * size);
-    game->sword_radius = radius;
-    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
-        if (game->enemies[i].hp &&
-            length_squared(subtract(game->enemies[i].position, game->shot_end)) <= radius * radius) {
-            const CombatVec away = subtract(game->enemies[i].position, game->player);
-            weapon_hit(game, i);
-            if (game->enemies[i].hp)
-                combat_knock(game, i, away, weapon_knockback(game));
-        }
-    }
 }
 #endif
 
-static unsigned dagger_target(const Combat *game, CombatVec position, unsigned exclude)
+// One weapon hit on an enemy, pushing a survivor along away.
+static void strike(Combat *game, WeaponKind kind, unsigned slot, CombatVec away, float share)
 {
-    const float range = game->character->weapon.spawn_range * DAGGER_WORLD_SCALE;
+    const unsigned damage = weapon_damage(game, kind, share);
+#ifdef COMBAT_OFFLINE
+    game->hit_source = DAMAGE_WEAPON;
+    game->hit_weapon = kind;
+    combat_proc_hit(game, slot, damage, combat_weapon(kind)->proc_coefficient, weapon_knockback(game, kind));
+    if (game->enemies[slot].hp)
+        combat_knock(game, slot, away, weapon_knockback(game, kind));
+#else
+    (void)away;
+    combat_hit_enemy(game, slot, damage);
+#endif
+}
+
+#ifdef COMBAT_OFFLINE
+// SwordProjectilePrefab's projectileRadius and WeaponData.spawnOffset.z, in PC units.
+static const float SWORD_RADIUS = 5.25f, SWORD_OFFSET = 2.5f;
+
+// ProjectileMelee hits each enemy in the zone once; the preview turns the swing to the nearest enemy.
+static void swing_sword(Combat *game)
+{
+    const float size = weapon_size(game, WEAPON_SWORD);
+    const float radius = SWORD_RADIUS * SHOT_DISTANCE_SCALE * size, offset = SWORD_OFFSET * SHOT_DISTANCE_SCALE * size;
+    ++game->run_stats[RUN_STAT_PROJECTILES];
+    game->shot_ticks = (unsigned)ceilf(weapon_duration(game, WEAPON_SWORD) * COMBAT_HZ);
+    game->shot_end = game->player;
+    aim_at_nearest(game, offset + radius);
+    advance(&game->shot_end, game->aim, offset);
+    game->sword_radius = radius;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        if (game->enemies[i].hp &&
+            length_squared(subtract(game->enemies[i].position, game->shot_end)) <= radius * radius)
+            strike(game, WEAPON_SWORD, i, subtract(game->enemies[i].position, game->player), 1);
+}
+#endif
+
+static unsigned nearest_enemy(const Combat *game, CombatVec position, float range, unsigned exclude)
+{
     float distance = range * range;
     unsigned target = COMBAT_CAPACITY;
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
@@ -1975,35 +2008,77 @@ static unsigned dagger_target(const Combat *game, CombatVec position, unsigned e
     return target;
 }
 
-static void dagger_set_target(const Combat *game, CombatDagger *dagger, unsigned target)
+#ifdef COMBAT_OFFLINE
+// CFGameSettings.random_enemy_targeting's default.
+static const float RANDOM_TARGETING = 0.75f;
+
+static unsigned random_enemy(Combat *game, CombatVec position, float range)
 {
-    if (target == COMBAT_CAPACITY) {
-        dagger->ticks_left = 0;
-        return;
-    }
-    dagger->target = target;
-    dagger->target_id = game->forest_enemy_id[target];
+    unsigned found[COMBAT_CAPACITY], count = 0;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        if (game->enemies[i].hp && length_squared(subtract(game->enemies[i].position, position)) < range * range)
+            found[count++] = i;
+    return count ? found[upgrades_rng_below(&game->offense_rng, count)] : COMBAT_CAPACITY;
+}
+#endif
+
+// EnemyTargeting.GetEnemy: a volley's first shot is aimed, and most later ones pick at random.
+static unsigned pick_target(Combat *game, float range, unsigned index)
+{
+#ifdef COMBAT_OFFLINE
+    if (index && floorf((index + 1) * RANDOM_TARGETING) > floorf(index * RANDOM_TARGETING))
+        return random_enemy(game, game->player, range);
+#else
+    (void)index;
+#endif
+    return nearest_enemy(game, game->player, range, COMBAT_CAPACITY);
 }
 
-static void emit_dagger(Combat *game)
+static void shot_set_target(const Combat *game, CombatShot *shot, unsigned target)
 {
-    unsigned target = dagger_target(game, game->player, COMBAT_CAPACITY);
+    if (target == COMBAT_CAPACITY) {
+        shot->ticks_left = 0;
+        return;
+    }
+    shot->target = target;
+    shot->target_id = game->forest_enemy_id[target];
+}
+
+static void shot_point_at(const Combat *game, CombatShot *shot, unsigned target)
+{
+    if (target == COMBAT_CAPACITY) {
+        shot->ticks_left = 0;
+        return;
+    }
+    const CombatVec delta = subtract(game->enemies[target].position, shot->position);
+    const float distance = sqrtf(length_squared(delta));
+    shot->direction = distance > 0 ? scale(delta, 1 / distance) : (CombatVec){1, 0};
+}
+
+static void emit_shot(Combat *game, WeaponKind kind, unsigned index)
+{
+    const CombatWeapon *weapon = combat_weapon(kind);
+    // A weapon with nothing in range spends the shot.
+    const unsigned target = pick_target(game, weapon->spawn_range * SHOT_DISTANCE_SCALE, index);
     if (target == COMBAT_CAPACITY)
         return;
-    const CombatWeapon *weapon = &game->character->weapon;
-    for (unsigned i = 0; i < COMBAT_DAGGER_CAPACITY; ++i) {
-        CombatDagger *dagger = &game->daggers[i];
-        if (dagger->ticks_left)
+    for (unsigned i = 0; i < COMBAT_SHOT_CAPACITY; ++i) {
+        CombatShot *shot = &game->shots[i];
+        if (shot->ticks_left)
             continue;
-        float speed = dagger_value(game, STAT_PROJECTILE_SPEED, weapon->projectile_speed) *
+        float speed = weapon_value(game, kind, STAT_PROJECTILE_SPEED, weapon->projectile_speed) *
                       upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILE_SPEED);
-        float bounces = dagger_value(game, STAT_PROJECTILE_BOUNCES, weapon->bounces) +
+        float bounces = weapon_value(game, kind, STAT_PROJECTILE_BOUNCES, weapon->bounces) +
                         upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILE_BOUNCES);
-        float life = weapon_duration(game);
-        *dagger = (CombatDagger){.position = game->player, .speed = speed * DAGGER_WORLD_SCALE,
-                                .bounces_left = weapon->can_bounce ? (unsigned)fmaxf(0, bounces) : 0,
-                                .ticks_left = (unsigned)ceilf(life * COMBAT_HZ)};
-        dagger_set_target(game, dagger, target);
+        float life = weapon_duration(game, kind);
+        *shot = (CombatShot){.position = game->player, .speed = speed * SHOT_SPEED_SCALE, .weapon = kind,
+                             .target = COMBAT_CAPACITY,
+                             .bounces_left = weapon->can_bounce ? (unsigned)fmaxf(0, bounces) : 0,
+                             .ticks_left = (unsigned)ceilf(life * COMBAT_HZ)};
+        if (kind == WEAPON_DAGGER)
+            shot_set_target(game, shot, target);
+        else
+            shot_point_at(game, shot, target);
 #ifdef COMBAT_OFFLINE
         ++game->run_stats[RUN_STAT_PROJECTILES];
 #endif
@@ -2011,75 +2086,196 @@ static void emit_dagger(Combat *game)
     }
 }
 
-static void start_forest_volley(Combat *game)
+static void start_volley(Combat *game, CombatWeaponSlot *slot)
 {
-    const CombatWeapon *weapon = &game->character->weapon;
+    const CombatWeapon *weapon = combat_weapon(slot->kind);
     const float attack_speed = upgrades_stat(&game->upgrades, game->character, STAT_ATTACK_SPEED);
-    const float count = dagger_value(game, STAT_PROJECTILES, weapon->projectiles) +
+    const float count = weapon_value(game, slot->kind, STAT_PROJECTILES, weapon->projectiles) +
                         upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILES);
-    game->dagger_pending = (unsigned)fminf(COMBAT_DAGGER_CAPACITY, fmaxf(1, count));
-    const float burst = fmaxf(weapon->burst_time / game->dagger_pending, weapon->min_burst_interval) / attack_speed;
-    game->dagger_interval = (unsigned)fmaxf(1, ceilf(burst * COMBAT_HZ));
-    game->dagger_wait = 0;
-    game->cooldown = game->dagger_interval * game->dagger_pending +
+    slot->pending = (unsigned)fminf(COMBAT_SHOT_CAPACITY, fmaxf(1, count));
+    const float burst = fmaxf(weapon->burst_time / slot->pending, weapon->min_burst_interval) / attack_speed;
+    slot->interval = (unsigned)fmaxf(1, ceilf(burst * COMBAT_HZ));
+    slot->wait = slot->fired = 0;
+    slot->cooldown = slot->interval * slot->pending +
                      (unsigned)ceilf(weapon->end_cooldown * COMBAT_HZ / attack_speed);
 }
 
-static void advance_dagger(Combat *game, CombatDagger *dagger)
+// ProjectileBase.Set scales the hit radius by the weapon's share of the size bonus.
+static float shot_radius(const Combat *game, WeaponKind kind)
 {
-    if (!dagger->ticks_left)
-        return;
-    unsigned target = dagger->target;
-    if (!game->enemies[target].hp || game->forest_enemy_id[target] != dagger->target_id) {
-        target = dagger_target(game, dagger->position, target);
-        dagger_set_target(game, dagger, target);
-        if (!dagger->ticks_left)
-            return;
-    }
-    CombatVec delta = subtract(game->enemies[target].position, dagger->position);
-    float distance = sqrtf(length_squared(delta));
     float radius = 0.4f;
 #ifdef COMBAT_OFFLINE
-    // ProjectileBase.Set scales the hit radius by the weapon's share of the size bonus.
-    radius *= 1 + (weapon_size(game) - 1) * game->character->weapon.size_multiplier;
-#endif
-    if (distance <= radius) {
-#ifdef COMBAT_OFFLINE
-        weapon_hit(game, target);
-        if (game->enemies[target].hp)
-            combat_knock(game, target, delta, weapon_knockback(game));
+    radius *= 1 + (weapon_size(game, kind) - 1) * combat_weapon(kind)->size_multiplier;
 #else
-        combat_hit_enemy(game, target, weapon_damage(game));
+    (void)game;
+    (void)kind;
 #endif
-        if (!dagger->bounces_left) {
-            dagger->ticks_left = 0;
-            return;
-        }
-        --dagger->bounces_left;
-        dagger_set_target(game, dagger, dagger_target(game, dagger->position, target));
-    } else {
-        advance(&dagger->position, delta, fminf(1, dagger->speed / distance));
-    }
-    if (dagger->ticks_left)
-        --dagger->ticks_left;
+    return radius;
 }
 
-static void tick_forest_weapon(Combat *game)
+// ProjectileBluetooth: follows its enemy and picks another when that one dies.
+static void advance_homing(Combat *game, CombatShot *shot)
 {
-    if (!game->cooldown || !--game->cooldown)
-        start_forest_volley(game);
-    if (game->dagger_pending && (!game->dagger_wait || !--game->dagger_wait)) {
-#ifdef COMBAT_OFFLINE
-        if (game->character == &COMBAT_SIR_OOFIE)
-            swing_sword(game);
-        else
-#endif
-            emit_dagger(game);
-        --game->dagger_pending;
-        game->dagger_wait = game->dagger_interval;
+    unsigned target = shot->target;
+    const float range = combat_weapon(shot->weapon)->spawn_range * SHOT_DISTANCE_SCALE;
+    if (!game->enemies[target].hp || game->forest_enemy_id[target] != shot->target_id) {
+        target = nearest_enemy(game, shot->position, range, target);
+        shot_set_target(game, shot, target);
+        if (!shot->ticks_left)
+            return;
     }
-    for (unsigned i = 0; i < COMBAT_DAGGER_CAPACITY && game->phase == COMBAT_PLAY; ++i)
-        advance_dagger(game, &game->daggers[i]);
+    const CombatVec delta = subtract(game->enemies[target].position, shot->position);
+    const float distance = sqrtf(length_squared(delta));
+    if (distance > shot_radius(game, shot->weapon)) {
+        advance(&shot->position, delta, fminf(1, shot->speed / distance));
+        return;
+    }
+    strike(game, shot->weapon, target, delta, 1);
+    if (!shot->bounces_left) {
+        shot->ticks_left = 0;
+        return;
+    }
+    --shot->bounces_left;
+    shot_set_target(game, shot, nearest_enemy(game, shot->position, range, target));
+}
+
+// The first enemy this step's sweep touches, and how far along the step; the last one struck is passed through.
+static unsigned first_contact(const Combat *game, const CombatShot *shot, float *along)
+{
+    const float radius = shot_radius(game, shot->weapon);
+    unsigned found = COMBAT_CAPACITY;
+    float nearest = shot->speed;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!game->enemies[i].hp || (i == shot->target && game->forest_enemy_id[i] == shot->target_id))
+            continue;
+        const CombatVec delta = subtract(game->enemies[i].position, shot->position);
+        const float ahead = delta.x * shot->direction.x + delta.z * shot->direction.z;
+        const float side = length_squared(delta) - ahead * ahead;
+        if (side > radius * radius)
+            continue;
+        const float half = sqrtf(radius * radius - side), entry = fmaxf(0, ahead - half);
+        if (ahead + half < 0 || entry > nearest || (found != COMBAT_CAPACITY && entry == nearest))
+            continue;
+        found = i;
+        nearest = entry;
+    }
+    *along = found == COMBAT_CAPACITY ? shot->speed : nearest;
+    return found;
+}
+
+#ifdef COMBAT_OFFLINE
+// FireballProjectile's explosionRadius in PC units, and what ProjectileExploding.Hitscan leaves bystanders.
+static const float EXPLOSION_RADIUS = 5, EXPLOSION_SHARE = 0.75f;
+
+static void explode(Combat *game, const CombatShot *shot, unsigned struck)
+{
+    const float radius = EXPLOSION_RADIUS * SHOT_DISTANCE_SCALE * weapon_size(game, shot->weapon);
+    game->blast = shot->position;
+    game->blast_radius = radius;
+    game->blast_ticks = COMBAT_HZ / 5;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        if (game->enemies[i].hp &&
+            length_squared(subtract(game->enemies[i].position, shot->position)) <= radius * radius)
+            strike(game, shot->weapon, i, subtract(game->enemies[i].position, game->player),
+                   i == struck ? 1 : EXPLOSION_SHARE);
+}
+#endif
+
+// ProjectileBasic keeps its launch direction; a ricochet or an explosion happens on what it touches.
+static void advance_straight(Combat *game, CombatShot *shot)
+{
+    float along;
+    const unsigned hit = first_contact(game, shot, &along);
+    advance(&shot->position, shot->direction, along);
+    if (hit == COMBAT_CAPACITY)
+        return;
+#ifdef COMBAT_OFFLINE
+    if (shot->weapon == WEAPON_FIRESTAFF) {
+        explode(game, shot, hit);
+        shot->ticks_left = 0;
+        return;
+    }
+#endif
+    shot_set_target(game, shot, hit);
+    strike(game, shot->weapon, hit, shot->direction, 1);
+    if (!shot->bounces_left) {
+        shot->ticks_left = 0;
+        return;
+    }
+    --shot->bounces_left;
+    const float range = combat_weapon(shot->weapon)->spawn_range * SHOT_DISTANCE_SCALE;
+    shot_point_at(game, shot, nearest_enemy(game, shot->position, range, hit));
+}
+
+#ifdef COMBAT_OFFLINE
+static void stop_attacks(Combat *game)
+{
+    for (unsigned i = 0; i < game->weapon_count; ++i) {
+        CombatWeaponSlot *slot = &game->weapons[i];
+        *slot = (CombatWeaponSlot){.kind = slot->kind};
+    }
+}
+
+static void reset_weapons(Combat *game)
+{
+    memset(game->shots, 0, sizeof game->shots);
+    game->blast_ticks = 0;
+    stop_attacks(game);
+}
+#endif
+
+// Slots stay in the order the weapons were taken.
+static void sync_weapons(Combat *game)
+{
+    unsigned kept = 0;
+    for (unsigned i = 0; i < game->weapon_count; ++i)
+        if (game->upgrades.level[upgrade_for_weapon(game->weapons[i].kind)])
+            game->weapons[kept++] = game->weapons[i];
+    game->weapon_count = kept;
+    for (unsigned id = 0; id < UPGRADE_COUNT && game->weapon_count < UPGRADE_WEAPON_SLOTS; ++id) {
+        const int kind = upgrade_weapon((UpgradeId)id);
+        if (kind < 0 || !game->upgrades.level[id])
+            continue;
+        unsigned i = 0;
+        while (i < game->weapon_count && game->weapons[i].kind != (WeaponKind)kind)
+            ++i;
+        if (i == game->weapon_count)
+            game->weapons[game->weapon_count++] = (CombatWeaponSlot){.kind = (WeaponKind)kind};
+    }
+}
+
+static void tick_weapons(Combat *game)
+{
+    sync_weapons(game);
+    if (game->blast_ticks)
+        --game->blast_ticks;
+    for (unsigned i = 0; i < game->weapon_count; ++i) {
+        CombatWeaponSlot *slot = &game->weapons[i];
+        if (!slot->cooldown || !--slot->cooldown)
+            start_volley(game, slot);
+        if (slot->pending && (!slot->wait || !--slot->wait)) {
+#ifdef COMBAT_OFFLINE
+            if (slot->kind == WEAPON_SWORD)
+                swing_sword(game);
+            else
+#endif
+                emit_shot(game, slot->kind, slot->fired);
+            --slot->pending;
+            ++slot->fired;
+            slot->wait = slot->interval;
+        }
+    }
+    for (unsigned i = 0; i < COMBAT_SHOT_CAPACITY && game->phase == COMBAT_PLAY; ++i) {
+        CombatShot *shot = &game->shots[i];
+        if (!shot->ticks_left)
+            continue;
+        if (shot->weapon == WEAPON_DAGGER)
+            advance_homing(game, shot);
+        else
+            advance_straight(game, shot);
+        if (shot->ticks_left)
+            --shot->ticks_left;
+    }
 }
 #endif
 
@@ -2282,7 +2478,7 @@ void combat_tick(Combat *game, CombatInput input)
         return;
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active) {
-        tick_forest_weapon(game);
+        tick_weapons(game);
         return;
     }
 #endif

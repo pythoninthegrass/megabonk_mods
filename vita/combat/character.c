@@ -16,6 +16,7 @@ const CombatCharacter COMBAT_TONY_MCZOOM = {
     .fall_damage_reduction = CATALOG_OR(CONTENT_CHARACTER_TonyMcZoom_FALL_DAMAGE_REDUCTION, 1),
     .weapon = {
         .name = "Wireless Dagger",
+        .kind = WEAPON_DAGGER,
         .damage = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_DAMAGE, 9),
         .knockback = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_KNOCKBACK, 0.4f),
         .attack_duration = CATALOG_OR(CONTENT_WEAPON_BluetoothDagger_ATTACK_DURATION, 2.5f),
@@ -53,6 +54,7 @@ const CombatCharacter COMBAT_SIR_OOFIE = {
     .lifesteal = CONTENT_CHARACTER_SirOofie_LIFESTEAL,
     .weapon = {
         .name = "Sword",
+        .kind = WEAPON_SWORD,
         .damage = CONTENT_WEAPON_Sword_DAMAGE,
         .knockback = CONTENT_WEAPON_Sword_KNOCKBACK,
         .crit_chance = CONTENT_WEAPON_Sword_CRIT_CHANCE,
@@ -87,6 +89,7 @@ const CombatCharacter COMBAT_FOX = {
     .lifesteal = CONTENT_CHARACTER_Fox_LIFESTEAL,
     .weapon = {
         .name = "Firestaff",
+        .kind = WEAPON_FIRESTAFF,
         .damage = CONTENT_WEAPON_FireStaff_DAMAGE,
         .knockback = CONTENT_WEAPON_FireStaff_KNOCKBACK,
         .crit_chance = CONTENT_WEAPON_FireStaff_CRIT_CHANCE,
@@ -121,6 +124,7 @@ const CombatCharacter COMBAT_CL4NK = {
     .lifesteal = CONTENT_CHARACTER_Cl4nk_LIFESTEAL,
     .weapon = {
         .name = "Revolver",
+        .kind = WEAPON_REVOLVER,
         .damage = CONTENT_WEAPON_Revolver_DAMAGE,
         .knockback = CONTENT_WEAPON_Revolver_KNOCKBACK,
         .crit_chance = CONTENT_WEAPON_Revolver_CRIT_CHANCE,
@@ -147,6 +151,20 @@ const CombatCharacter *const COMBAT_CHARACTERS[COMBAT_CHARACTER_COUNT] = {
     [COMBAT_CHARACTER_CL4NK] = &COMBAT_CL4NK,
 };
 #endif
+
+const CombatWeapon *combat_weapon(WeaponKind kind)
+{
+#ifdef COMBAT_OFFLINE
+    static const CombatCharacter *const HOLDERS[WEAPON_COUNT] = {
+        [WEAPON_DAGGER] = &COMBAT_TONY_MCZOOM, [WEAPON_SWORD] = &COMBAT_SIR_OOFIE,
+        [WEAPON_FIRESTAFF] = &COMBAT_FOX, [WEAPON_REVOLVER] = &COMBAT_CL4NK,
+    };
+    return &HOLDERS[kind]->weapon;
+#else
+    (void)kind;
+    return &COMBAT_TONY_MCZOOM.weapon;
+#endif
+}
 
 unsigned combat_character_health(const CombatCharacter *character)
 {

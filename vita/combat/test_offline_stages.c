@@ -24,7 +24,7 @@ static void kill_boss(Combat *game)
     game->live = 1;
     game->enemies[boss].hp = 1;
     game->enemies[boss].position = (CombatVec){game->player.x + 1.0f, game->player.z};
-    game->cooldown = 0;
+    game->weapons[0].cooldown = 0;
     for (unsigned i = 0; i < COMBAT_HZ && !game->boss_defeated; ++i)
         combat_tick(game, (CombatInput){.aim = {1, 0}});
     assert(game->boss_defeated);
@@ -57,7 +57,7 @@ static void tier_two_boss_opens_a_portal_to_stage_two(void)
     game.shield = 1;
     game.silver = 3;
     game.upgrades.level[UPGRADE_REVOLVER] = 2;
-    game.upgrades.weapon_flat[STAT_DAMAGE] = 2.5f;
+    game.upgrades.weapon_flat[WEAPON_REVOLVER][STAT_DAMAGE] = 2.5f;
     game.upgrades.level[UPGRADE_TOME_DAMAGE] = 3;
     const unsigned kills = game.kills, health = game.health;
     const uint32_t seed = game.forest_seed;
@@ -73,7 +73,7 @@ static void tier_two_boss_opens_a_portal_to_stage_two(void)
     assert(!game.boss_spawned && !game.boss_defeated && !game.portal_open);
     assert(game.live == 20 && game.level == 4 && game.xp == 2 && game.kills == kills && game.health == health);
     assert(game.upgrades.level[UPGRADE_REVOLVER] == 2 && game.upgrades.level[UPGRADE_TOME_DAMAGE] == 3);
-    assert(game.upgrades.weapon_flat[STAT_DAMAGE] == 2.5f);
+    assert(game.upgrades.weapon_flat[WEAPON_REVOLVER][STAT_DAMAGE] == 2.5f);
     assert(game.character == &COMBAT_CL4NK && game.shield == 1 && game.silver == 3);
     assert(game.next_silver_tick == silver_deadline && game.run_ticks == run_ticks);
     assert(combat_stage_ticks(&game) == 540 * COMBAT_HZ);
@@ -102,7 +102,7 @@ static void tier_final_stage_boss_opens_no_portal_and_scales(void)
     game.live = 1;
     game.enemies[boss].hp = 1;
     game.enemies[boss].position = (CombatVec){game.player.x + 1.0f, game.player.z};
-    game.cooldown = 0;
+    game.weapons[0].cooldown = 0;
     combat_tick(&game, (CombatInput){.aim = {1, 0}});
     assert(game.boss_defeated && !game.portal_open && !combat_exit(&game) && game.stage == 1);
 }

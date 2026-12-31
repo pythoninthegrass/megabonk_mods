@@ -110,7 +110,7 @@ static void a_kill_counts_as_standing_still_only_without_movement(void)
         start(&COMBAT_FOX, PROGRESS_MAP_FOREST, 0);
         for (unsigned i = 0; i < 5; ++i) {
             clear_enemies();
-            game.cooldown = game.dagger_wait = 1000000;
+            game.weapons[0].cooldown = game.weapons[0].wait = 1000000;
             step((CombatInput){.move = {moving, 0}});
         }
         kill(COMBAT_ENEMY_NORMAL);
@@ -122,7 +122,7 @@ static void a_critical_hit_is_counted(void)
 {
     for (unsigned critical = 0; critical < 2; ++critical) {
         start(&COMBAT_SIR_OOFIE, PROGRESS_MAP_FOREST, 0);
-        game.upgrades.weapon_flat[STAT_CRIT_CHANCE] = critical ? 1 : -10;
+        game.upgrades.weapon_flat[game.character->weapon.kind][STAT_CRIT_CHANCE] = critical ? 1 : -10;
         game.upgrades.shrine_flat[STAT_CRIT_CHANCE] = critical ? 1 : -10;
         clear_enemies();
         game.enemies[0] = (CombatEnemy){{game.player.x + 1.0f, game.player.z}, 100000, COMBAT_ENEMY_NORMAL};
@@ -214,7 +214,7 @@ static void kills_are_counted_by_damage_source(void)
     game.enemies[0] = (CombatEnemy){{game.player.x + 30, game.player.z}, 1, COMBAT_ENEMY_NORMAL};
     game.live = 1;
     game.statuses[0] = (CombatStatus){.poison_stacks = 5, .poison_ticks = 4};
-    game.cooldown = game.dagger_wait = 1000000;
+    game.weapons[0].cooldown = game.weapons[0].wait = 1000000;
     for (unsigned i = 0; i < COMBAT_HZ && game.enemies[0].hp; ++i)
         step((CombatInput){0});
     assert(stat(RUN_STAT_POISON_KILLS) == 1 && !stat(RUN_STAT_SWORD_KILLS));
@@ -245,7 +245,7 @@ static void armor_blocks_are_counted_for_sir_oofie_only(void)
         clear_enemies();
         game.enemies[0] = (CombatEnemy){game.player, 10000000, COMBAT_ENEMY_NORMAL};
         game.live = 1;
-        game.cooldown = game.dagger_wait = 1000000;
+        game.weapons[0].cooldown = game.weapons[0].wait = 1000000;
         for (unsigned i = 0; i < 4 * COMBAT_HZ && !game.hurt; ++i)
             step((CombatInput){0});
         assert(game.hurt && (stat(RUN_STAT_KNIGHT_ARMOR_BLOCKED) > 0) == !c);

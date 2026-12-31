@@ -16,7 +16,7 @@ static void clear_enemies(void)
 static void tick(void)
 {
     clear_enemies();
-    game.cooldown = game.dagger_wait = 1000000;
+    game.weapons[0].cooldown = game.weapons[0].wait = 1000000;
     combat_tick(&game, (CombatInput){0});
 }
 
@@ -25,7 +25,7 @@ static void start_map(ProgressMap map, unsigned past_runs, uint32_t seed)
 {
     combat_start_slice(&game, seed, &COMBAT_SIR_OOFIE, map, 0);
     game.past_runs = past_runs;
-    game.cooldown = game.dagger_interval = 1000000;
+    game.weapons[0].cooldown = game.weapons[0].interval = 1000000;
     if (map == PROGRESS_MAP_GRAVEYARD) {
         game.player = game.spawner;
         assert(combat_exit(&game));

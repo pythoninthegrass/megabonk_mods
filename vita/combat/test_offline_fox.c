@@ -29,13 +29,13 @@ static void fox_run_uses_firestaff(void)
     game.live = 1;
     game.enemies[0] = (CombatEnemy){{game.player.x + 3.0f, game.player.z}, 100, COMBAT_ENEMY_NORMAL};
     combat_tick(&game, (CombatInput){.aim = {1, 0}});
-    assert(game.daggers[0].ticks_left > 0 && game.cooldown > 0);
+    assert(game.shots[0].ticks_left > 0 && game.weapons[0].cooldown > 0);
     for (unsigned i = 0; i < 120 && game.enemies[0].hp == 100; ++i)
         combat_tick(&game, (CombatInput){.aim = {1, 0}});
     assert(game.enemies[0].hp < 100);
 }
 
-static void fox_offers_never_include_the_dagger(void)
+static void fox_offers_a_weapon_it_lacks_only_as_a_new_one(void)
 {
     Combat game = {0};
     combat_start_forest_as(&game, 7, &COMBAT_FOX);
@@ -44,7 +44,8 @@ static void fox_offers_never_include_the_dagger(void)
         UpgradeOffer offers[UPGRADE_OFFERS];
         const unsigned count = upgrades_roll(&game.upgrades, &rng, 0.15f, offers);
         for (unsigned i = 0; i < count; ++i)
-            assert(offers[i].id != UPGRADE_WIRELESS_DAGGER && offers[i].id != UPGRADE_SWORD);
+            if (offers[i].id == UPGRADE_WIRELESS_DAGGER || offers[i].id == UPGRADE_SWORD)
+                assert(offers[i].rarity == RARITY_NEW && !offers[i].modifier_count);
     }
 }
 
@@ -52,5 +53,5 @@ int main(void)
 {
     fox_comes_from_catalog();
     fox_run_uses_firestaff();
-    fox_offers_never_include_the_dagger();
+    fox_offers_a_weapon_it_lacks_only_as_a_new_one();
 }

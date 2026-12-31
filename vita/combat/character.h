@@ -10,8 +10,11 @@
 #define CATALOG_OR(catalog, ...) __VA_ARGS__
 #endif
 
+typedef enum { WEAPON_DAGGER, WEAPON_SWORD, WEAPON_FIRESTAFF, WEAPON_REVOLVER, WEAPON_COUNT } WeaponKind;
+
 typedef struct {
     const char *name;
+    WeaponKind kind;
     float damage, knockback, crit_chance, proc_coefficient, attack_duration, max_duration, projectile_speed;
     float end_cooldown, burst_time, min_burst_interval, spawn_range;
     // WeaponData.maxSizeMultiplier and the attack prefab's WeaponAttack.projectileSizeMultiplier.
@@ -39,6 +42,8 @@ enum { COMBAT_CHARACTER_OOFIE, COMBAT_CHARACTER_FOX, COMBAT_CHARACTER_CL4NK, COM
 extern const CombatCharacter *const COMBAT_CHARACTERS[COMBAT_CHARACTER_COUNT];
 #endif
 
+// The stats of one weapon whoever holds it; the builds without a catalog only have the Dagger.
+const CombatWeapon *combat_weapon(WeaponKind kind);
 unsigned combat_character_health(const CombatCharacter *character);
 float combat_character_speed_scale(const CombatCharacter *character);
 

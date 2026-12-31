@@ -64,7 +64,7 @@ Run `uv run pytest tests/test_vita_offline_content.py` to check deterministic ou
 
 `task vita:offline` validates the local source snapshot and builds `.tools/vita-offline/megabonk-vita-combat.vpk` as `MBVK00009` (Megabonk Offline Preview). The VPK contains the graybox executable, placeholder LiveArea images, and the same bundled open font used by the Forest title. The catalog stays alongside the VPK. The preview writes run records and diagnostic CSVs to `ux0:data/megabonk-vita-offline/`; the desktop build writes run records under `~/.megabonk-vita-offline-progress.*`. These paths are separate from the [Forest-only title](vita-combat.md#playable-forest-graybox), benchmarks, and desktop game saves.
 
-After generating the header with `task vita:offline:content`, run `task vita:offline:desktop` to build and run the SDL2 lifecycle and sprite fixtures. Launch `.tools/offline-desktop/forest-combat` for manual play. Use Cross (Enter) to start, left stick (WASD) to move, right stick (arrow keys) to turn and tilt the camera, Q and R to turn it, Square (E) to interact, Cross (Enter) to jump during a run, and Start (Esc) to [pause](#pausing). On the title screen Start quits the app, and on the character and end screens it returns to the title. Sir Oofie uses an automatic, short-range, multi-target Sword sweep. The Sword uses its reference base damage and attack timings; sweep radius, health, traversal, and enemies use graybox units and rules.
+After generating the header with `task vita:offline:content`, run `task vita:offline:desktop` to build and run the SDL2 lifecycle and sprite fixtures. Launch `.tools/offline-desktop/forest-combat` for manual play. Use Cross (Enter) to start, left stick (WASD) to move, right stick (arrow keys) to turn and tilt the camera, Q and R to turn it, Square (E) to interact, Cross (Enter) to jump during a run, and Start (Esc) to [pause](#pausing). On the title screen Start quits the app, and on the character and end screens it returns to the title. Weapons fire on their own; see [Weapons](#weapons).
 
 ### Pausing
 
@@ -112,7 +112,7 @@ In an isolated Vita3K profile, Sir Oofie started from the character menu and wal
 
 1. In Forest Tier 1, approach the boss shrine and press Square (E). Defeating the boss completes CL4NK's quest and starts the grace period before the final swarm. There is no portal. End the run by dying after the boss kill to record the Tier 1 clear and open Tier 2.
 2. On the title screen open [Quests](#quest-screen) with Triangle (B) and claim the quest's 2 silver with Cross (Enter). Build up 14 silver for the purchase. The preview credits one silver on the first kill and then on the first kill after each 60 seconds of play, shortened by Silver Gain. These credits are banked on defeat. The preview simplifies the stock flying silver pickup and does not model the full quest or shop economy.
-3. On the title screen open [Unlocks](#unlocks) with Square (E), move to CL4NK and buy him for 14 silver with Cross (Enter). Once owned, select Forest Tier 2 and confirm with Cross (Enter). CL4NK starts with a Revolver and a 50-point shield that starts empty. He uses the preview's shared aimed-at-enemies projectile system; his full weapon effects remain open.
+3. On the title screen open [Unlocks](#unlocks) with Square (E), move to CL4NK and buy him for 14 silver with Cross (Enter). Once owned, select Forest Tier 2 and confirm with Cross (Enter). CL4NK starts with a Revolver and a 50-point shield that starts empty. The Revolver fires a burst of [straight shots](#weapons).
 4. Summon and defeat the Stage 1 boss. Press Square (E) near the opened portal to enter Stage 2. The run keeps its character, level, XP, health, shield, kills, silver and upgrade state while regenerating the map and resetting stage-local enemies, drops and boss state. Arriving as CL4NK completes the Desert quest.
 
 The pinned Windows player marks a tier victory on its last stage boss event; the game-over handler records completion. The CL4NK quest has its own Forest Stage 1 boss trigger. The shipped character asset links that quest and the Revolver, and its serialized price of 8 is multiplied by 1.75 in the shipped purchase logic. Quest rewards are claimed separately from the purchase. The [Windows runtime portal checks](development.md#custom-tier-cap) confirm the Tier 1 no-portal rule and Tier 2 Stage 1 portal; the Tier 2 Stage 2 boss opens no portal. Native `LoadNextStage` stores the live inventory, including XP, health and owned equipment, and player spawn obtains it again. Exact stock shield and HP values immediately after portal arrival have not been measured in a live transition. The Forest-only title still uses its separate terminal portal. Every stage boss and the Forest final arena use shipped health and damage; see [encounter stats](#desert-and-graveyard-encounter-stats). The [stock Tier 3 last stage](#the-tier-3-last-stage) was established from native code and a harness load, not from a played run.
@@ -193,7 +193,7 @@ Left and right pick Characters, Weapons or Tomes, up and down choose, and Cross 
 | Revolver | `a_revolver` | 9 |
 | XP Tome | `a_xpTome` | 12 |
 
-A run offers a new tome only if it is owned. The preview cannot complete `a_xpTome`, which needs pots, so the XP Tome stays locked and `a_echoShard`, which needs it at level 8, cannot be completed either. Buying the Revolver changes nothing in a run yet: CL4NK brings it regardless and a run gains no new weapons. Toggling owned content off is not implemented.
+A run offers a new tome only if it is owned. The preview cannot complete `a_xpTome`, which needs pots, so the XP Tome stays locked and `a_echoShard`, which needs it at level 8, cannot be completed either. A run offers an unowned weapon only if it is owned: the Sword and Firestaff from the start, the Revolver once bought. CL4NK brings the Revolver regardless. The screen does not sell the shop's Weapons upgrade, so the [extra weapon slots](#weapons) come only from a save that already holds it. Toggling owned content off is not implemented.
 
 ### Quests
 
@@ -282,7 +282,7 @@ The general quests are the catalog quests other than the character skin and hat 
 
 No general quest has a wholly unknown condition. The catalog links no reward to `a_challenges1` to `a_challenges4` or `a_wallHugger`, so what they unlock is unknown.
 
-Sword and fire kills follow the character: only Sir Oofie carries the Sword, and only Fox the Firestaff, whose place as Fox's weapon is not confirmed against the shipped player. The preview's only poison is Moldy Cheese's.
+Sword and fire kills follow the weapon that dealt the hit, whichever character carries it. The Firestaff's place as Fox's starting weapon is not confirmed against the shipped player. The preview's only poison is Moldy Cheese's.
 
 The stage-boss conditions do not run for the Graveyard crypt boss. Whether the pinned build counts that boss as a miniboss for `a_tacticalGlasses` has not been checked. The pinned build does not reset the `a_aura` clock when a run starts, so a run quit without damage carries its time into the next one; the preview counts each run alone.
 
@@ -366,6 +366,35 @@ The formulas come from the pinned build's GameAssembly. The method names give th
 | Falling | Armor, evasion and shield apply, and the fall alone never takes the last health point. | `PlayerHealth.OnPlayerLanded` |
 
 The Health, Shield, Evasion and Regeneration tomes change these stats. A shield tome raises the ceiling only; the recharge fills it.
+
+### Weapons
+
+A run has two weapon slots, or four with two levels of the shop's Weapons upgrade (`InventoryUtility.GetNumAvailableWeaponSlots`). While a slot is free, level-up offers include owned weapons the run does not hold, marked `NEW`. A new weapon takes the next slot and keeps its own cooldown, and its upgrades change that weapon only. With more than one weapon, the HUD lists them with their levels at the bottom left; the top line still names the character's starting weapon.
+
+A volley fires `max(1, weapon projectiles + player projectiles)` shots, one every `max(burstTime / count, minBurstInterval) / attack speed` seconds, then waits `endCooldown / attack speed` (`WeaponUtility.GetAttackQuantity`, `GetBurstInterval`, `GetWeaponCooldown`). Hits use the [offensive stats](#offensive-stats).
+
+| Weapon | Preview behavior | Pinned build source |
+| --- | --- | --- |
+| Sword | Each swing hits every enemy once within 5.25 PC units, times size, of a point 2.5 units toward the nearest enemy. | `ProjectileMelee.TryInit`, `CheckZone` |
+| Firestaff | A fireball flies at the target and explodes on the first enemy it touches: 5 PC units times size, full damage to the enemy struck and 0.75 to the others. It applies no Burn. | `ProjectileExploding.TryInit`, `CheckCollision`, `Hitscan` |
+| Revolver | A burst of straight shots, each aimed once when it leaves. A shot stops on its first enemy unless bounces are added. A shot with no enemy in range is skipped. | `ProjectileBasic.TryInit`, `WeaponAttack.SpawnProjectile` |
+| Wireless Dagger | Homes on its target and bounces to another enemy. A shot with no enemy in range is skipped. | `ProjectileBluetooth.TryInit`, `StepMovement`, `HitTarget` |
+
+The first shot of a volley aims at the nearest enemy, and three in four of the later ones pick a random enemy in range (`EnemyTargeting.GetEnemy`).
+
+The Burn conclusion comes from static analysis of the pinned build (Steam build 21750826), not from a run: the Firestaff's projectile calls only the damage functions, no weapon path other than the Aura, laser and poison flask reaches `Enemy.AddDebuff`, and the stock description reads "Shoots fireballs that explode on impact".
+
+The preview differs from the pinned build as follows:
+
+- The Wireless Dagger is offered from the start. The PC locks it behind a quest that needs the Lightning Staff, which the preview lacks.
+- The Sword turns to the nearest enemy; the PC swings the way the character faces.
+- The first target is the nearest enemy; the PC's default targeting mode scores enemies.
+- Shots pass through terrain and walls, so a fireball only explodes on an enemy. An enemy's hit allowance is 0.4 world units.
+- The final arena does not lengthen weapon range.
+
+On the host (Apple M4 Max, `-O2`), `test_offline_weapon_stress.c` runs four weapons against 240 enemies for 3,600 ticks. A simulation tick averaged 0.004 to 0.005 ms and the worst was 0.090 ms. The enemies are packed around the player, so at most seven shots were in flight. This is no measure of frame time or of the Vita.
+
+A run in patched Vita3K (scratch profile, `COMBAT_HARNESS=ON` build, graybox) started Sir Oofie from the character screen, took the Wireless Dagger from a level-up with controller input, and showed both weapons listed, the Sword's ring and Dagger shots in flight. The harness made the player invulnerable and moved them to open ground, so the run is assisted.
 
 ### Offensive stats
 
@@ -624,7 +653,7 @@ The Vita world is smaller than the PC's, so positions scale by the player's heig
 
 The right stick is the look stick (desktop arrow keys): X turns the view and Y tilts it, with stick up looking up, at 120 and 90 degrees per second at full deflection. L and R also turn the camera at 120 degrees per second (desktop Q and R), and the stick and the shoulder buttons add together up to that rate. Pitch is clamped to -40 to 75 degrees, the PC range, and the head stays at the screen center at every pitch. The yaw and pitch live in the view, not in the simulation: the view stores pitch as an offset from the 20 degree start value, so a zeroed view starts at 20. The move stick is rotated by the yaw before the simulation tick, which is the identity at yaw 0. Yaw and pitch both reset when a run starts, and a harness teleport resets the pitch, as the game's own teleport sets it to 20.
 
-The right stick no longer aims. The weapons that fire along the aim vector, Sir Oofie's sword swing and Tony's hit scan, aim at the nearest live enemy within their own reach (the swing distance plus its radius, and 13 world units), the lowest enemy slot on a tie. With no enemy in reach the aim vector the simulation holds is the last nonzero move direction in world space. The dagger weapons keep their own nearest-target rule, and the benchmark keeps the stick aim. The PC's opt-in manual aim for the sniper is not modeled. Movement, hitboxes, ranges and spawning are unchanged by the camera, and `test_forest_play.c` compares a run with and without tilt input.
+The right stick no longer aims. The weapons that fire along the aim vector, the Sword swing and Tony's hit scan, aim at the nearest live enemy within their own reach (the swing distance plus its radius, and 13 world units), the lowest enemy slot on a tie. With no enemy in reach the aim vector the simulation holds is the last nonzero move direction in world space. The projectile weapons [pick their own targets](#weapons), and the benchmark keeps the stick aim. The PC's opt-in manual aim for the sniper is not modeled. Movement, hitboxes, ranges and spawning are unchanged by the camera, and `test_forest_play.c` compares a run with and without tilt input.
 
 The ground and forest walls are clipped against the near plane, boxes keep their six vertices per face, and billboards sort far to near. A sprite draws as a camera-facing quad scaled by its projected depth.
 

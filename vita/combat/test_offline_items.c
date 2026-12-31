@@ -113,7 +113,7 @@ static void spiky_shield_returns_damage(void)
         game.enemies[0] = (CombatEnemy){.position = game.player, .hp = 100000, .kind = COMBAT_ENEMY_NORMAL};
         game.live = 1;
         game.hit_cooldown = 0;
-        game.cooldown = 1000;
+        game.weapons[0].cooldown = 1000;
         game.shot_ticks = 0;
         const float health = game.health + game.shield;
         combat_tick(&game, (CombatInput){0});
@@ -194,7 +194,7 @@ static void giant_fork_megacrits(void)
     game.enemies[0] = (CombatEnemy){.hp = 100000, .kind = COMBAT_ENEMY_NORMAL,
                                     .position = {game.player.x + 1.0f, game.player.z}};
     game.live = 1;
-    game.cooldown = 0;
+    game.weapons[0].cooldown = 0;
     for (unsigned i = 0; i < COMBAT_HZ && game.enemies[0].hp == 100000; ++i)
         combat_tick(&game, (CombatInput){.aim = {1, 0}});
     const float crit_damage = game.character->weapon.damage * stat(STAT_DAMAGE) * 2 * 5.2f;

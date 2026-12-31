@@ -34,7 +34,7 @@ static void place(Combat *game, unsigned slot, float dx, float dz, unsigned hp)
 static void sword_aims_at_the_nearest_enemy_whatever_the_input(void)
 {
     Combat game = sword_game();
-    place(&game, 0, -1.2f, 0, 30);
+    place(&game, 0, 0, -1.2f, 30);
     place(&game, 1, 0, 0.9f, 30);
     combat_tick(&game, (CombatInput){.aim = {1, 0}});
     assert(game.aim.x == 0 && game.aim.z == 1);
@@ -97,11 +97,11 @@ int main(void)
     assert(game.enemies[0].hp == 19);
     assert(game.enemies[1].hp == 19);
     assert(game.enemies[2].hp == 30);
-    assert(game.cooldown == 75);
+    assert(game.weapons[0].cooldown == 75);
     assert(game.shot_ticks == 30);
 
     combat_tick(&game, input);
     assert(game.enemies[0].hp == 19);
-    assert(game.cooldown == 74);
+    assert(game.weapons[0].cooldown == 74);
     assert(game.shot_ticks == 29);
 }

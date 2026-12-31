@@ -30,6 +30,8 @@ typedef enum {
 
 enum { UPGRADE_OFFERS = 3, UPGRADE_WEAPON_MODIFIERS = 4, UPGRADE_WEAPON_MAX_LEVEL = 40,
        UPGRADE_TOME_MAX_LEVEL = 99, UPGRADE_TOME_SLOTS = 2 };
+// InventoryUtility: two weapon slots, raised by the shop's Weapons upgrade to at most four.
+enum { UPGRADE_WEAPON_BASE_SLOTS = 2, UPGRADE_WEAPON_SLOTS = 4 };
 
 typedef struct {
     UpgradeId id;
@@ -41,7 +43,8 @@ typedef struct {
 typedef struct {
     unsigned level[UPGRADE_COUNT];
     float tome_total[UPGRADE_COUNT];
-    float weapon_flat[STAT_COUNT], weapon_addition[STAT_COUNT];
+    float weapon_flat[WEAPON_COUNT][STAT_COUNT], weapon_addition[WEAPON_COUNT][STAT_COUNT];
+    unsigned weapon_slots;
 #ifdef COMBAT_OFFLINE
     // PlayerXp.level, which starts at 0 and drives the character passive.
     unsigned pc_level;
@@ -62,6 +65,9 @@ typedef struct { uint32_t state; } UpgradeRng;
 
 const char *upgrade_name(UpgradeId id);
 bool upgrade_is_tome(UpgradeId id);
+// The weapon an upgrade levels, or -1 for a tome.
+int upgrade_weapon(UpgradeId id);
+UpgradeId upgrade_for_weapon(WeaponKind kind);
 void upgrades_init(UpgradeState *state);
 float upgrades_rng_unit(UpgradeRng *rng);
 unsigned upgrades_rng_below(UpgradeRng *rng, unsigned limit);

@@ -23,7 +23,8 @@ static inline void defeat_slot(Combat *game, unsigned slot)
     game->live = 1;
     game->enemies[slot].hp = 1;
     game->enemies[slot].position = (CombatVec){game->player.x + 1.0f, game->player.z};
-    game->cooldown = 0;
+    for (unsigned i = 0; i < game->weapon_count; ++i)
+        game->weapons[i].cooldown = game->weapons[i].pending = 0;
     for (unsigned i = 0; i < COMBAT_HZ && game->enemies[slot].hp; ++i)
         combat_tick(game, (CombatInput){.aim = {1, 0}});
     assert(!game->enemies[slot].hp);
