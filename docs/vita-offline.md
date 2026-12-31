@@ -12,7 +12,7 @@ The local output indexes data rows by their source IDs and includes quest predic
 
 | Reference content | Data inventory |
 | --- | --- |
-| Forest and Desert | Three generated stages each. Tiers 1–3 select one through three stages; the preceding clear opens the next tier. Desert runs on [the stock heightmap terrain](#the-desert-terrain-in-the-preview), drawn untextured in a sand palette with a haze sky. |
+| Forest and Desert | Three generated stages each. Tiers 1–3 select one through three stages; the preceding clear opens the next tier. Desert runs on [the stock heightmap terrain](#the-desert-terrain-in-the-preview), with optional sand and water art and a haze sky. |
 | Graveyard | One generated 16-minute stage, with Tier 3 enemy scaling and the crypt fight. |
 | Characters and weapons | 21 character records and 30 weapon records, including quest-gated and starter content. |
 | Tomes and items | 23 enabled tomes plus 3 disabled; 87 item records, 86 in the ordinary pool. |
@@ -670,7 +670,13 @@ A Desert run generates the heightfield from its run seed and stage, so each stag
 | Encounters | Stock x and z, moved only as far as needed to reach them. | See [encounter placement](#encounter-placement). |
 | Camera | Pulled toward the player's head when ground is between them, with a 1 PC unit clearance. | Stands in for the PC's sphere cast; the clearance is an estimate. |
 
-The mesh is drawn in blocks of 16 by 16 cells: every vertex next to the player, then every second, fourth and eighth with distance, with block edges joined so no gap opens. Cells are shaded by slope. Sprites are drawn after the ground, so a hill does not hide an actor behind it. Stock props, water, trees and textures are not drawn.
+The mesh is drawn in blocks of 16 by 16 cells: every vertex next to the player, then every second, fourth and eighth with distance, with block edges joined so no gap opens. Without the optional surface atlas, cells are shaded by slope. With it, the terrain renderer samples `SandNew` from the pinned PC game's `m_1_TerrainDesert` material. Where the mesh dips below PC height 6, the render triangles meet a flat surface colored from `WaterDesert`. Terrain collision and movement follow the original heightfield.
+
+The preview uses three sand repeats per terrain block, approximating the PC material's recorded base scale of 0.04. It uses the same sand across stages, with an opaque, static water color and no PC triplanar side-rock blend, ripples, transparency, or foam. Water covers low parts of the rendered mesh inside the map. Props and trees are not drawn yet. Sprites draw after the ground, so hills can still fail to hide actors behind them.
+
+To add the surface, [stage your art manifest](#stage-the-manifest-and-pngs), then run `uv run python scripts/stage_vita_desert_surface.py "$stage"` before copying the directory to `ux0:data/megabonk/art/`. Use `--data-dir` to point the script at a different `Megabonk_Data` directory. It adds `DesertSurface.png` and replaces the `surface.desert` entry in the staged manifest. Keep the stage in `.tools/`; the VPK does not include the derived image.
+
+In patched Vita3K, assisted Desert Tier 1 Stage 1 captures at seed `424242` showed textured sand at spawn and water filling the basin at preview position `(-28.97, 77.24)`. The same shoreline pose without the atlas showed the original slope shading. Each sampled frame used one textured surface batch: 8,952 vertices at spawn and 11,979 at the shoreline, including 1,248 water vertices. The atlas took 768 KiB of resident texture memory in the guest. These are surface submissions, separate from the [billboard budget](#sprite-draw-budget); hardware is unmeasured.
 
 Frame times come from the run's own `run-metrics.csv` in Vita3K (isolated profile, `COMBAT_HARNESS=ON` build, harness-loaded and invulnerable, so assisted), with the player walking and the camera turning and tilting. Each row is about 90 s; at most 60 enemies were live, under the [handheld benchmark](vita-combat.md)'s 96. Vita3K timing says nothing about hardware timing, which is unmeasured, as is the time the Vita takes to generate a map.
 

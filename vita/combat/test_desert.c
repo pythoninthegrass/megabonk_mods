@@ -1,4 +1,5 @@
 #include "desert.h"
+#include "desert_surface.h"
 
 #include <assert.h>
 #include <math.h>
@@ -57,11 +58,30 @@ static void heights_apply_the_curve_and_the_stage_scale(void)
     }
 }
 
+static void shoreline_splits_the_triangle_and_raises_only_the_water(void)
+{
+    const DesertSurfacePoint ground[] = {{0, 1, 0}, {2, 3, 0}, {0, 3, 2}};
+    DesertSurfacePoint shore[4];
+    assert(desert_shore_polygon(ground, 2, false, shore) == 4);
+    assert(shore[0].x == 1 && shore[0].y == 2 && shore[0].z == 0);
+    assert(shore[1].x == 2 && shore[1].y == 3 && shore[1].z == 0);
+    assert(shore[3].x == 0 && shore[3].y == 2 && shore[3].z == 1);
+    assert(desert_shore_polygon(ground, 2, true, shore) == 3);
+    assert(shore[0].x == 0 && shore[0].y == 2 && shore[0].z == 0);
+    assert(shore[1].x == 1 && shore[1].y == 2 && shore[1].z == 0);
+    assert(shore[2].x == 0 && shore[2].y == 2 && shore[2].z == 1);
+    assert(desert_shore_polygon(ground, 1, true, shore) == 0);
+    assert(desert_shore_polygon(ground, 1, false, shore) == 3);
+    assert(desert_shore_polygon(ground, 3, true, shore) == 3);
+    assert(desert_shore_polygon(ground, 3, false, shore) == 0);
+}
+
 int main(void)
 {
     perlin_is_flat_on_the_lattice_and_mirrors_and_repeats();
     curve_passes_through_its_keys_and_clamps_outside_them();
     noise_spans_zero_to_one_and_follows_the_seed_and_stage();
     heights_apply_the_curve_and_the_stage_scale();
+    shoreline_splits_the_triangle_and_raises_only_the_water();
     return 0;
 }

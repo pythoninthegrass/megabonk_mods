@@ -44,7 +44,17 @@ typedef vita2d_color_vertex Vertex;
 #define CLAIM "Triangle"
 #endif
 
+#ifdef COMBAT_OFFLINE
+#include "desert_surface.h"
+typedef DesertSurfacePoint Point;
+#ifdef COMBAT_DESKTOP
+typedef SDL_Vertex SurfaceVertex;
+#else
+typedef vita2d_texture_vertex SurfaceVertex;
+#endif
+#else
 typedef struct { float x, y, z; } Point;
+#endif
 #ifdef COMBAT_OFFLINE
 static const MapPalette *game_palette(const Combat *game)
 {
@@ -65,7 +75,7 @@ static const MapPalette *game_palette(const Combat *game)
 
 typedef struct {
     Vertex *vertices;
-    unsigned count;
+    unsigned count, capacity;
     float zoom;
     CombatVec center;
     bool overflow;
@@ -86,7 +96,11 @@ typedef enum {
     SPRITE_NORMAL, SPRITE_BOSS, SPRITE_GHOST, SPRITE_GREATER_GHOST, SPRITE_PURPLE_GHOST, SPRITE_RED_GHOST,
     SPRITE_XP, SPRITE_DAGGER, SPRITE_PORTAL, SPRITE_FINAL_PORTAL, SPRITE_TREE,
     SPRITE_SWORD, SPRITE_REVOLVER, SPRITE_FIRESTAFF, SPRITE_SKELETON_KING, SPRITE_GHOSTHAM, SPRITE_MUMMY, SPRITE_SCORPION,
-    SPRITE_ZOMBIE, SPRITE_HEAD, SPRITE_SKELETON, SPRITE_GHOUL, SPRITE_SKELETON_ARMORED, SPRITE_COUNT,
+    SPRITE_ZOMBIE, SPRITE_HEAD, SPRITE_SKELETON, SPRITE_GHOUL, SPRITE_SKELETON_ARMORED,
+#ifdef COMBAT_OFFLINE
+    SPRITE_DESERT_SURFACE,
+#endif
+    SPRITE_COUNT,
 } SpriteSlot;
 
 static const char *const sprite_names[SPRITE_COUNT] = {
@@ -117,6 +131,9 @@ static const char *const sprite_names[SPRITE_COUNT] = {
     [SPRITE_SKELETON] = "enemy.skeleton",
     [SPRITE_GHOUL] = "enemy.ghoul",
     [SPRITE_SKELETON_ARMORED] = "enemy.skeleton_armored",
+#ifdef COMBAT_OFFLINE
+    [SPRITE_DESERT_SURFACE] = "surface.desert",
+#endif
 };
 
 static const SpriteSlot enemy_sprites[] = {
@@ -182,6 +199,7 @@ static const unsigned char sprite_maps[SPRITE_COUNT] = {
     [SPRITE_SKELETON] = ON_GRAVEYARD,
     [SPRITE_GHOUL] = ON_GRAVEYARD,
     [SPRITE_SKELETON_ARMORED] = ON_GRAVEYARD,
+    [SPRITE_DESERT_SURFACE] = ON_DESERT,
 };
 #endif
 
@@ -212,6 +230,7 @@ enum {
     DESERT_BLOCK = 16,
     DESERT_BLOCKS = (DESERT_SIDE - 1) / DESERT_BLOCK,
     DESERT_GROUND_VERTICES = 48000,
+    DESERT_ATLAS_WIDTH = 384, DESERT_ATLAS_HEIGHT = 400,
 #else
     CLIP_VERTICES = 0,
     DESERT_GROUND_VERTICES = 0,
@@ -225,6 +244,11 @@ _Static_assert(SCENE_VERTEX_BOUND <= MAX_VERTICES, "scene exceeds vertex storage
 _Static_assert(FOREST_VERTEX_BOUND <= MAX_VERTICES, "Forest scene exceeds vertex storage");
 #ifndef COMBAT_DESKTOP
 _Static_assert(MAX_VERTICES * sizeof(Vertex) < VITA2D_POOL_BYTES, "vertices exceed GXM pool");
+#ifdef COMBAT_OFFLINE
+_Static_assert((MAX_VERTICES - DESERT_GROUND_VERTICES) * sizeof(Vertex) +
+               DESERT_GROUND_VERTICES * sizeof(SurfaceVertex) < VITA2D_POOL_BYTES,
+               "textured terrain and world vertices exceed GXM pool");
+#endif
 #endif
 static const unsigned ink = 0xff24201a, paper = 0xffececde, accent = 0xff9bde81;
 
@@ -632,53 +656,65 @@ static void vertex(Scene *scene, Point p, unsigned color)
 }
 
 #ifdef COMBAT_OFFLINE
-typedef struct { float side, rise, depth; } ViewPoint;
+typedef struct { float side, rise, depth, u, v; } ViewPoint;
 
 static ViewPoint view_point(const CameraPose *pose, Point p)
 {
     const CameraVec d = {p.x - pose->eye.x, p.y - pose->eye.y, p.z - pose->eye.z};
     return (ViewPoint){
-        d.x * pose->right.x + d.y * pose->right.y + d.z * pose->right.z,
-        d.x * pose->up.x + d.y * pose->up.y + d.z * pose->up.z,
-        d.x * pose->forward.x + d.y * pose->forward.y + d.z * pose->forward.z,
+        .side = d.x * pose->right.x + d.y * pose->right.y + d.z * pose->right.z,
+        .rise = d.x * pose->up.x + d.y * pose->up.y + d.z * pose->up.z,
+        .depth = d.x * pose->forward.x + d.y * pose->forward.y + d.z * pose->forward.z,
     };
 }
 
-static void view_vertex(Scene *scene, ViewPoint p, unsigned color)
+static Vertex project_view_vertex(const CameraPose *pose, ViewPoint p, unsigned color)
 {
-    const float depth = p.depth < scene->pose.near ? scene->pose.near : p.depth;
+    const float depth = p.depth < pose->near ? pose->near : p.depth;
     float z = 0.95f - depth / 120.0f;
-    scene->vertices[scene->count++] = (Vertex){
-        CAMERA_WIDTH / 2.0f + p.side / depth * scene->pose.focal,
-        CAMERA_HEIGHT / 2.0f - p.rise / depth * scene->pose.focal,
+    return (Vertex){
+        CAMERA_WIDTH / 2.0f + p.side / depth * pose->focal,
+        CAMERA_HEIGHT / 2.0f - p.rise / depth * pose->focal,
         z < 0.05f ? 0.05f : z,
         color,
     };
 }
 
+static void view_vertex(Scene *scene, ViewPoint p, unsigned color)
+{
+    scene->vertices[scene->count++] = project_view_vertex(&scene->pose, p, color);
+}
+
 static ViewPoint near_crossing(ViewPoint a, ViewPoint b, float near)
 {
     const float t = (near - a.depth) / (b.depth - a.depth);
-    return (ViewPoint){a.side + (b.side - a.side) * t, a.rise + (b.rise - a.rise) * t, near};
+    return (ViewPoint){a.side + (b.side - a.side) * t, a.rise + (b.rise - a.rise) * t, near,
+                       a.u + (b.u - a.u) * t, a.v + (b.v - a.v) * t};
+}
+
+static unsigned clip_near(const ViewPoint *polygon, unsigned count, float near, ViewPoint clipped[6])
+{
+    unsigned size = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        const ViewPoint current = polygon[i], next = polygon[(i + 1) % count];
+        const bool inside = current.depth >= near, next_inside = next.depth >= near;
+        if (inside)
+            clipped[size++] = current;
+        if (inside != next_inside)
+            clipped[size++] = near_crossing(current, next, near);
+    }
+    return size;
 }
 
 // Clipped quads emit a variable triangle fan; unclipped quads always emit six vertices so box blocks keep their size.
 static void quad_perspective(Scene *scene, const Point corners[4], unsigned color)
 {
-    ViewPoint polygon[4], clipped[5];
+    ViewPoint polygon[4], clipped[6];
     for (unsigned i = 0; i < 4; ++i)
         polygon[i] = view_point(&scene->pose, corners[i]);
     const float near = scene->pose.near;
-    unsigned count = 0;
     if (scene->clip) {
-        for (unsigned i = 0; i < 4; ++i) {
-            const ViewPoint current = polygon[i], next = polygon[(i + 1) % 4];
-            const bool inside = current.depth >= near, next_inside = next.depth >= near;
-            if (inside)
-                clipped[count++] = current;
-            if (inside != next_inside)
-                clipped[count++] = near_crossing(current, next, near);
-        }
+        const unsigned count = clip_near(polygon, 4, near, clipped);
         if (count < 3)
             return;
         for (unsigned i = 1; i + 1 < count; ++i) {
@@ -708,7 +744,7 @@ static void quad(Scene *scene, Point a, Point b, Point c, Point d, unsigned colo
 #else
     const unsigned limit = QUAD_VERTICES;
 #endif
-    if (scene->count > MAX_VERTICES - limit) {
+    if (scene->count > scene->capacity || scene->capacity - scene->count < limit) {
         scene->overflow = true;
         return;
     }
@@ -793,6 +829,95 @@ typedef struct {
     float distance;
 } DesertBlock;
 
+typedef struct {
+    unsigned count, water_count;
+    bool overflow;
+} SurfaceBatch;
+
+static SurfaceVertex surface_vertices[DESERT_GROUND_VERTICES];
+
+static void surface_vertex(SurfaceBatch *batch, const CameraPose *pose, ViewPoint p)
+{
+    const Vertex screen = project_view_vertex(pose, p, 0);
+#ifdef COMBAT_DESKTOP
+    surface_vertices[batch->count++] = (SDL_Vertex){{screen.x, screen.y}, {255, 255, 255, 255}, {p.u, p.v}};
+#else
+    surface_vertices[batch->count++] = (SurfaceVertex){screen.x, screen.y, screen.z, p.u, p.v};
+#endif
+}
+
+static void surface_polygon(SurfaceBatch *batch, const CameraPose *pose, const Point *points, unsigned count,
+                            float left, float top, float span, bool water)
+{
+    ViewPoint polygon[4], clipped[6];
+    for (unsigned i = 0; i < count; ++i) {
+        polygon[i] = view_point(pose, points[i]);
+        const float u = fminf(1, fmaxf(0, (points[i].x - left) / span));
+        const float v = fminf(1, fmaxf(0, (points[i].z - top) / span));
+        // One block spans the three sand repeats; the atlas's last 16 rows hold the water swatch.
+        polygon[i].u = water ? 0.5f : (0.5f + (DESERT_ATLAS_WIDTH - 1) * u) / DESERT_ATLAS_WIDTH;
+        const float water_row = (DESERT_ATLAS_WIDTH + DESERT_ATLAS_HEIGHT) / 2.0f;
+        polygon[i].v = (0.5f + (water ? water_row : (DESERT_ATLAS_WIDTH - 1) * v)) / DESERT_ATLAS_HEIGHT;
+    }
+    count = clip_near(polygon, count, pose->near, clipped);
+    if (count < 3)
+        return;
+    const unsigned added = 3 * (count - 2);
+    if (added > DESERT_GROUND_VERTICES - batch->count) {
+        batch->overflow = true;
+        return;
+    }
+    for (unsigned i = 1; i + 1 < count; ++i) {
+        surface_vertex(batch, pose, clipped[0]);
+        surface_vertex(batch, pose, clipped[i]);
+        surface_vertex(batch, pose, clipped[i + 1]);
+    }
+    if (water)
+        batch->water_count += added;
+}
+
+static void desert_surface_cell(SurfaceBatch *batch, const CameraPose *pose, const Point corners[4],
+                                float left, float top, float span)
+{
+    const float waterline = 6 / CAMERA_PC_UNITS_PER_WORLD;
+    const Point triangles[2][3] = {{corners[0], corners[1], corners[2]}, {corners[0], corners[2], corners[3]}};
+    for (unsigned i = 0; i < 2; ++i) {
+        Point shore[4];
+        unsigned count = desert_shore_polygon(triangles[i], waterline, false, shore);
+        surface_polygon(batch, pose, shore, count, left, top, span, false);
+        count = desert_shore_polygon(triangles[i], waterline, true, shore);
+        surface_polygon(batch, pose, shore, count, left, top, span, true);
+    }
+}
+
+static bool draw_desert_surface(const RenderSprite *atlas, const SurfaceBatch *batch)
+{
+    if (batch->overflow || !batch->count)
+        return false;
+#ifdef COMBAT_DESKTOP
+    if (SDL_RenderGeometry(desktop_renderer, atlas->texture, surface_vertices, batch->count, NULL, 0) != 0)
+        return false;
+#else
+    const size_t bytes = batch->count * sizeof(SurfaceVertex);
+    SurfaceVertex *vertices = vita2d_pool_memalign(bytes, 16);
+    if (!vertices)
+        return false;
+    memcpy(vertices, surface_vertices, bytes);
+    vita2d_draw_array_textured(atlas->texture, SCE_GXM_PRIMITIVE_TRIANGLES, vertices, batch->count, 0xffffffff);
+#endif
+#ifdef COMBAT_HARNESS
+    static unsigned peak, water_peak;
+    if (batch->count > peak || batch->water_count > water_peak) {
+        if (batch->count > peak)
+            peak = batch->count;
+        if (batch->water_count > water_peak)
+            water_peak = batch->water_count;
+        sprite_log("desert surface: 1 batch, %u vertices (%u water)\n", batch->count, batch->water_count);
+    }
+#endif
+    return true;
+}
+
 // Full detail around the player, halving with distance from the block's nearest point.
 static int desert_stride(const DesertMap *map, CombatVec player, int block_column, int block_row)
 {
@@ -837,10 +962,13 @@ static unsigned desert_color(const Scene *scene, Point a, Point b, Point c, Poin
                  (unsigned)(140 + 115 * fmaxf(0, fminf(1, lit))));
 }
 
-static void desert_block_ground(Scene *scene, const DesertBlock *block, const int neighbors[4])
+static void desert_block_ground(Scene *scene, const DesertBlock *block, const int neighbors[4], SurfaceBatch *batch)
 {
     const DesertMap *map = scene->desert;
     const int stride = block->stride, cells = DESERT_BLOCK / stride;
+    const float left = desert_column_x(map, block->column * DESERT_BLOCK);
+    const float top = desert_row_z(map, block->row * DESERT_BLOCK);
+    const float span = desert_column_x(map, (block->column + 1) * DESERT_BLOCK) - left;
     // Cells are emitted far to near along the view, for renderers without a depth test.
     const bool by_row = fabsf(scene->pose.forward.z) >= fabsf(scene->pose.forward.x);
     for (int i = 0; i < cells; ++i) {
@@ -855,8 +983,11 @@ static void desert_block_ground(Scene *scene, const DesertBlock *block, const in
                 corners[k] = desert_vertex(map, block, neighbors, c, r);
             }
             // The first and third corners are the mesh's own diagonal.
-            quad(scene, corners[0], corners[1], corners[2], corners[3],
-                 desert_color(scene, corners[0], corners[1], corners[2], corners[3], column, row, stride));
+            if (batch)
+                desert_surface_cell(batch, &scene->pose, corners, left, top, span);
+            else
+                quad(scene, corners[0], corners[1], corners[2], corners[3],
+                     desert_color(scene, corners[0], corners[1], corners[2], corners[3], column, row, stride));
         }
     }
 }
@@ -890,7 +1021,7 @@ static int compare_block_distance(const void *a, const void *b)
     return (left->distance < right->distance) - (left->distance > right->distance);
 }
 
-static void desert_ground(Scene *scene, CombatVec player)
+static void desert_ground(Scene *scene, CombatVec player, SurfaceBatch *batch)
 {
     static DesertBlock blocks[DESERT_BLOCKS * DESERT_BLOCKS];
     const DesertMap *map = scene->desert;
@@ -913,7 +1044,7 @@ static void desert_ground(Scene *scene, CombatVec player)
             if (column >= 0 && column < DESERT_BLOCKS && row >= 0 && row < DESERT_BLOCKS)
                 neighbors[side] = desert_stride(map, player, column, row);
         }
-        desert_block_ground(scene, &blocks[i], neighbors);
+        desert_block_ground(scene, &blocks[i], neighbors, batch);
     }
 }
 #endif
@@ -1136,16 +1267,10 @@ static bool draw_world(const Combat *game, const CombatView *view)
     static Vertex vertices[MAX_VERTICES];
 #endif
     Scene scene = {
-#ifdef COMBAT_DESKTOP
-        .vertices = vertices,
-#else
-        .vertices = vita2d_pool_memalign(MAX_VERTICES * sizeof(Vertex), 16),
-#endif
+        .capacity = MAX_VERTICES,
         .zoom = game->benchmark ? 10.5f : 23,
         .center = game->player,
     };
-    if (!scene.vertices)
-        return false;
 #ifdef COMBAT_FOREST_RUN
     if (game->forest_active)
         scene.camera_height = forest_surface(&game->forest, game->player.x, game->player.z);
@@ -1164,9 +1289,29 @@ static bool draw_world(const Combat *game, const CombatView *view)
     (void)view;
 #endif
 #ifdef COMBAT_OFFLINE
+    bool textured_ground = false;
+    const RenderSprite *atlas = &sprites[SPRITE_DESERT_SURFACE];
+    if (scene.desert && scene.perspective && atlas->texture &&
+        atlas->width == DESERT_ATLAS_WIDTH && atlas->height == DESERT_ATLAS_HEIGHT) {
+        SurfaceBatch batch = {0};
+        desert_ground(&scene, game->player, &batch);
+        textured_ground = draw_desert_surface(atlas, &batch);
+        if (textured_ground)
+            scene.capacity -= DESERT_GROUND_VERTICES;
+    }
+#endif
+#ifdef COMBAT_DESKTOP
+    scene.vertices = vertices;
+#else
+    scene.vertices = vita2d_pool_memalign(scene.capacity * sizeof(Vertex), 16);
+#endif
+    if (!scene.vertices)
+        return false;
+#ifdef COMBAT_OFFLINE
     if (scene.desert) {
         scene.palette = game_palette(game);
-        desert_ground(&scene, game->player);
+        if (!textured_ground)
+            desert_ground(&scene, game->player, NULL);
     } else
 #endif
 #ifdef COMBAT_FOREST_RUN

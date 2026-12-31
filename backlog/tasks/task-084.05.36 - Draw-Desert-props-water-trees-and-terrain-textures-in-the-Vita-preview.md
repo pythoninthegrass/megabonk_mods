@@ -1,9 +1,10 @@
 ---
 id: TASK-084.05.36
 title: Draw Desert props, water, trees and terrain textures in the Vita preview
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-29T06:30:22Z'
+updated_date: '2026-12-31T16:37:19Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -39,3 +40,18 @@ Desert uses the stock heightmap terrain but shades it by slope only: stock props
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+Approved sequence:
+1. TASK-084.05.36.01: draw sand and water using the existing Desert terrain, stage assets from the local PC install, preserve slope shading without art, and verify surface draw cost in patched Vita3K.
+2. TASK-084.05.36.02: identify stock Desert scenery and confirm how placement relates to stage and terrain seed. Generate local billboards, preserve the graybox fallback, and measure actual sprite submissions against the documented budget.
+3. Keep derived files out of Git and the VPK. Record terrain and water rendering cost separately from sprite counts. Close the parent only after both children are verified.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Initial survey: existing terrain uses projected, slope-colored quads; the optional world-art path is a sorted billboard queue. Local sand art and a patched Vita3K are available. One saved PC Stage 3 transform capture contains 300 DesertBush, 120 cactus and 15 DesertTree instances. That capture establishes visible scenery families and density for one run, not a seed placement rule. Terrain/water batching and scenery extraction/placement are separate changes with independently testable outcomes.
+<!-- SECTION:NOTES:END -->
