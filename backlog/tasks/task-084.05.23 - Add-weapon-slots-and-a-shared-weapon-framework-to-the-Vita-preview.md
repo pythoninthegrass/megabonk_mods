@@ -63,7 +63,7 @@ Validation (2026-12-31):
 - Focused: pytest tests/test_vita_offline_play.py, test_vita_offline_save.py, test_vita_forest.py and test_vita_combat.py, 35 passed.
 - task vita:offline:desktop passed; task vita:offline built the VPK with 0 errors and 0 warnings; task check: 3494 passed, 157 skipped, 1 xfailed, lint clean.
 - Host stress (Apple M4 Max, -O2, 4 weapons, 240 enemies, 3600 ticks, 3 runs): mean tick 0.004 to 0.005 ms, worst 0.090 ms, at most 7 shots in flight. Enemies are packed around the player, so this does not load the shot array.
-- Patched Vita3K, scratch portable profile, COMBAT_HARNESS build, graybox: Sir Oofie started from the character screen, took Wireless Dagger from a level-up with controller input, both weapons listed, Sword ring and Dagger shots captured. Assisted (invulnerable and teleport). Frames are under .tools/vita-weapons/evidence/.
+- Patched Vita3K, scratch portable profile, COMBAT_HARNESS build, graybox: Sir Oofie started from the character screen, took Wireless Dagger from a level-up with controller input, both weapons listed, Sword ring and Dagger shots captured. Assisted (invulnerable and teleport). Frames are under .tools/evidence/vita-weapons/ in the main checkout.
 - AC #2: the Burn clause is not implemented, by maintainer decision to match the pinned build, which applies no Burn from the Firestaff (static analysis, cited in the fixture and docs/vita-offline.md). The rest of the criterion is covered by test_offline_weapons.c.
 - test_desktop --sprite fails intermittently at the lose_run defeat check in test_forest_play.c: 11 of 120 runs on main at 2e6a1d4 and 6 of 60 on this branch. It predates this task and was not changed.
 <!-- SECTION:NOTES:END -->
