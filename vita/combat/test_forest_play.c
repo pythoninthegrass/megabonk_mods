@@ -61,6 +61,17 @@ static void tap(CombatView *view, SDL_Keycode code)
     CHECK(desktop_step(view, 0));
 }
 
+// An evaded hit leaves the player alive, so pin the next defense roll to 0.999 before the step.
+static void step_into_hit(CombatView *view, Combat *game, uint64_t elapsed)
+{
+#ifdef COMBAT_OFFLINE
+    game->defense_rng.state = 15872;
+#else
+    (void)game;
+#endif
+    CHECK(desktop_step(view, elapsed));
+}
+
 #ifdef COMBAT_OFFLINE
 static unsigned sprite_color(unsigned index)
 {
@@ -654,7 +665,7 @@ static void lose_run(CombatView *view, Combat *game)
 #endif
     game->hit_cooldown = 0;
     game->enemies[free_enemy_slot(game)] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_MUMMY};
-    CHECK(desktop_step(view, 17000));
+    step_into_hit(view, game, 17000);
     CHECK(game->phase == COMBAT_DEFEAT);
 }
 
@@ -865,6 +876,18 @@ static void check_panel_presses_do_not_reach_the_run(void)
     CHECK(!view.paused && game->player_height == player_ground(game) && game->player_velocity == 0);
     tap(&view, SDLK_RETURN);
     CHECK(game->player_height > player_ground(game));
+}
+
+// Seed 400931 opens with a defense roll of 0.004, under the 0.0099 base evasion.
+static void check_forced_defeat_survives_an_evasion_roll(void)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    game->defense_rng.state = UINT32_C(400931) ^ 0x5bd1e995u;
+    UpgradeRng next = game->defense_rng;
+    CHECK(upgrades_rng_unit(&next) <= upgrades_stat(&game->upgrades, game->character, STAT_EVASION));
+    lose_run(&view, game);
 }
 
 static void check_start_is_ignored_over_menus_and_leaves_end_screens(void)
@@ -1374,7 +1397,7 @@ int main(int argc, char **argv)
     game->health = 1;
     game->hit_cooldown = 0;
     game->enemies[0] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
-    CHECK(desktop_step(&view, 17000));
+    step_into_hit(&view, game, 17000);
     CHECK(game->phase == COMBAT_DEFEAT && forest_progress_tier_unlocked(&view.progress, 1));
     CHECK(!forest_progress_tier_unlocked(&view.progress, 2));
 #else
@@ -1391,7 +1414,7 @@ int main(int argc, char **argv)
     game->silver = 12;
 #endif
     game->enemies[0].position = game->player;
-    CHECK(desktop_step(&view, 50000));
+    step_into_hit(&view, game, 50000);
     CHECK(game->phase == COMBAT_DEFEAT && view.progress.runs == previous_runs + 2 &&
           view.progress.clears == previous_clears + 1);
     CHECK(desktop_step(&view, 50000) && view.progress.runs == previous_runs + 2 && !view.save_failed);
@@ -1460,7 +1483,7 @@ int main(int argc, char **argv)
     game->shield = 0;
     game->hit_cooldown = 0;
     game->enemies[0] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
-    CHECK(desktop_step(&purchased, 17000));
+    step_into_hit(&purchased, game, 17000);
     CHECK(game->phase == COMBAT_DEFEAT && !(purchased.progress.flags & FOREST_TIER_3_CLEAR));
     CombatView after_loss = {0};
     combat_view_load_progress(&after_loss);
@@ -1496,7 +1519,7 @@ int main(int argc, char **argv)
     game->health = 1;
     game->hit_cooldown = 0;
     game->enemies[free_enemy_slot(game)] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
-    CHECK(desktop_step(&finals, 17000));
+    step_into_hit(&finals, game, 17000);
     CHECK(game->phase == COMBAT_DEFEAT && !(finals.progress.flags & FOREST_TIER_3_CLEAR));
     ForestProgress lost = {0};
     CHECK(forest_progress_load(offline_save, &lost));
@@ -1548,6 +1571,7 @@ int main(int argc, char **argv)
     check_pause_keeps_the_partial_tick();
     check_panel_presses_do_not_reach_the_run();
     check_start_is_ignored_over_menus_and_leaves_end_screens();
+    check_forced_defeat_survives_an_evasion_roll();
 #ifdef COMBAT_HARNESS
     check_harness_load_leaves_the_pause(home);
 #endif
