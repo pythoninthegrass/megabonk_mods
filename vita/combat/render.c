@@ -8,6 +8,7 @@
 #include "sprite_probe_vita.h"
 #endif
 #ifdef COMBAT_OFFLINE
+#include "desert_scenery.h"
 #include "sprite_budget.h"
 #include "unlocks.h"
 #endif
@@ -99,6 +100,8 @@ typedef enum {
     SPRITE_ZOMBIE, SPRITE_HEAD, SPRITE_SKELETON, SPRITE_GHOUL, SPRITE_SKELETON_ARMORED,
 #ifdef COMBAT_OFFLINE
     SPRITE_DESERT_SURFACE,
+    SPRITE_DESERT_PROP_FIRST,
+    SPRITE_DESERT_PROP_LAST = SPRITE_DESERT_PROP_FIRST + DESERT_PROP_KINDS - 1,
 #endif
     SPRITE_COUNT,
 } SpriteSlot;
@@ -133,6 +136,11 @@ static const char *const sprite_names[SPRITE_COUNT] = {
     [SPRITE_SKELETON_ARMORED] = "enemy.skeleton_armored",
 #ifdef COMBAT_OFFLINE
     [SPRITE_DESERT_SURFACE] = "surface.desert",
+    [SPRITE_DESERT_PROP_FIRST + DESERT_PROP_BUSH] = "deco.desert_bush",
+    [SPRITE_DESERT_PROP_FIRST + DESERT_PROP_CACTUS_1] = "deco.desert_cactus_1",
+    [SPRITE_DESERT_PROP_FIRST + DESERT_PROP_CACTUS_2] = "deco.desert_cactus_2",
+    [SPRITE_DESERT_PROP_FIRST + DESERT_PROP_TREE_1] = "deco.desert_tree_1",
+    [SPRITE_DESERT_PROP_FIRST + DESERT_PROP_TREE_2] = "deco.desert_tree_2",
 #endif
 };
 
@@ -200,6 +208,11 @@ static const unsigned char sprite_maps[SPRITE_COUNT] = {
     [SPRITE_GHOUL] = ON_GRAVEYARD,
     [SPRITE_SKELETON_ARMORED] = ON_GRAVEYARD,
     [SPRITE_DESERT_SURFACE] = ON_DESERT,
+    [SPRITE_DESERT_PROP_FIRST + DESERT_PROP_BUSH] = ON_DESERT,
+    [SPRITE_DESERT_PROP_FIRST + DESERT_PROP_CACTUS_1] = ON_DESERT,
+    [SPRITE_DESERT_PROP_FIRST + DESERT_PROP_CACTUS_2] = ON_DESERT,
+    [SPRITE_DESERT_PROP_FIRST + DESERT_PROP_TREE_1] = ON_DESERT,
+    [SPRITE_DESERT_PROP_FIRST + DESERT_PROP_TREE_2] = ON_DESERT,
 };
 #endif
 
@@ -265,6 +278,9 @@ typedef struct {
     vita2d_texture *texture;
 #endif
     unsigned width, height;
+#ifdef COMBAT_OFFLINE
+    bool scenery;
+#endif
 } RenderSprite;
 
 typedef struct {
@@ -277,9 +293,31 @@ static bool sprites_loaded;
 #ifdef COMBAT_DESKTOP
 static RenderSprite fixture_sprite;
 #endif
-static Billboard world_sprites[2 * COMBAT_CAPACITY + DAGGER_VERTICES / BOX_VERTICES + TREE_COUNT + 2];
+enum {
+    WORLD_BILLBOARD_CAPACITY = 2 * COMBAT_CAPACITY + DAGGER_VERTICES / BOX_VERTICES + TREE_COUNT + 2
+#ifdef COMBAT_OFFLINE
+        + DESERT_PROP_CAPACITY
+#endif
+};
+static Billboard world_sprites[WORLD_BILLBOARD_CAPACITY];
 static unsigned world_sprite_count;
 static bool world_sprites_perspective;
+
+#if defined(COMBAT_OFFLINE) && !defined(COMBAT_DESKTOP)
+_Static_assert((MAX_VERTICES - DESERT_GROUND_VERTICES) * sizeof(Vertex) +
+               DESERT_GROUND_VERTICES * sizeof(SurfaceVertex) +
+               WORLD_BILLBOARD_CAPACITY * 96u + 64u * 1024 < VITA2D_POOL_BYTES,
+               "terrain, world billboards and HUD exceed GXM pool");
+#endif
+
+#if defined(COMBAT_OFFLINE) && defined(COMBAT_HARNESS)
+static RenderDesertStats desert_stats;
+
+RenderDesertStats render_desert_stats(void)
+{
+    return desert_stats;
+}
+#endif
 
 static void sprite_free(RenderSprite *sprite)
 {
@@ -396,8 +434,10 @@ static bool sprite_wanted(const char *name, void *context)
 static void sprite_receive(const SpriteTexture *source, void *context)
 {
     (void)context;
-    RenderSprite *sprite = &sprites[sprite_named(source->slot)];
+    const SpriteSlot slot = sprite_named(source->slot);
+    RenderSprite *sprite = &sprites[slot];
     sprite_upload(sprite, source);
+    sprite->scenery = slot >= SPRITE_DESERT_PROP_FIRST && slot <= SPRITE_DESERT_PROP_LAST;
     sprite_uploads += sprite->texture != NULL;
 }
 
@@ -545,9 +585,13 @@ static bool queue_sprite(const Scene *scene, const RenderSprite *sprite, CombatV
             !camera_project(&scene->pose, (CameraVec){p.x, base_y + h, p.z}, &head_x, &head_y, &head_depth))
             return true;
         const float half_width = w * scene->pose.focal / ((feet_depth + head_depth) * 0.5f);
-        world_sprites[world_sprite_count++] = (Billboard){
+        const Billboard billboard = {
             sprite, feet_x - half_width, fminf(head_y, feet_y), 2 * half_width, fabsf(feet_y - head_y), feet_depth,
         };
+        if (sprite->scenery &&
+            !desert_scenery_visible(billboard.x, billboard.y, billboard.w, billboard.h))
+            return true;
+        world_sprites[world_sprite_count++] = billboard;
         return true;
     }
 #endif
@@ -879,7 +923,7 @@ static void surface_polygon(SurfaceBatch *batch, const CameraPose *pose, const P
 static void desert_surface_cell(SurfaceBatch *batch, const CameraPose *pose, const Point corners[4],
                                 float left, float top, float span)
 {
-    const float waterline = 6 / CAMERA_PC_UNITS_PER_WORLD;
+    const float waterline = DESERT_WATER_PC_Y / CAMERA_PC_UNITS_PER_WORLD;
     const Point triangles[2][3] = {{corners[0], corners[1], corners[2]}, {corners[0], corners[2], corners[3]}};
     for (unsigned i = 0; i < 2; ++i) {
         Point shore[4];
@@ -1074,6 +1118,37 @@ static void trees(Scene *scene)
     }
 }
 
+#ifdef COMBAT_OFFLINE
+static void draw_desert_scenery(const Scene *scene, const Combat *game)
+{
+    static DesertProp props[DESERT_PROP_CAPACITY];
+    static unsigned count, stage;
+    static uint32_t seed;
+    static bool placed;
+    static const float heights[DESERT_PROP_KINDS] = {1.24f, 5.83f, 6.18f, 23.02f, 21.87f};
+    unsigned resident = 0;
+    for (unsigned kind = 0; kind < DESERT_PROP_KINDS; ++kind)
+        resident += sprites[SPRITE_DESERT_PROP_FIRST + kind].texture != NULL;
+    if (!resident)
+        return;
+    if (!placed || seed != game->forest_seed || stage != game->stage) {
+        seed = game->forest_seed;
+        stage = game->stage;
+        count = desert_scenery_place(scene->desert, seed, stage, props);
+        placed = true;
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        const DesertProp p = props[i];
+        const RenderSprite *sprite = &sprites[SPRITE_DESERT_PROP_FIRST + p.kind];
+        if (!sprite->texture)
+            continue;
+        const float height = heights[p.kind] * p.scale / CAMERA_PC_UNITS_PER_WORLD;
+        queue_sprite(scene, sprite, (CombatVec){p.x, p.z}, 0,
+            height * 0.5f * sprite->width / sprite->height, height);
+    }
+}
+#endif
+
 static unsigned enemy_color(const CombatEnemy *enemy)
 {
     switch (enemy->kind) {
@@ -1263,6 +1338,9 @@ static bool draw_world(const Combat *game, const CombatView *view)
     sprites_load();
 #endif
     world_sprite_count = 0;
+#if defined(COMBAT_OFFLINE) && defined(COMBAT_HARNESS)
+    desert_stats = (RenderDesertStats){0};
+#endif
 #ifdef COMBAT_DESKTOP
     static Vertex vertices[MAX_VERTICES];
 #endif
@@ -1298,6 +1376,13 @@ static bool draw_world(const Combat *game, const CombatView *view)
         textured_ground = draw_desert_surface(atlas, &batch);
         if (textured_ground)
             scene.capacity -= DESERT_GROUND_VERTICES;
+#ifdef COMBAT_HARNESS
+        if (textured_ground) {
+            desert_stats.textured_surface = true;
+            desert_stats.terrain_vertices = batch.count - batch.water_count;
+            desert_stats.water_vertices = batch.water_count;
+        }
+#endif
     }
 #endif
 #ifdef COMBAT_DESKTOP
@@ -1310,8 +1395,14 @@ static bool draw_world(const Combat *game, const CombatView *view)
 #ifdef COMBAT_OFFLINE
     if (scene.desert) {
         scene.palette = game_palette(game);
-        if (!textured_ground)
+        if (!textured_ground) {
             desert_ground(&scene, game->player, NULL);
+#ifdef COMBAT_HARNESS
+            desert_stats.terrain_vertices = scene.count;
+#endif
+        }
+        if (scene.perspective && !game->final_boss)
+            draw_desert_scenery(&scene, game);
     } else
 #endif
 #ifdef COMBAT_FOREST_RUN
@@ -1451,6 +1542,10 @@ static void draw_billboards(void)
     for (unsigned i = 0; i < world_sprite_count; ++i) {
         const Billboard *billboard = &world_sprites[i];
         draw_sprite(billboard->sprite, billboard->x, billboard->y, billboard->w, billboard->h);
+#if defined(COMBAT_OFFLINE) && defined(COMBAT_HARNESS)
+        ++desert_stats.billboards;
+        desert_stats.scenery += billboard->sprite->scenery;
+#endif
     }
 }
 

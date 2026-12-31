@@ -672,7 +672,7 @@ A Desert run generates the heightfield from its run seed and stage, so each stag
 
 The mesh is drawn in blocks of 16 by 16 cells: every vertex next to the player, then every second, fourth and eighth with distance, with block edges joined so no gap opens. Without the optional surface atlas, cells are shaded by slope. With it, the terrain renderer samples `SandNew` from the pinned PC game's `m_1_TerrainDesert` material. Where the mesh dips below PC height 6, the render triangles meet a flat surface colored from `WaterDesert`. Terrain collision and movement follow the original heightfield.
 
-The preview uses three sand repeats per terrain block, approximating the PC material's recorded base scale of 0.04. It uses the same sand across stages, with an opaque, static water color and no PC triplanar side-rock blend, ripples, transparency, or foam. Water covers low parts of the rendered mesh inside the map. Props and trees are not drawn yet. Sprites draw after the ground, so hills can still fail to hide actors behind them.
+The preview uses three sand repeats per terrain block, approximating the PC material's recorded base scale of 0.04. It uses the same sand across stages, with an opaque, static water color and no PC triplanar side-rock blend, ripples, transparency, or foam. Water covers low parts of the rendered mesh inside the map. Sprites draw after the ground, so hills can still fail to hide billboards behind them.
 
 To add the surface, [stage your art manifest](#stage-the-manifest-and-pngs), then run `uv run python scripts/stage_vita_desert_surface.py "$stage"` before copying the directory to `ux0:data/megabonk/art/`. Use `--data-dir` to point the script at a different `Megabonk_Data` directory. It adds `DesertSurface.png` and replaces the `surface.desert` entry in the staged manifest. Keep the stage in `.tools/`; the VPK does not include the derived image.
 
@@ -693,13 +693,42 @@ Frame times come from the run's own `run-metrics.csv` in Vita3K (isolated profil
 
 Every Desert p95 is under the benchmark's 33.3 ms limit. The single long intervals also occur in the Forest run; their cause was not traced.
 
+#### Desert bushes, cacti, and trees
+
+To add scenery, run `uv run python scripts/stage_vita_desert_scenery.py "$stage"` after [staging the art manifest](#stage-the-manifest-and-pngs). It reads the local installed game (`--data-dir` overrides `Megabonk_Data`), renders five 128-pixel-tall cutouts, and adds or replaces their `deco.desert_*` entries. The sand and water atlas is optional and staged separately. Copy the art directory to `ux0:data/megabonk/art/`; keep the generated files under `.tools/` on the authoring machine and out of the VPK.
+
+| Manifest slot | Stock mesh and texture in `sharedassets1.assets` |
+| --- | --- |
+| `deco.desert_bush` | `Bush` (1864), `FBX_Bush_Color` (1133) from `m_bush` |
+| `deco.desert_cactus_1` | `Cactus1` (1892), `Cactus` (1032) from `m_cactus` |
+| `deco.desert_cactus_2` | `Cactus2` (1825), same texture |
+| `deco.desert_tree_1` | `DesertTree1` (1817), `FBX_DesertTrees_Color` (1415) from `m_desertTrees` |
+| `deco.desert_tree_2` | `DesertTree2` (1469), same texture |
+
+Two complete PC transform snapshots each contain 300 bush, 120 cactus and 15 tree clones. The groups include 55/65 and 61/59 of cactus variants 1/2, and 6/9 and 9/6 of tree variants 1/2. All 435 clone names and positions match exactly in a resample of the first run; none match exactly across the two runs. Both stage records identify `StageDesert1`, including the run whose capture filename says `desert3`. Their effective seeds are unconfirmed. The known-seed PC captures for stages 1–3 contain terrain grids, so they cannot establish prop placement across seeds or stages.
+
+The PC's `StageData.randomMapObjects` records request 300 bushes and 120 cacti in all three stages, with 15 trees in Stages 1–2 and 50 in Stage 3. They also list small rocks (seven variants, 60 requested in Stages 1–2 and 100 in Stage 3), fallen logs, houses, and landmarks. The preview omits those groups, the tumbleweed that appears in the snapshots, and pieces authored into the PC scene.
+
+The preview uses the configured bush, cactus, and tree counts and samples their stock size ranges (0.75–1.5×, 0.8–4×, and 0.5–2.5× respectively). It samples the current heightfield with a separate deterministic random stream keyed by the preview map seed and stage, selects cactus and tree variants with equal odds, and skips water, the map margin, and a small clearing around spawn. Stock coordinates, scale draws, orientation, and shader lighting have not been matched. Props are presentation-only and do not affect movement, combat, or collision. If a file is missing, its props are omitted and the rest of the scene is still playable. The existing billboard queue rejects props behind the near plane or wholly outside the viewport and sorts the rest back-to-front with actors.
+
+In a patched Vita3K scratch profile (Vulkan, 1×, Apple M4 Max, macOS 15.8.3), assisted runs showed cacti, bushes, and trees at spawn and across the shoreline and later-stage dunes. A second profile without art drew the original slope shading at the same shoreline and the player could still move. The debug harness's `state.desertRender` counts the previous rendered frame's world billboard submissions (excluding HUD) and separates sand and water vertices. All submitted billboards in these samples were scenery; actors used graybox geometry.
+
+| Sample | World billboards | Terrain vertices | Water vertices | Surface submission |
+| --- | ---: | ---: | ---: | --- |
+| Tier 1 Stage 1 spawn, seed `424242` | 168 | 8,952 | 0 | 1 textured batch |
+| Tier 1 Stage 1 shoreline `(-28.97, 77.24)`, seed `424242` | 268 | 10,731 | 1,248 | 1 shared textured batch |
+| Tier 3 Stage 3 densest of eight camera samples at `(0, -100)`, stage seed `1074874845` | 187 | 8,841 | 3 | 1 shared textured batch |
+| Tier 1 Stage 1 shoreline without art | 0 | 11,208 | 0 | Part of the untextured world batch |
+
+The highest sampled count was 268 of the [7,829-sprite emulator budget](#sprite-draw-budget) (3.4%). The five scenery textures took 1.25 MiB of guest CDRAM, separate from the 768 KiB terrain/water atlas. These are submission counts and texture allocations; hardware frame cost is unmeasured.
+
 ### Differences from the PC
 
 - Pitch is mouse-controlled on the PC and starts at 0; the preview starts at 20, the angle the game's own teleport uses, and the right stick adjusts it within the PC clamp. Camera distance is not adjustable and follows the PC formula.
 - The right stick does not aim in the preview. Auto aim picks the nearest enemy in each weapon's reach, which is a simplification of the PC's targeting rules; the sniper's manual aim is not modeled.
 - The terrain sphere cast is modeled only on Desert, as a ray with clearance; on Forest and Graveyard the camera can sit inside a wall that the PC would pull it in front of.
 - The 2.9 unit scale is a presentation estimate; on-screen actor size is a separate matter from camera pose.
-- Desert is graybox terrain and Graveyard a graybox slice on the Forest tile grid, so their Vita framing against the PC maps and the second Tier 3 route cannot be verified.
+- Desert uses its generated heightfield and optional scenery; Graveyard is a graybox slice on the Forest tile grid. Their framing has not been matched against the PC maps.
 - The shipped final arena's appearance and camera were not observed on the PC.
 - Frame cost on hardware is unmeasured; the projection runs on the CPU for at most about ten thousand vertices a frame.
 
@@ -777,8 +806,8 @@ Run in the isolated patched profile with a `COMBAT_HARNESS=ON` offline build, re
 - **Played, unassisted (`assisted` false at every sample, no art staged, so graybox):** Forest Tier 1 as Sir Oofie (defeated at 0:23) and as CL4NK (alive at 0:34, the end of the scripted route), Desert Tier 1 and Graveyard Tier 1 as CL4NK (alive at the end of about 20 seconds each). Forest and Desert enemies draw as player-height boxes with the player a 1.35-unit box, so the player reads about 0.20 of the frame at pitch 20 against 0.17 on the PC (inside the 20 percent band). Graveyard ghosts drew as flat slabs about two player heights long (captured before the ghost length changed from 2.0 to 1.25). Level-ups were confirmed with a single Cross press each. Every enemy box sat on the ground and none was cropped.
 - **Played with art staged (Graveyard, Sir Oofie, ghost sprites):** the ghost sprites drew grounded as wide, flat shapes at the earlier 2.0 length, which is the sideways stretch of upright ghost art described above.
 - **Assisted, Forest Tier 3 through the harness:** each stage's shrine, boss kill and portal, then the final-arena entrance, reached the final arena with its boss. The graybox boss is the old 1.1 by 3.2 box, which fills the view once the boss reaches the player; its walk speed meant the 6-unit PC separation lasted under a second, so no clean separation frame exists without art.
-- **Assisted with the harness's `load-level` `map` argument and `interact` `type` `encounter` (isolated profile, no art unless noted):** the Desert boss shrine, all four Graveyard coffin fights (Calcium's Dad as the grey box, Ghostham as the olive box), and the Graveyard boss all start and render. Minibosses draw as graybox boxes capped at 3.2 units tall and 1.1 half-width, so Calcium's Dad's box is about 2.4 player heights against the table's 2.8 and the PC's 4.5, and both minibosses fill much of the view once they reach the player.
-- **Assisted with art staged:** the Desert Tier 1 boss draws the Lil Bark sprite grounded and uncropped at the 6-unit separation and reaches the HUD bar as it closes. The Desert grave chain draws the plain ghost and the Red ghost sprites as small flat ellipses at the new 1.25 length, the Greater ghost as a graybox box and the statue boss as a grey box (both captured before their art existed).
+- **Assisted with the harness's `load-level` `map` argument and `interact` `type` `encounter` (isolated profile, no art unless noted):** the Desert boss shrine, all four Graveyard coffin fights (Calcium's Dad as the gray box, Ghostham as the olive box), and the Graveyard boss all start and render. Minibosses draw as graybox boxes capped at 3.2 units tall and 1.1 half-width, so Calcium's Dad's box is about 2.4 player heights against the table's 2.8 and the PC's 4.5, and both minibosses fill much of the view once they reach the player.
+- **Assisted with art staged:** the Desert Tier 1 boss draws the Lil Bark sprite grounded and uncropped at the 6-unit separation and reaches the HUD bar as it closes. The Desert grave chain draws the plain ghost and the Red ghost sprites as small flat ellipses at the new 1.25 length, the Greater ghost as a graybox box and the statue boss as a gray box (both captured before their art existed).
 - **Assisted with the miniboss art staged:** Ghostham draws grounded and uncropped at its table size with the arms out. Calcium's Dad draws at the right aspect, but the fight walks it up beside the player within a second and its 5-unit sprite crops at the top of the frame at pitch 20 once it is adjacent, the same effect as the boss; a clean far frame of it was not obtained.
 - **Assisted with the harness `freeze` verb and the art staged:** a frozen fight holds still for a clean frame. Calcium's Dad stands grounded and uncropped at 5, 8 and 11 units with the crown inside the frame; Ghostham stays uncropped at 6, 9 and 12 units; the Desert pool's Mummies draw as the bandaged art at player height, and the Greater Ghost draws as a stretched black shroud. The Forest Tier 3 stage boss and the final-arena boss draw the Lil Bark sprite but crop at the top of the frame at 6 to 12 units because they stand on a terrace above the player's; a frozen frame of the Desert boss did not capture it. The Scorpion's art was verified only by the desktop fixture, not in a Vita3K frame.
 - **Not checked in Vita3K:** per-level Vita-to-PC ratios at documented distances, the final-arena boss at a clean separation (the boss reaches the player within a second), and Pharaoh's or the Ghost King's own look: the preview draws every stage boss with one sprite and one size.
@@ -839,13 +868,13 @@ The preview keeps only the sprites the current map and character can draw. It re
 | --- | --- |
 | Every map | `enemy.boss`, the four ghosts, `drop.xp`, `projectile.dagger`, `portal.normal`, `portal.final` |
 | Forest only | `enemy.normal`, `deco.tree` |
-| Desert only | `enemy.mummy`, `enemy.scorpion`; `enemy.skeleton_king` is shared with Graveyard |
+| Desert only | `enemy.mummy`, `enemy.scorpion`, `surface.desert`, the five `deco.desert_*` slots; `enemy.skeleton_king` is shared with Graveyard |
 | Graveyard only | `enemy.zombie`, `enemy.head`, `enemy.skeleton`, `enemy.ghoul`, `enemy.skeleton_armored`, `enemy.ghostham` |
 | Loadout | the character and, for characters with weapon art, its weapon |
 
 Stage portals and the final arena stay on the same map, so nothing is reloaded. A new run with another character or map releases what no longer applies and loads the rest. The title screen uses the Forest set with Tony. A harness `spawn-enemy` of a kind from another map draws it in graybox. Each swap logs `sprite: N of M resident` with the texture bytes, plus one `sprite: graybox for <slot>` line per missing slot once any sprite has loaded.
 
-The table holds 256 entries, which leaves room above the planned set of 230:
+The table holds 256 entries. The planned 230-slot art set below leaves room for the six optional Desert surface and scenery slots:
 
 | Group | Count |
 | --- | ---: |

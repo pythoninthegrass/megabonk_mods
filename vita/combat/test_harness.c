@@ -12,6 +12,12 @@ static char result[HARNESS_MAX_RESULT];
 static Combat game;
 static CombatView view;
 
+RenderDesertStats render_desert_stats(void)
+{
+    return (RenderDesertStats){.billboards = 12, .scenery = 11, .terrain_vertices = 90,
+        .water_vertices = 12, .textured_surface = true};
+}
+
 static void host_start_run(CombatView *target, const uint32_t *seed)
 {
     combat_start_slice(&game, seed ? *seed : 495261, COMBAT_CHARACTERS[target->character], target->map, target->tier);
@@ -369,6 +375,8 @@ static void desert_teleport_takes_world_positions_and_has_no_cells(void)
     assert_error("{\"command\":\"teleport\",\"cell\":[3,4]}", "no cells on Desert");
     assert_error("{\"command\":\"teleport\",\"position\":[200,0]}", "outside the map");
     assert(game.player.x == -40 && game.player.z == 25);
+    assert_ok("{\"command\":\"state\"}", "\"desertRender\":{\"billboards\":12,\"scenery\":11,"
+        "\"terrainVertices\":90,\"waterVertices\":12,\"texturedSurface\":true}");
 }
 
 static void freeze_stops_the_simulation_until_resume(void)

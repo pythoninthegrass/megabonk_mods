@@ -208,6 +208,13 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
 #ifdef COMBAT_OFFLINE
     out_format(out, "\"paused\":%s,", bool_text(view->paused));
     out_format(out, "\"tier\":%u,\"stage\":%u,\"shield\":%u,", game->tier, game->stage, (unsigned)game->shield);
+    if (game->desert_active) {
+        const RenderDesertStats stats = render_desert_stats();
+        out_format(out, "\"desertRender\":{\"billboards\":%u,\"scenery\":%u,\"terrainVertices\":%u,"
+                        "\"waterVertices\":%u,\"texturedSurface\":%s},",
+                   stats.billboards, stats.scenery, stats.terrain_vertices, stats.water_vertices,
+                   bool_text(stats.textured_surface));
+    }
 #else
     out_format(out, "\"tier\":null,\"stage\":null,\"shield\":null,");
 #endif
