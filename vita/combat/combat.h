@@ -175,6 +175,8 @@ typedef struct {
     CombatAltar altars[ALTAR_CAPACITY];
     // Runs finished before this one, which unlock the Cursed shrine.
     unsigned altar_count, boss_curses, past_runs;
+    // The level-up charges the shop grants for this run.
+    unsigned refreshes, skips, banishes;
     bool altars_placed;
     CombatBurger burgers[BURGER_CAPACITY];
     CombatStatus statuses[COMBAT_CAPACITY];
@@ -249,6 +251,10 @@ bool combat_benchmark(Combat *game, unsigned count, bool scattered);
 void combat_tick(Combat *game, CombatInput input);
 unsigned combat_timer_ticks(const Combat *game);
 unsigned combat_stage_ticks(const Combat *game);
+#ifdef COMBAT_OFFLINE
+// Silver drops per minute, as the pinned build times them.
+float combat_silver_rate(const Combat *game);
+#endif
 bool combat_can_interact(const Combat *game);
 bool combat_interact(Combat *game);
 #ifdef COMBAT_OFFLINE

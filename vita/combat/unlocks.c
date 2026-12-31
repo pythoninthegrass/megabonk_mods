@@ -50,6 +50,12 @@ static const ContentQuest *find_quest(const char *id)
     return NULL;
 }
 
+const char *quest_description(const char *id)
+{
+    const ContentQuest *quest = find_quest(id);
+    return quest ? quest->description : NULL;
+}
+
 static Content content(UnlockTab tab, unsigned index)
 {
     Content found = {0};

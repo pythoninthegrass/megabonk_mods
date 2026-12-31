@@ -134,6 +134,7 @@ void upgrades_init(UpgradeState *state)
     *state = (UpgradeState){0};
     state->level[UPGRADE_WIRELESS_DAGGER] = 1;
     state->weapon_slots = UPGRADE_WEAPON_BASE_SLOTS;
+    state->tome_slots = UPGRADE_TOME_BASE_SLOTS;
 }
 
 float upgrades_rng_unit(UpgradeRng *rng)
@@ -216,7 +217,7 @@ static bool may_join(const UpgradeState *state, UpgradeId id)
     if (state->locked & (UINT32_C(1) << id))
         return false;
 #endif
-    return upgrade_is_tome(id) ? owned_tomes(state) < UPGRADE_TOME_SLOTS : owned_weapons(state) < state->weapon_slots;
+    return upgrade_is_tome(id) ? owned_tomes(state) < state->tome_slots : owned_weapons(state) < state->weapon_slots;
 }
 
 static void take(UpgradeId *pool, unsigned *count, unsigned index, UpgradeId *out)
@@ -430,6 +431,8 @@ float upgrades_stat_raw(const UpgradeState *state, const CombatCharacter *charac
     addition += state->item_addition[stat] + state->shrine_addition[stat];
     multiplication *= 1 + state->item_multiplier[stat];
     multiplication = ldexpf(multiplication, state->shrine_doublings[stat]);
+    if (stat == STAT_SILVER)
+        addition += state->silver_addition;
 #endif
     return (base + flat) * (1 + addition) * multiplication;
 }

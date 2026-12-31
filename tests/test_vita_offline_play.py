@@ -40,6 +40,7 @@ def run_fixture(tmp_path, name, *defines):
                     "desert",
                     "quests",
                     "unlocks",
+                    "shop",
                 )
             ),
             "-lm",
@@ -88,6 +89,10 @@ def test_quest_counters_accumulate_and_complete(tmp_path):
 
 def test_quests_pay_once_and_unlocked_content_is_bought(tmp_path):
     run_fixture(tmp_path, "test_unlocks")
+
+
+def test_the_silver_shop_sells_refunds_and_scales_silver_income(tmp_path):
+    run_fixture(tmp_path, "test_shop")
 
 
 def test_offline_health_and_damage_are_pc_units_with_defensive_stats(tmp_path):

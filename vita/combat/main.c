@@ -5,6 +5,7 @@
 #ifdef COMBAT_OFFLINE
 #include "quests.h"
 #include "unlocks.h"
+#include "shop.h"
 #endif
 
 #ifdef COMBAT_FOREST_RUN
@@ -126,6 +127,13 @@ static void start_forest_run_seeded(const CombatView *view, uint32_t seed)
     game.past_runs = view->progress.runs;
     game.upgrades.locked = unlock_locked_upgrades(&view->progress);
     game.upgrades.weapon_slots = unlock_weapon_slots(&view->progress);
+    game.upgrades.tome_slots = shop_tome_slots(&view->progress);
+    game.upgrades.silver_addition = shop_silver_addition(&view->progress);
+    const ShopCharges charges = shop_charges(&view->progress);
+    game.refreshes = charges.refreshes;
+    game.skips = charges.skips;
+    game.banishes = charges.banishes;
+    game.next_silver_tick = (unsigned)ceilf(view->silver_wait * COMBAT_HZ);
 #else
     (void)view;
     combat_start_forest(&game, seed);
@@ -140,9 +148,18 @@ static void start_forest_run(const CombatView *view)
     start_forest_run_seeded(view, (uint32_t)clock_us());
 }
 
+#ifdef COMBAT_OFFLINE
+static void keep_silver_wait(CombatView *view)
+{
+    const unsigned ticks = game.next_silver_tick > game.run_ticks ? game.next_silver_tick - game.run_ticks : 0;
+    view->silver_wait = (float)ticks / COMBAT_HZ;
+}
+#endif
+
 static void save_run(CombatView *view)
 {
 #ifdef COMBAT_OFFLINE
+    keep_silver_wait(view);
     const bool cleared = game.boss_defeated && game.stage == game.tier;
     view->progress.flags |= forest_progress_run_clear_flag(game.map, game.tier, game.stage, game.boss_defeated);
     forest_progress_add_silver(&view->progress, game.silver);
@@ -220,6 +237,7 @@ static void quit_run(CombatView *view)
     sweep_forest_end(&game);
 #endif
     forest_progress_add_silver(&view->progress, game.silver);
+    keep_silver_wait(view);
     flush_quests(view);
     store_offline_progress(view, &view->progress);
     view->paused = false;
@@ -280,15 +298,34 @@ static void press_quests(CombatView *view, uint32_t pressed)
     }
 }
 
+// A purchase or refund only happens once it is saved.
+static void press_shop(CombatView *view, uint32_t pressed)
+{
+    move_cursor(view, pressed, SHOP_ENTRY_COUNT);
+    if (pressed & BUTTON(CIRCLE)) {
+        view->screen = SCREEN_TITLE;
+    } else if (pressed & (BUTTON(CROSS) | BUTTON(TRIANGLE))) {
+        ForestProgress updated = view->progress;
+        const ShopEntry entry = (ShopEntry)view->list_row;
+        const bool changed = pressed & BUTTON(CROSS) ? shop_buy(&updated, entry) : shop_refund(&updated, entry);
+        if (changed && store_offline_progress(view, &updated))
+            view->progress = updated;
+    }
+}
+
 static void press_unlocks(CombatView *view, uint32_t pressed)
 {
     if ((pressed & BUTTON(LEFT)) && view->unlock_tab > 0) {
         --view->unlock_tab;
         view->list_row = 0;
     }
-    if ((pressed & BUTTON(RIGHT)) && view->unlock_tab + 1 < UNLOCK_TAB_COUNT) {
+    if ((pressed & BUTTON(RIGHT)) && view->unlock_tab + 1 < UNLOCK_SCREEN_TABS) {
         ++view->unlock_tab;
         view->list_row = 0;
+    }
+    if (view->unlock_tab == SHOP_TAB) {
+        press_shop(view, pressed);
+        return;
     }
     const UnlockTab tab = (UnlockTab)view->unlock_tab;
     move_cursor(view, pressed, unlock_count(tab));
@@ -546,6 +583,10 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
 #endif
     if (!handle_buttons(view, pressed))
         return false;
+#ifdef COMBAT_OFFLINE
+    if (view->screen != SCREEN_RUN)
+        view->silver_wait = fmaxf(0, view->silver_wait - (elapsed > 100000 ? 100000 : (unsigned)elapsed) / 1e6f);
+#endif
 #ifdef COMBAT_PROFILE_PHASES
     profile_timing.simulation_start = vr_time_us();
 #endif

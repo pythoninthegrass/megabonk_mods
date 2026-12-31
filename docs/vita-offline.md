@@ -38,7 +38,7 @@ The same step writes two local-only headers beside the catalog. `scripts/vita_co
 | Character, weapon and tome prices, unlock quests and enabled flags | [The unlock screen](#unlocks), which multiplies each price by 1.75 |
 | Quest stat, target, difficulty, description and reward | [The quest screen](#quest-screen) |
 
-`.tools/vita-offline/content_data.h` holds typed arrays for characters (every stat modifier, Armor included, and the passive's tuning fields), weapons (base stats and every upgrade modifier), tomes, enemies, items, shop entries, encounter effects, stages, timeline events and quests. Modifiers stay as separate (stat, type, value) rows, so Flat and Addition remain distinct. Gameplay reads only the quest rows and the character, weapon and tome gates, for [the menu screens](#quests-and-unlocks). Any other value takes effect only when code applies it. A quest description has its placeholders filled from the export, and each reward carries its display name from the text tables, or its ID split into words when they have none.
+`.tools/vita-offline/content_data.h` holds typed arrays for characters (every stat modifier, Armor included, and the passive's tuning fields), weapons (base stats and every upgrade modifier), tomes, enemies, items, shop entries, encounter effects, stages, timeline events and quests. Modifiers stay as separate (stat, type, value) rows, so Flat and Addition remain distinct. Gameplay reads only the quest rows, the character, weapon and tome gates and the shop rows, for [the menu screens](#quests-and-unlocks). Any other value takes effect only when code applies it. A quest description has its placeholders filled from the export, and each reward carries its display name from the text tables, or its ID split into words when they have none.
 
 A stat name or modifier type the generator does not know fails the build. Adding the name to `IGNORED_MODIFIERS` in the generator drops those rows instead. The list is empty. A modifier type that a character field cannot sum, such as a multiplication on maximum health, also fails the build.
 
@@ -111,7 +111,7 @@ Known differences include the stock crypt room geometry and room selection rules
 In an isolated Vita3K profile, Sir Oofie started from the character menu and walked out of the Normal crypt on controller input with assistance off. The rest of the clear was harness-assisted. The harness moved the player to coffins, lamps and doors, disabled damage and ambient spawns, and defeated encounter enemies and the boss. Controller input tested refusal with three keys, entry with four, crossing the timer marker and taking both remaining exits. The selected rooms gave a 48 s limit, and one overtime Ghost appeared after the timer expired. The shield count stepped from four to zero as the lamps charged. The save contained `GRAVEYARD_CLEAR` before taking the victory exit. After relaunch, both checksummed save slots were byte-identical and the character screen showed one run and one clear. This run used a harness build and an emulator.
 
 1. In Forest Tier 1, approach the boss shrine and press Square (E). Defeating the boss completes CL4NK's quest and starts the grace period before the final swarm. There is no portal. End the run by dying after the boss kill to record the Tier 1 clear and open Tier 2.
-2. On the title screen open [Quests](#quest-screen) with Triangle (B) and claim the quest's 2 silver with Cross (Enter). Build up 14 silver for the purchase. The preview credits one silver on the first kill and then on the first kill after each 60 seconds of play, shortened by Silver Gain. These credits are banked on defeat. The preview simplifies the stock flying silver pickup and does not model the full quest or shop economy.
+2. On the title screen open [Quests](#quest-screen) with Triangle (B) and claim the quest's 2 silver with Cross (Enter). Build up 14 silver for the purchase. Kills pay silver on the [stock timer](#silver-income), and the run banks it when it ends.
 3. On the title screen open [Unlocks](#unlocks) with Square (E), move to CL4NK and buy him for 14 silver with Cross (Enter). Once owned, select Forest Tier 2 and confirm with Cross (Enter). CL4NK starts with a Revolver and a 50-point shield that starts empty. The Revolver fires a burst of [straight shots](#weapons).
 4. Summon and defeat the Stage 1 boss. Press Square (E) near the opened portal to enter Stage 2. The run keeps its character, level, XP, health, shield, kills, silver and upgrade state while regenerating the map and resetting stage-local enemies, drops and boss state. Arriving as CL4NK completes the Desert quest.
 
@@ -151,7 +151,7 @@ An entry is a kind (1 byte), a name length (1 byte, 1 to 31), the name without a
 
 An entry is tied to its content by kind and ID string, never by a catalog row number, so reordering the data export changes nothing. The kind is part of the key because `Silver` is both a tome and a shop upgrade. An entry whose kind or ID this build does not know has no effect on play and is written back unchanged. A renamed ID reads as one entry removed and another added.
 
-The entry cap follows from the pinned catalog: 100 stat names (the union of those the quest rows use and the game's `EMyStat` values), 264 quests (13 of them disabled), 21 characters, 30 weapons, 26 tomes, 87 items and 8 shop upgrades make 536 entries, and the longest name is 28 characters. A full set of them takes 9,825 bytes. Gameplay writes the [quest](#quests) entries, their claimed bit and [purchases](#unlocks); nothing toggles content off yet.
+The entry cap follows from the pinned catalog: 100 stat names (the union of those the quest rows use and the game's `EMyStat` values), 264 quests (13 of them disabled), 21 characters, 30 weapons, 26 tomes, 87 items and 8 shop upgrades make 536 entries, and the longest name is 28 characters. A full set of them takes 9,825 bytes. Gameplay writes the [quest](#quests) entries, their claimed bit, [purchases](#unlocks) and [shop](#shop) levels; nothing toggles content off yet.
 
 The flag word holds the preview's clears and the Desert grave key:
 
@@ -185,7 +185,7 @@ The list holds the [quests the preview records](#quests), ready-to-claim first, 
 
 #### Unlocks
 
-Left and right pick Characters, Weapons or Tomes, up and down choose, and Cross (Enter) buys. Each row is locked, priced or owned, and a locked row names its quest. The lists hold only content the preview implements. The rules are the pinned build's: content with no quest is owned from the start; gated content is locked until its quest is completed (`MyAchievements.IsUnlocked` reads the completed set, so claiming is not required to buy); the price is the serialized price times 1.75, rounded half to even (`UnlockableBase.GetPrice`); buying needs that much silver (`ProgressionSaveFile.PurchaseUnlockable`). These come from native code, not from a played PC run.
+Left and right pick Characters, Weapons, Tomes or the [Shop](#shop), up and down choose, and Cross (Enter) buys. The first three tabs work as follows. Each row is locked, priced or owned, and a locked row names its quest. The lists hold only content the preview implements. The rules are the pinned build's: content with no quest is owned from the start; gated content is locked until its quest is completed (`MyAchievements.IsUnlocked` reads the completed set, so claiming is not required to buy); the price is the serialized price times 1.75, rounded half to even (`UnlockableBase.GetPrice`); buying needs that much silver (`ProgressionSaveFile.PurchaseUnlockable`). These come from native code, not from a played PC run.
 
 | Gated content | Quest | Price |
 | --- | --- | --- |
@@ -193,7 +193,45 @@ Left and right pick Characters, Weapons or Tomes, up and down choose, and Cross 
 | Revolver | `a_revolver` | 9 |
 | XP Tome | `a_xpTome` | 12 |
 
-A run offers a new tome only if it is owned. The preview cannot complete `a_xpTome`, which needs pots, so the XP Tome stays locked and `a_echoShard`, which needs it at level 8, cannot be completed either. A run offers an unowned weapon only if it is owned: the Sword and Firestaff from the start, the Revolver once bought. CL4NK brings the Revolver regardless. The screen does not sell the shop's Weapons upgrade, so the [extra weapon slots](#weapons) come only from a save that already holds it. Toggling owned content off is not implemented.
+A run offers a new tome only if it is owned. The preview cannot complete `a_xpTome`, which needs pots, so the XP Tome stays locked and `a_echoShard`, which needs it at level 8, cannot be completed either. A run offers an unowned weapon only if it is owned: the Sword and Firestaff from the start, the Revolver once bought. CL4NK brings the Revolver regardless. Toggling owned content off is not implemented.
+
+#### Shop
+
+The Shop tab lists the eight upgrades in the stock order. Cross (Enter) buys a level and Triangle (B) refunds one. Each row shows the level and maximum, the next price, what a refund returns and whether the upgrade's effect is pending; below the list are every level's price, the quest gate and the refund rule of the selected row. A purchase or refund takes effect only once the save record is written.
+
+| Upgrade | Quest gate | Prices by level | Maximum | Refunds | Effect in the preview |
+| --- | --- | --- | --- | --- | --- |
+| Silver Gain | none | 5, 11, 18, 25, 32, 40, 49, 59, 70, 82, 97, 113, 133, 156, 184, 217, 258, 307, 368, 442 | 20 | no | +2.5% [silver](#silver-income) per level |
+| Refresh | `a_refresh` | 8, 15, 24, 33, 43, 55 | 6 | yes | pending: the level-up screen has no refresh |
+| Skip | `a_skip` | 8, 15, 24, 33, 43, 55 | 6 | yes | pending: the level-up screen has no skip |
+| Banish | `a_banish` | 8, 15, 24, 33, 43, 55 | 6 | yes | pending: the level-up screen has no banish |
+| Weapon Slots | `a_weaponSlots`, then `a_weaponSlots2` | 25, 125 | 2 | yes | one more [weapon slot](#weapons) per level |
+| Tome Slots | `a_tomeSlots`, then `a_tomeSlots2` | 35, 135 | 2 | yes | one more tome slot per level, from two |
+| Boombox | `a_boombox` | 5 | 1 | no | pending: needs music to pick from |
+| Toggler | `a_toggler` | 50 | 1 | no | pending: needs content toggling |
+
+The rules come from the pinned build (GameAssembly SHA-256 4350A7AE...3D9E), read from its native code and the serialized `ShopItemData` values in the catalog, not from a played PC run:
+
+- A level costs `price` for the first and `round(price * multiplier^level) + level * increase` after it, halves to even (`ShopItemData.GetLevelPrice`). Shop prices do not take the 1.75 multiplier that character, weapon and tome prices do.
+- A refund returns exactly what the last level cost (`ShopItemData.GetRefundPrice`, `ProgressionSaveFile.RefundShopItem`).
+- A gate opens when its quest is completed, claimed or not. While it is closed the entry can be neither bought nor refunded.
+- Weapon Slots and Tome Slots allow one level for each of their two quests that is completed (`ShopItemData.GetMaxLevel`).
+- A shop purchase does not count toward the `unlocksPurchased` quests.
+
+A run starts with as many refreshes, skips and banishes as the upgrade's level, plus one free skip, refresh and banish after 3, 6 and 9 deaths (`PlayerInventory.InitSkipRefreshBanish`). The preview stores those counts on the run; no screen spends them yet.
+
+`a_boombox` and `a_toggler` are not among the [quests the preview records](#quests), so those two entries stay locked.
+
+#### Silver income
+
+A kill pays one silver when the silver timer has passed, and sets the next time to 60 seconds divided by the silver rate from then (`MoneyUtility.CheckSilver`, `SpawnSilver`). The rate is the Silver Gain stat, to which the shop upgrade adds 2.5% per level beside the Silver Tome, times:
+
+- the tier: 1.0, 1.1 and 1.2 for Tiers 1 to 3, and 1.2 on Graveyard (`RunConfig.GetSilverMultiplier`);
+- during the final swarm, `1 + 7 * min(seconds / 240, 1)`, rounded to two decimals and updated each second (`FinalSwarmSilverUi`; 240 s and 8 are its constructor values).
+
+The timer runs on unpaused time and is not reset by a new stage or run, so the wait left when a run ends still applies to the next one. Menus count toward it; the pause panel and level-up, chest and shrine menus do not. It is not saved, so the first kill after the app starts always pays.
+
+Differences from the PC: the stock silver flies to the player and is banked in the save when picked up, about a second after the kill, while the preview counts it at the kill and banks the total when the run ends or quits. Pots, tumbleweeds and the challenge bonuses are absent.
 
 ### Quests
 
@@ -288,7 +326,7 @@ The stage-boss conditions do not run for the Graveyard crypt boss. Whether the p
 
 The pinned build writes completions when the game next pauses (stat counters at most every 5 seconds), when it quits and in the main menu. The preview writes them when a level-up, chest or shrine menu opens, when the pause panel opens or quits and when the run ends. It does not throttle the writes. The Vita gives the preview no hook for closing the app, so closing it, a crash or a power loss drops the completions earned since the last of those points.
 
-`task vita:offline:desktop` exercises the pause panel, quitting, the menu gates, boss and portal events, the quest and unlock screens (claim, purchase and a failed save), and reloading progression beside a seeded Forest-only save. It runs `test_desktop --sprite` with the SDL dummy video and software renderer. That mode renders an embedded 2x2 fixture through `MEGABONK_SPRITE` on a raised Forest cell and checks each texel quadrant and the graybox fallback. Runs seed from the clock and any hit on the player can be evaded, so the fixture sets `defense_rng` to a state that rolls 0.999 before each step that must kill the player. The manifest fixture renders distinct synthetic PNGs for each mapped slot and checks graybox rendering when a slot is absent or its file is missing, corrupt, or fully transparent. `uv run pytest tests/test_vita_offline_play.py` checks the preview weapons, Stage 2 carry-over and, in `test_unlocks.c`, the price and state of each category, one-time claims and tome offers. A controller run in patched Vita3K on a scratch profile, starting from a written save with `a_clank` completed and 12 silver, claimed the quest, bought CL4NK, and after a relaunch still showed both and started a CL4NK run. `uv run pytest tests/test_vita_offline_save.py` checks the [save record](#the-save-record): round trip across a relaunch, migration from `MFR1` and `MFR2` bytes, truncated, corrupt and interrupted writes, and records from a newer format. Fox's Firestaff starting weapon still comes from the catalog's wiki table and has not been confirmed against the shipped player. Additional maps, characters, quests, full item and weapon interactions, and audio remain open.
+`task vita:offline:desktop` exercises the pause panel, quitting, the menu gates, boss and portal events, the quest and unlock screens (claim, purchase, shop refund and a failed save), the silver wait across runs and menus, and reloading progression beside a seeded Forest-only save. It runs `test_desktop --sprite` with the SDL dummy video and software renderer. That mode renders an embedded 2x2 fixture through `MEGABONK_SPRITE` on a raised Forest cell and checks each texel quadrant and the graybox fallback. Runs seed from the clock and any hit on the player can be evaded, so the fixture sets `defense_rng` to a state that rolls 0.999 before each step that must kill the player. The manifest fixture renders distinct synthetic PNGs for each mapped slot and checks graybox rendering when a slot is absent or its file is missing, corrupt, or fully transparent. `uv run pytest tests/test_vita_offline_play.py` checks the preview weapons, Stage 2 carry-over and, in `test_unlocks.c`, the price and state of each category, one-time claims and tome offers. Its `test_shop.c` checks every shop price, gate, cap and refund, the charge counts, the silver rate, persistence across a reload and loading records written before the shop existed. A controller run in patched Vita3K on a scratch profile with a written save bought Silver Gain, Refresh, Weapon Slots and Tome Slots, refunded Refresh, and after a relaunch showed the same levels and silver, refunded and rebought a weapon slot and started a run. A controller run in patched Vita3K on a scratch profile, starting from a written save with `a_clank` completed and 12 silver, claimed the quest, bought CL4NK, and after a relaunch still showed both and started a CL4NK run. `uv run pytest tests/test_vita_offline_save.py` checks the [save record](#the-save-record): round trip across a relaunch, migration from `MFR1` and `MFR2` bytes, truncated, corrupt and interrupted writes, and records from a newer format. Fox's Firestaff starting weapon still comes from the catalog's wiki table and has not been confirmed against the shipped player. Additional maps, characters, quests, full item and weapon interactions, and audio remain open.
 
 ### Graveyard enemy pool
 
@@ -369,7 +407,7 @@ The Health, Shield, Evasion and Regeneration tomes change these stats. A shield 
 
 ### Weapons
 
-A run has two weapon slots, or four with two levels of the shop's Weapons upgrade (`InventoryUtility.GetNumAvailableWeaponSlots`). While a slot is free, level-up offers include owned weapons the run does not hold, marked `NEW`. A new weapon takes the next slot and keeps its own cooldown, and its upgrades change that weapon only. With more than one weapon, the HUD lists them with their levels at the bottom left; the top line still names the character's starting weapon.
+A run has two weapon slots, or four with two levels of the [shop's](#shop) Weapon Slots upgrade (`InventoryUtility.GetNumAvailableWeaponSlots`). While a slot is free, level-up offers include owned weapons the run does not hold, marked `NEW`. A new weapon takes the next slot and keeps its own cooldown, and its upgrades change that weapon only. With more than one weapon, the HUD lists them with their levels at the bottom left; the top line still names the character's starting weapon.
 
 A volley fires `max(1, weapon projectiles + player projectiles)` shots, one every `max(burstTime / count, minBurstInterval) / attack speed` seconds, then waits `endCooldown / attack speed` (`WeaponUtility.GetAttackQuantity`, `GetBurstInterval`, `GetWeaponCooldown`). Hits use the [offensive stats](#offensive-stats).
 
@@ -569,7 +607,7 @@ The other shrines pay when Square is pressed beside one, and each pays once. Eac
 
 Where two figures are given, the first is after more than two finished runs and the second is up to then, when the Cursed shrine is not in the draw. Shady Guy is one of the prefabs too and takes the same share as each of these; it is not a shrine and the preview does not have it. A draw of a shrine the preview cannot place leaves nothing, so the others keep their stock numbers.
 
-- Moai: two different items, each rolled like a chest's but at half the player's luck (`InventoryUtility.GetRandomItemsMoai` with no Moai luck set, which nothing in the build sets). One must be taken. The PC screen also has skip, refresh and banish buttons, which need shop purchases the preview does not have.
+- Moai: two different items, each rolled like a chest's but at half the player's luck (`InventoryUtility.GetRandomItemsMoai` with no Moai luck set, which nothing in the build sets). One must be taken. The PC screen also has skip, refresh and banish buttons, which the preview does not have, although the [shop](#shop) already sells the charges.
 - Balance: two trades over four different stats, one stat of each multiplied by 2 and the other by 0.5 (`EncounterUtility.GetBalanceShrineOffers`). One must be taken. The stats are the charge shrine's without Projectiles and Extra Jumps, less the same ones the preview has no system for.
 - Cursed: each one used adds a stage boss when the boss is summoned, 7 PC units in a random direction from the one before (`InteractableShrineCursed`, `SummonerController.SpawnStageBoss`). The portal opens and the XP is collected when the last one falls. The curse ends with the stage. The finished runs counted are those in the preview's save.
 - Graveyard's boss is fought in the crypt rather than summoned at a stage boss spawner, and whether a curse reaches it was not established, so the preview places no Cursed shrine there.

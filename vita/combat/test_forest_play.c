@@ -6,6 +6,7 @@
 #include <math.h>
 #include "sprite_assets.h"
 #ifdef COMBAT_OFFLINE
+#include "shop.h"
 #include "unlocks.h"
 #endif
 
@@ -757,7 +758,6 @@ static void claim_quests_and_buy_clank(CombatView *view)
     tap(view, SDLK_RIGHT);
     CHECK(view->unlock_tab == UNLOCK_TAB_WEAPONS && view->list_row == 0);
     tap(view, SDLK_RIGHT);
-    tap(view, SDLK_RIGHT);
     CHECK(view->unlock_tab == UNLOCK_TAB_TOMES);
     // The last of the fourteen tomes and the footer both fit in the frame.
     CHECK(lettered(72, 406, 300, 421) && lettered(72, 464, 400, 482));
@@ -975,6 +975,86 @@ static void check_quit_banks_the_run_once_and_records_no_run(const char *save, C
     tap(&view, SDLK_ESCAPE);
     CHECK(forest_progress_load(save, &paused));
     CHECK(paused.silver == 16 && paused.runs == 4 && saved_stat(save, "runs") == 1);
+}
+
+static unsigned shop_level(const CombatView *view, ShopEntry entry)
+{
+    return shop_row(&view->progress, entry).level;
+}
+
+static void idle_frames(CombatView *view, unsigned frames)
+{
+    for (unsigned i = 0; i < frames; ++i)
+        CHECK(desktop_step(view, 100000));
+}
+
+static void check_shop_buys_refunds_and_feeds_the_run(const char *save, Combat *game)
+{
+    ForestProgress seed = {.runs = 3, .clears = 1, .best_level = 5, .silver = 100};
+    CHECK(forest_progress_set_value(&seed, PROGRESS_QUEST, "a_refresh", PROGRESS_QUEST_DONE));
+    CHECK(forest_progress_store_offline(save, &seed));
+    CombatView view = {0};
+    combat_view_load_progress(&view);
+    tap(&view, SDLK_e);
+    for (unsigned i = 0; i < 5; ++i)
+        tap(&view, SDLK_RIGHT);
+    CHECK(view.screen == SCREEN_UNLOCKS && view.unlock_tab == SHOP_TAB && view.list_row == 0);
+    // Silver Gain sells and never refunds.
+    tap(&view, SDLK_RETURN);
+    CHECK(view.progress.silver == 95 && shop_level(&view, SHOP_SILVER) == 1);
+    tap(&view, SDLK_b);
+    CHECK(view.progress.silver == 95 && shop_level(&view, SHOP_SILVER) == 1);
+    tap(&view, SDLK_DOWN);
+    fail_saves(&view, SDLK_RETURN);
+    CHECK(view.progress.silver == 95 && !shop_level(&view, SHOP_REFRESH));
+    tap(&view, SDLK_RETURN);
+    CHECK(view.progress.silver == 87 && shop_level(&view, SHOP_REFRESH) == 1);
+    fail_saves(&view, SDLK_b);
+    CHECK(view.progress.silver == 87 && shop_level(&view, SHOP_REFRESH) == 1);
+    tap(&view, SDLK_b);
+    CHECK(view.progress.silver == 95 && !shop_level(&view, SHOP_REFRESH));
+    tap(&view, SDLK_RETURN);
+    tap(&view, SDLK_DOWN);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.progress.silver == 87 && !shop_level(&view, SHOP_SKIP));
+    for (unsigned i = 0; i < 10; ++i)
+        tap(&view, SDLK_DOWN);
+    CHECK(view.list_row == SHOP_ENTRY_COUNT - 1);
+    // The last entry, its detail lines and the footer all fit in the frame.
+    CHECK(lettered(72, 372, 300, 390) && lettered(72, 432, 600, 452) && lettered(72, 464, 400, 482));
+    tap(&view, SDLK_LEFT);
+    CHECK(view.unlock_tab == UNLOCK_TAB_TOMES && view.list_row == 0);
+    tap(&view, SDLK_BACKSPACE);
+
+    CombatView reloaded = {0};
+    combat_view_load_progress(&reloaded);
+    CHECK(reloaded.progress.silver == 87 && shop_level(&reloaded, SHOP_SILVER) == 1 &&
+          shop_level(&reloaded, SHOP_REFRESH) == 1);
+    tap(&reloaded, SDLK_RETURN);
+    tap(&reloaded, SDLK_RETURN);
+    CHECK(reloaded.screen == SCREEN_RUN && game->upgrades.tome_slots == 2);
+    CHECK(fabsf(game->upgrades.silver_addition - 0.025f) < 1e-6f);
+    CHECK(game->refreshes == 1 && game->skips == 0 && game->banishes == 0);
+    CHECK(game->next_silver_tick == 0);
+
+    // The wait for the next silver outlives the run; menus count it down and a paused run does not.
+    game->next_silver_tick = game->run_ticks + 20 * COMBAT_HZ;
+    tap(&reloaded, SDLK_ESCAPE);
+    idle_frames(&reloaded, 50);
+    tap(&reloaded, SDLK_DOWN);
+    tap(&reloaded, SDLK_RETURN);
+    CHECK(reloaded.screen == SCREEN_TITLE);
+    CHECK(fabsf(reloaded.silver_wait - 20) < 0.2f);
+    idle_frames(&reloaded, 50);
+    CHECK(fabsf(reloaded.silver_wait - 15) < 0.2f);
+    tap(&reloaded, SDLK_RETURN);
+    tap(&reloaded, SDLK_RETURN);
+    CHECK(reloaded.screen == SCREEN_RUN && fabsf((float)game->next_silver_tick - 15 * COMBAT_HZ) < 12);
+    lose_run(&reloaded, game);
+    CHECK(reloaded.silver_wait > 14 && reloaded.silver_wait < 15);
+    tap(&reloaded, SDLK_ESCAPE);
+    idle_frames(&reloaded, 200);
+    CHECK(reloaded.silver_wait == 0);
 }
 
 // A completion is written when a menu opens or the run is paused, not on the frame that earned it.
@@ -1556,6 +1636,7 @@ int main(int argc, char **argv)
           winner.progress.runs == winner_runs);
     check_quest_save_points(offline_save, game);
     check_quit_banks_the_run_once_and_records_no_run(offline_save, game);
+    check_shop_buys_refunds_and_feeds_the_run(offline_save, game);
     check_desert_route(offline_save, game);
     check_graveyard_route(offline_save, game);
     check_grave_chain_route(offline_save, game);
