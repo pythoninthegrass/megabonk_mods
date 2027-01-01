@@ -339,6 +339,82 @@ static void press_unlocks(CombatView *view, uint32_t pressed)
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+// The nearest action button the menu shows past `from`, or -1.
+static int next_action(int from, int step)
+{
+    for (int action = from + step; action >= 0 && action < LEVELUP_ACTIONS; action += step)
+        if (combat_action_shown(&game, (LevelupAction)action))
+            return action;
+    return -1;
+}
+
+static void confirm_offer(CombatView *view)
+{
+    if (!view->banishing) {
+        if (combat_choose(&game, view->choice))
+            view->choice = 0;
+        return;
+    }
+    if (combat_banish(&game, view->choice)) {
+        view->choice = 0;
+    } else {
+        view->banish_refused = true;
+        view->choice = game.offer_count + ACTION_BANISH;
+    }
+    view->banishing = false;
+}
+
+static void confirm_action(CombatView *view, LevelupAction action)
+{
+    if (action == ACTION_REROLL) {
+        if (combat_reroll(&game))
+            view->choice = game.offer_count + ACTION_REROLL;
+    } else if (action == ACTION_SKIP) {
+        if (combat_skip(&game))
+            view->choice = 0;
+    } else if (combat_action_ready(&game, ACTION_BANISH)) {
+        view->banishing = true;
+        view->choice = 0;
+    }
+}
+
+// The cursor runs down the offers, then along the row of action buttons.
+static void press_level_up(CombatView *view, unsigned pressed)
+{
+    if (pressed)
+        view->banish_refused = false;
+    if (view->banishing && (pressed & BUTTON(CIRCLE))) {
+        view->banishing = false;
+        view->choice = game.offer_count + ACTION_BANISH;
+        return;
+    }
+    if (view->choice < game.offer_count) {
+        if ((pressed & BUTTON(UP)) && view->choice > 0)
+            --view->choice;
+        if (pressed & BUTTON(DOWN)) {
+            const int first = view->banishing ? -1 : next_action(-1, 1);
+            if (view->choice + 1 < game.offer_count)
+                ++view->choice;
+            else if (first >= 0)
+                view->choice = game.offer_count + (unsigned)first;
+        }
+    } else if (pressed & BUTTON(UP)) {
+        view->choice = game.offer_count - 1;
+    } else if (pressed & (BUTTON(LEFT) | BUTTON(RIGHT))) {
+        const int to = next_action((int)(view->choice - game.offer_count), pressed & BUTTON(LEFT) ? -1 : 1);
+        if (to >= 0)
+            view->choice = game.offer_count + (unsigned)to;
+    }
+    if (!(pressed & BUTTON(CROSS)))
+        return;
+    if (view->choice < game.offer_count)
+        confirm_offer(view);
+    else
+        confirm_action(view, (LevelupAction)(view->choice - game.offer_count));
+}
+#endif
+
 static void press_interact(CombatView *view)
 {
     if (combat_interact(&game)) {
@@ -465,7 +541,9 @@ static bool handle_buttons(CombatView *view, uint32_t pressed)
 #endif
         }
 #ifdef COMBAT_OFFLINE
-        if (game.phase == COMBAT_UPGRADE || game.phase == COMBAT_SHRINE) {
+        if (game.phase == COMBAT_UPGRADE) {
+            press_level_up(view, pressed);
+        } else if (game.phase == COMBAT_SHRINE) {
 #else
         if (game.phase == COMBAT_UPGRADE) {
 #endif
@@ -507,7 +585,9 @@ static void harness_start_run(CombatView *view, const uint32_t *seed)
 #endif
 #ifdef COMBAT_OFFLINE
     view->paused = false;
+    view->banishing = view->banish_refused = false;
 #endif
+    view->choice = 0;
     start_forest_run_seeded(view, seed ? *seed : (uint32_t)clock_us());
     view->screen = SCREEN_RUN;
     accumulator = 0;
@@ -612,7 +692,12 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
 #else
             if (game.phase == COMBAT_UPGRADE)
 #endif
+            {
                 view->choice = 0;
+#ifdef COMBAT_OFFLINE
+                view->banishing = view->banish_refused = false;
+#endif
+            }
         }
     } else if (!paused && !was_paused) {
         // A pause keeps the partial tick for the resume.

@@ -11,9 +11,9 @@ static const struct {
     const char *id, *name, *next_quest, *pending;
 } ENTRIES[SHOP_ENTRY_COUNT] = {
     [SHOP_SILVER] = {"Silver", "Silver Gain", NULL, NULL},
-    [SHOP_REFRESH] = {"Refresh", "Refresh", NULL, "Saved, but the level-up screen cannot use it yet"},
-    [SHOP_SKIP] = {"Skip", "Skip", NULL, "Saved, but the level-up screen cannot use it yet"},
-    [SHOP_BANISH] = {"Banish", "Banish", NULL, "Saved, but the level-up screen cannot use it yet"},
+    [SHOP_REFRESH] = {"Refresh", "Refresh", NULL, NULL},
+    [SHOP_SKIP] = {"Skip", "Skip", NULL, NULL},
+    [SHOP_BANISH] = {"Banish", "Banish", NULL, NULL},
     [SHOP_WEAPONS] = {"Weapons", "Weapon Slots", "a_weaponSlots2", NULL},
     [SHOP_TOMES] = {"Tomes", "Tome Slots", "a_tomeSlots2", NULL},
     [SHOP_BOOMBOX] = {"Boombox", "Boombox", NULL, "Pending: the preview has no music to pick"},

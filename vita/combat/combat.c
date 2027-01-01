@@ -255,11 +255,106 @@ unsigned combat_xp_to_next(const Combat *game)
 #endif
 }
 
+static void gain_level(Combat *game)
+{
+#ifdef COMBAT_OFFLINE
+    const int cost = (int)combat_xp_to_next(game);
+    game->xp = game->xp > cost ? game->xp - cost : 0;
+#else
+    game->xp = 0;
+#endif
+    ++game->level;
+    refresh_stats(game);
+}
+
 static void open_menu_if_due(Combat *game)
 {
-    if (game->xp >= (int)combat_xp_to_next(game))
+    while (game->xp >= (int)combat_xp_to_next(game)) {
         open_upgrade_menu(game);
+        if (game->offer_count)
+            return;
+        // Nothing left to offer: the level is gained without a menu.
+        game->phase = COMBAT_PLAY;
+        gain_level(game);
+    }
 }
+
+// Surplus XP pays for the next level before the run resumes.
+static void finish_level_up(Combat *game)
+{
+    gain_level(game);
+    game->phase = COMBAT_PLAY;
+#ifdef COMBAT_OFFLINE
+    open_menu_if_due(game);
+#endif
+}
+
+#ifdef COMBAT_OFFLINE
+static unsigned *charges_of(Combat *game, LevelupAction action)
+{
+    return action == ACTION_REROLL ? &game->refreshes : action == ACTION_SKIP ? &game->skips : &game->banishes;
+}
+
+unsigned combat_action_charges(const Combat *game, LevelupAction action)
+{
+    return action == ACTION_REROLL ? game->refreshes : action == ACTION_SKIP ? game->skips : game->banishes;
+}
+
+// LevelupScreen.GetShopToolPrice.
+int combat_action_price(const Combat *game, LevelupAction action)
+{
+    const unsigned used = game->actions_used[action];
+    return used ? (int)lrintf(ldexpf(5.0f, (int)used - 1) + 15.0f * (used - 1)) : 0;
+}
+
+bool combat_action_shown(const Combat *game, LevelupAction action)
+{
+    return combat_action_charges(game, action) || game->actions_used[action];
+}
+
+bool combat_action_ready(const Combat *game, LevelupAction action)
+{
+    return game->phase == COMBAT_UPGRADE && combat_action_charges(game, action) &&
+           game->gold >= (float)combat_action_price(game, action);
+}
+
+static bool spend_action(Combat *game, LevelupAction action)
+{
+    if (!combat_action_ready(game, action))
+        return false;
+    game->gold -= (float)combat_action_price(game, action);
+    --*charges_of(game, action);
+    ++game->actions_used[action];
+    return true;
+}
+
+bool combat_reroll(Combat *game)
+{
+    if (!spend_action(game, ACTION_REROLL))
+        return false;
+    open_upgrade_menu(game);
+    return true;
+}
+
+bool combat_skip(Combat *game)
+{
+    if (!spend_action(game, ACTION_SKIP))
+        return false;
+    finish_level_up(game);
+    return true;
+}
+
+bool combat_banish(Combat *game, unsigned choice)
+{
+    // UpgradePicker.SelectUpgrade refuses an upgrade the run already holds.
+    if (game->phase != COMBAT_UPGRADE || choice >= game->offer_count || game->upgrades.level[game->offers[choice].id] ||
+        !spend_action(game, ACTION_BANISH))
+        return false;
+    game->upgrades.locked |= UINT32_C(1) << game->offers[choice].id;
+    finish_level_up(game);
+    return true;
+}
+#endif
 
 static CombatVec benchmark_position(unsigned i, unsigned count, bool scattered)
 {
@@ -2627,19 +2722,7 @@ bool combat_choose(Combat *game, unsigned choice)
     if (game->phase != COMBAT_UPGRADE || choice >= game->offer_count)
         return false;
     upgrades_apply(&game->upgrades, &game->offers[choice]);
-#ifdef COMBAT_OFFLINE
-    const int cost = (int)combat_xp_to_next(game);
-    game->xp = game->xp > cost ? game->xp - cost : 0;
-#else
-    game->xp = 0;
-#endif
-    ++game->level;
-    refresh_stats(game);
-    game->phase = COMBAT_PLAY;
-#ifdef COMBAT_OFFLINE
-    // Surplus XP pays for the next level before the run resumes.
-    open_menu_if_due(game);
-#endif
+    finish_level_up(game);
     return true;
 }
 
