@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.25
 title: Use the PC contact-damage cadence in the Vita preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-28T06:22:47Z'
-updated_date: '2027-01-01T19:09:29Z'
+updated_date: '2027-01-01T20:14:20Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -28,7 +28,7 @@ The offline preview lets contact damage hit the player once per second in total.
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 Host fixtures show each touching enemy hits on its own 0.3 s cooldown, a damaging hit blocks all contact for the observed 0.18 s with the native shared window applied to every damage source, and refused hits still use the enemy's cooldown
-- [ ] #2 The effect on survival time per playable character is measured and accepted by the maintainer
+- [x] #2 The effect on survival time per playable character is measured and accepted by the maintainer
 - [x] #3 Forest-only, combat, profile and benchmark builds keep their behavior
 - [x] #4 docs/vita-offline.md describes the cadence
 <!-- AC:END -->
@@ -80,4 +80,12 @@ Verified: focused host fixtures, vita:offline:desktop, vita:forest:desktop, vita
 Survival seconds, median before -> after (200 seeds each, host build, cap 1200 s; behaviors stand / circle / flee). Forest: Sir Oofie 38.7->21.2, 350.9->197.4, 47.5->37.4; Fox 8.5->4.1, 140.9->128.7, 36.0->24.6; CL4NK 4.1->2.5, 661.2->614.2, 149.5->89.2. Desert: Sir Oofie 187.1->184.4, 1200->1200, 1200->1200; Fox 16.3->5.3, 210.1->210.1, 665.7->647.5; CL4NK 6.3->3.9, 654.5->654.0, 1199.8->1067.8. Nothing was tuned. Driver and CSVs are in .tools/evidence/vita-contact-cadence/. Criterion 2 waits for the maintainer's acceptance.
 
 Noticed, unchanged: on PC an evaded hit still runs Retaliate, while the preview returns before it.
+
+The maintainer accepted the measured survival effect (2027-01-01).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The Vita offline preview uses the PC contact-damage cadence: each enemy attacks on its own 0.3 s cooldown, a damaging hit blocks contact for 0.18 s, and the shared window refuses every source. Other builds and the save format are unchanged. The maintainer accepted the survival effect. Player knockback is tracked as TASK-084.05.38. Awaiting review; not merged or pushed.
+<!-- SECTION:FINAL_SUMMARY:END -->
