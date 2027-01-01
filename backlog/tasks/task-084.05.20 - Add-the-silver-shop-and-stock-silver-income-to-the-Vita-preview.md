@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.20
 title: Add the silver shop and stock silver income to the Vita preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T21:22:03Z'
-updated_date: '2026-12-31T21:04:03Z'
+updated_date: '2027-01-01T01:20:33Z'
 labels:
   - ps-vita
   - vita-delivery
