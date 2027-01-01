@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.21
 title: Add reroll, skip and banish to the Vita level-up screen
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-27T21:22:05Z'
-updated_date: '2027-01-01T02:08:39Z'
+updated_date: '2027-01-01T02:11:46Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -80,5 +80,5 @@ Patched Vita3K check, scratch profile with a written save (Refresh, Skip and Ban
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-The Vita level-up screen now has reroll, skip and banish, spending the run's shop charges and gold as the pinned build does. Banishes last for the run. No save format change. Physical button mapping and PC button order are not established; the preview uses Cross, Circle and the order Reroll, Skip, Banish. Moai and chest actions are pending. Awaiting review; not merged or pushed.
+The Vita level-up screen now has reroll, skip and banish, spending the run's shop charges and gold as the pinned build does. Banishes last for the run. No save format change. Physical button mapping and PC button order are not established; the preview uses Cross, Circle and the order Reroll, Skip, Banish. Moai and chest actions are pending. Merged into main.
 <!-- SECTION:FINAL_SUMMARY:END -->
