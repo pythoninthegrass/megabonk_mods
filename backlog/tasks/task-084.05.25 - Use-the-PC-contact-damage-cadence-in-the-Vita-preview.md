@@ -1,9 +1,10 @@
 ---
 id: TASK-084.05.25
 title: Use the PC contact-damage cadence in the Vita preview
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-28T06:22:47Z'
+updated_date: '2027-01-01T02:32:38Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -39,3 +40,30 @@ The offline preview lets contact damage hit the player once per second in total.
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Work in a dedicated worktree on feat/vita-contact-cadence from main (84cf450).
+2. Establish from the pinned v1.0.69 build: cooldown start and reset, the shared window's sources, interaction with shield, armor, evasion and on-hit effects, boss and projectile differences, and pause behavior. Report a table with sources. Stop and ask if the build contradicts the description or a value cannot be established. (Done; waiting on the maintainer, see notes.)
+3. Write failing host fixtures first: single-enemy cadence, several touching enemies, window edges at the preview tick rate, refused hits, pooled enemy reuse, lethal hit, and unchanged Forest-only, combat, profile and benchmark behavior. State tick rounding and its error. No save format change.
+4. Implement the smallest change that passes.
+5. Measure survival time per playable character before and after with the same seeds and scripted behavior; show the numbers and wait for acceptance without tuning.
+6. Verify with focused tests, vita:offline:desktop, vita:forest:desktop, vita:combat:desktop, vita:offline, a patched Vita3K crowd check on a scratch profile (harness build) and task check. PCH-2000 stays deferred.
+7. Update docs/vita-offline.md, record results here, commit on the branch; merge and push wait for review.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Static findings from the pinned GameAssembly.dll (SHA-256 4350a7ae...3d9e), before any code or test change. Work is stopped for a maintainer decision because the build contradicts the description.
+
+- MyPlayer..ctor 0x4B78F0: enemyAttackCooldown = 0.3.
+- MyPlayer.OnCollisionStay 0x4B5280: gates are teleporting, MyTime.paused and the Enemy layer. The cooldown is keyed by the enemy GameObject, allowed when stored time <= MyTime.time, and stamped before DamagePlayer, so a refused or evaded hit still consumes it. Only expiry removes an entry (no reset on leaving contact or pool reuse).
+- PlayerHealth.CanTakeDamage 0x427960 and Damage 0x428220: refused while damageCooldown > 0.1, before evasion, retaliation or shield. Only damageSource "Enemy" sets it, to 0.15 * DamageCooldownMultiplier (base 1, PlayerStatsNew.GetBaseValue 0x445920), after a hit that was not evaded. It refuses every source. Tick 0x429D60 subtracts MyTime.fixedDeltaTime.
+- MyPlayer.OnDamage 0x4B5950 (subscribed in TryInit): any damaging hit with knockback > 0 calls Physics.IgnoreLayerCollision(Player, Enemy) for 0.15 s, restored by FixedUpdate 0x4B4F20. EnemyData.GetKnockback 0x383BE0 returns 3 for every enemy, so every damaging contact hit blocks all contact for 0.15 s. Enemy projectiles and area attacks that pass knockback > 0 do the same.
+- Pause: MyTime.Pause 0x3E5B20 sets Physics simulationMode to Script and fixedDeltaTime reads 0, so both timers freeze. TimeManager fixed timestep is 0.02 s.
+- Not established statically (engine behavior): whether the other OnCollisionStay callbacks of the same physics step still fire after the layer is ignored, and the Enter-before-Stay delay when collisions are restored.
+
+OpenBonk differs from native in one place: native CanTakeDamage and OnCollisionStay test isTeleporting, and the isInvincible flag set by OnDamage is not read there; the layer ignore is what blocks contact.
+<!-- SECTION:NOTES:END -->
