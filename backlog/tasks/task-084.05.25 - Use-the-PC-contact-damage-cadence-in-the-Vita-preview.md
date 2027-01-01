@@ -4,7 +4,7 @@ title: Use the PC contact-damage cadence in the Vita preview
 status: Done
 assignee: []
 created_date: '2026-12-28T06:22:47Z'
-updated_date: '2027-01-01T20:14:20Z'
+updated_date: '2027-01-01T20:14:52Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -87,5 +87,5 @@ The maintainer accepted the measured survival effect (2027-01-01).
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-The Vita offline preview uses the PC contact-damage cadence: each enemy attacks on its own 0.3 s cooldown, a damaging hit blocks contact for 0.18 s, and the shared window refuses every source. Other builds and the save format are unchanged. The maintainer accepted the survival effect. Player knockback is tracked as TASK-084.05.38. Awaiting review; not merged or pushed.
+The Vita offline preview uses the PC contact-damage cadence: each enemy attacks on its own 0.3 s cooldown, a damaging hit blocks contact for 0.18 s, and the shared window refuses every source. Other builds and the save format are unchanged. The maintainer accepted the survival effect. Player knockback is tracked as TASK-084.05.38. Merged into main.
 <!-- SECTION:FINAL_SUMMARY:END -->
