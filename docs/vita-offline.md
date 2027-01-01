@@ -202,9 +202,9 @@ The Shop tab lists the eight upgrades in the stock order. Cross (Enter) buys a l
 | Upgrade | Quest gate | Prices by level | Maximum | Refunds | Effect in the preview |
 | --- | --- | --- | --- | --- | --- |
 | Silver Gain | none | 5, 11, 18, 25, 32, 40, 49, 59, 70, 82, 97, 113, 133, 156, 184, 217, 258, 307, 368, 442 | 20 | no | +2.5% [silver](#silver-income) per level |
-| Refresh | `a_refresh` | 8, 15, 24, 33, 43, 55 | 6 | yes | pending: the level-up screen has no refresh |
-| Skip | `a_skip` | 8, 15, 24, 33, 43, 55 | 6 | yes | pending: the level-up screen has no skip |
-| Banish | `a_banish` | 8, 15, 24, 33, 43, 55 | 6 | yes | pending: the level-up screen has no banish |
+| Refresh | `a_refresh` | 8, 15, 24, 33, 43, 55 | 6 | yes | one more [reroll](#level-up-actions) per level |
+| Skip | `a_skip` | 8, 15, 24, 33, 43, 55 | 6 | yes | one more [skip](#level-up-actions) per level |
+| Banish | `a_banish` | 8, 15, 24, 33, 43, 55 | 6 | yes | one more [banish](#level-up-actions) per level |
 | Weapon Slots | `a_weaponSlots`, then `a_weaponSlots2` | 25, 125 | 2 | yes | one more [weapon slot](#weapons) per level |
 | Tome Slots | `a_tomeSlots`, then `a_tomeSlots2` | 35, 135 | 2 | yes | one more tome slot per level, from two |
 | Boombox | `a_boombox` | 5 | 1 | no | pending: needs music to pick from |
@@ -218,7 +218,7 @@ The rules come from the pinned build (GameAssembly SHA-256 4350A7AE...3D9E), rea
 - Weapon Slots and Tome Slots allow one level for each of their two quests that is completed (`ShopItemData.GetMaxLevel`).
 - A shop purchase does not count toward the `unlocksPurchased` quests.
 
-A run starts with as many refreshes, skips and banishes as the upgrade's level, plus one free skip, refresh and banish after 3, 6 and 9 deaths (`PlayerInventory.InitSkipRefreshBanish`). The preview stores those counts on the run; no screen spends them yet.
+A run starts with as many refreshes, skips and banishes as the upgrade's level, plus one free skip, refresh and banish after 3, 6 and 9 deaths (`PlayerInventory.InitSkipRefreshBanish`). The [level-up screen](#level-up-actions) spends them.
 
 `a_boombox` and `a_toggler` are not among the [quests the preview records](#quests), so those two entries stay locked.
 
@@ -326,7 +326,7 @@ The stage-boss conditions do not run for the Graveyard crypt boss. Whether the p
 
 The pinned build writes completions when the game next pauses (stat counters at most every 5 seconds), when it quits and in the main menu. The preview writes them when a level-up, chest or shrine menu opens, when the pause panel opens or quits and when the run ends. It does not throttle the writes. The Vita gives the preview no hook for closing the app, so closing it, a crash or a power loss drops the completions earned since the last of those points.
 
-`task vita:offline:desktop` exercises the pause panel, quitting, the menu gates, boss and portal events, the quest and unlock screens (claim, purchase, shop refund and a failed save), the silver wait across runs and menus, and reloading progression beside a seeded Forest-only save. It runs `test_desktop --sprite` with the SDL dummy video and software renderer. That mode renders an embedded 2x2 fixture through `MEGABONK_SPRITE` on a raised Forest cell and checks each texel quadrant and the graybox fallback. Runs seed from the clock and any hit on the player can be evaded, so the fixture sets `defense_rng` to a state that rolls 0.999 before each step that must kill the player. The manifest fixture renders distinct synthetic PNGs for each mapped slot and checks graybox rendering when a slot is absent or its file is missing, corrupt, or fully transparent. `uv run pytest tests/test_vita_offline_play.py` checks the preview weapons, Stage 2 carry-over and, in `test_unlocks.c`, the price and state of each category, one-time claims and tome offers. Its `test_shop.c` checks every shop price, gate, cap and refund, the charge counts, the silver rate, persistence across a reload and loading records written before the shop existed. A controller run in patched Vita3K on a scratch profile with a written save bought Silver Gain, Refresh, Weapon Slots and Tome Slots, refunded Refresh, and after a relaunch showed the same levels and silver, refunded and rebought a weapon slot and started a run. A controller run in patched Vita3K on a scratch profile, starting from a written save with `a_clank` completed and 12 silver, claimed the quest, bought CL4NK, and after a relaunch still showed both and started a CL4NK run. `uv run pytest tests/test_vita_offline_save.py` checks the [save record](#the-save-record): round trip across a relaunch, migration from `MFR1` and `MFR2` bytes, truncated, corrupt and interrupted writes, and records from a newer format. Fox's Firestaff starting weapon still comes from the catalog's wiki table and has not been confirmed against the shipped player. Additional maps, characters, quests, full item and weapon interactions, and audio remain open.
+`task vita:offline:desktop` exercises the pause panel, quitting, the menu gates, boss and portal events, the quest and unlock screens (claim, purchase, shop refund and a failed save), the silver wait across runs and menus, and reloading progression beside a seeded Forest-only save. It runs `test_desktop --sprite` with the SDL dummy video and software renderer. That mode renders an embedded 2x2 fixture through `MEGABONK_SPRITE` on a raised Forest cell and checks each texel quadrant and the graybox fallback. Runs seed from the clock and any hit on the player can be evaded, so the fixture sets `defense_rng` to a state that rolls 0.999 before each step that must kill the player. The manifest fixture renders distinct synthetic PNGs for each mapped slot and checks graybox rendering when a slot is absent or its file is missing, corrupt, or fully transparent. `uv run pytest tests/test_vita_offline_play.py` checks the preview weapons, Stage 2 carry-over and, in `test_unlocks.c`, the price and state of each category, one-time claims and tome offers. Its `test_shop.c` checks every shop price, gate, cap and refund, the charge counts, the silver rate, persistence across a reload and loading records written before the shop existed. `test_offline_levelup.c` checks the [level-up action](#level-up-actions) prices, charges, rerolls, skips, banishes and an emptied pool, and `task vita:offline:desktop` presses the buttons with the controller mapping. A controller run in patched Vita3K on a scratch profile with a written save bought Silver Gain, Refresh, Weapon Slots and Tome Slots, refunded Refresh, and after a relaunch showed the same levels and silver, refunded and rebought a weapon slot and started a run. A controller run in patched Vita3K on a scratch profile, starting from a written save with `a_clank` completed and 12 silver, claimed the quest, bought CL4NK, and after a relaunch still showed both and started a CL4NK run. `uv run pytest tests/test_vita_offline_save.py` checks the [save record](#the-save-record): round trip across a relaunch, migration from `MFR1` and `MFR2` bytes, truncated, corrupt and interrupted writes, and records from a newer format. Fox's Firestaff starting weapon still comes from the catalog's wiki table and has not been confirmed against the shipped player. Additional maps, characters, quests, full item and weapon interactions, and audio remain open.
 
 ### Graveyard enemy pool
 
@@ -472,6 +472,25 @@ Each enemy drops 1 XP, its `EnemyData` value. Surplus XP carries over, and as on
 
 At the preview's spawn pace a run gains few levels. In the host build, with a player who stands still, cannot die, receives every drop and takes the offer that does the most damage, a 600 s stage gives 573 to 619 kills and reaches level 13 or 14.
 
+### Level-up actions
+
+A level-up menu can reroll its offers, skip the level's upgrade or banish one offer from the run. The run starts with the charges the [shop](#shop) describes, and no other source adds to them. Down past the last offer reaches the buttons, Left and Right choose one and Cross (Enter) uses it. Each button shows the charges left and the gold price.
+
+The rules come from the pinned build (GameAssembly SHA-256 4350A7AE...3D9E), read from its native code, not from a played PC run:
+
+- Each use takes one charge and its price in gold. The first use of an action in a run is free and use `n` after it costs `5 * 2^(n-1) + 15(n-1)`: 5, 25, 50, 85, 140. Each action counts its own uses (`LevelupScreen.GetShopToolPrice`).
+- An action with no charge left, or too little gold, does nothing. Its button is hidden in a run that never had a charge and stays on the screen at zero (`RefreshUtilityButtons`).
+- Reroll draws the offers, rarities and modifiers again, independently of the previous draw, so any of them can repeat (`UpgradePicker.ShuffleUpgrades`, `InventoryUtility.GetRandomUpgrades`).
+- Skip closes the menu with no upgrade and grants nothing else. The level is already gained.
+- Banish, then an offer, removes that weapon or tome for the rest of the run and closes the menu with no upgrade. Circle (Backspace) leaves banish mode. A weapon or tome already held cannot be banished: the menu says so, spends nothing and leaves banish mode (`UpgradePicker.SelectUpgrade`, `RunUnlockables.BanishUpgradable`). The next run offers it again.
+- A menu with fewer candidates than places shows fewer. With no candidate left, the level is gained without a menu (`EncounterWindows.OnLevelUp`).
+
+Controller bindings: the pinned build has no dedicated action for the three buttons (`MyInputManager`); they are pressed with the UI submit action, and UI cancel leaves banish mode. Which physical buttons those are, and the order of the three buttons on the PC screen, have not been established. Cross, Circle and the order Reroll, Skip, Banish are the preview's choices.
+
+The PC also has refresh and skip on the Moai and banish in the chest window; both are pending here ([Moai](#pressed-shrines), [chests](#gold-and-chests)). The stat shrines have none of the three on either.
+
+A controller run in patched Vita3K (scratch profile with a written save holding two levels each of Refresh, Skip and Banish, `COMBAT_HARNESS=ON` build, graybox, invulnerable) rerolled for free, was refused banishing the held Sword, banished the Agility Tome, skipped a level, paid 5 gold for a second reroll and was refused a third with no charge left. It did not draw enough later offers to show that a banished entry stays away; the host fixtures check that. The actions have not been run on a physical console.
+
 ### Gold and chests
 
 Every enemy is worth 1 gold (`Enemy.GetMoney`), paid at the kill and multiplied by the gold gain stat, which the Golden Tome raises. The total keeps its fraction and the HUD shows it rounded down (`PlayerInventory.ChangeGold`). Gold, held items and the count of bought chests last for the run and carry through portals.
@@ -491,6 +510,8 @@ The preview differs from the PC in these ways:
 - The PC can turn a legendary roll into a Golden Ring according to a save statistic the preview does not keep.
 
 On the Vita, Square opens a chest, Cross takes the item and Triangle leaves it; the desktop build uses E, Enter and B.
+
+Pending: the PC chest window also has a banish button, which the preview's chest does not have.
 
 ### Items
 
@@ -607,7 +628,7 @@ The other shrines pay when Square is pressed beside one, and each pays once. Eac
 
 Where two figures are given, the first is after more than two finished runs and the second is up to then, when the Cursed shrine is not in the draw. Shady Guy is one of the prefabs too and takes the same share as each of these; it is not a shrine and the preview does not have it. A draw of a shrine the preview cannot place leaves nothing, so the others keep their stock numbers.
 
-- Moai: two different items, each rolled like a chest's but at half the player's luck (`InventoryUtility.GetRandomItemsMoai` with no Moai luck set, which nothing in the build sets). One must be taken. The PC screen also has skip, refresh and banish buttons, which the preview does not have, although the [shop](#shop) already sells the charges.
+- Moai: two different items, each rolled like a chest's but at half the player's luck (`InventoryUtility.GetRandomItemsMoai` with no Moai luck set, which nothing in the build sets). One must be taken. Pending: the PC screen also has refresh and skip buttons, which the preview's Moai does not have.
 - Balance: two trades over four different stats, one stat of each multiplied by 2 and the other by 0.5 (`EncounterUtility.GetBalanceShrineOffers`). One must be taken. The stats are the charge shrine's without Projectiles and Extra Jumps, less the same ones the preview has no system for.
 - Cursed: each one used adds a stage boss when the boss is summoned, 7 PC units in a random direction from the one before (`InteractableShrineCursed`, `SummonerController.SpawnStageBoss`). The portal opens and the XP is collected when the last one falls. The curse ends with the stage. The finished runs counted are those in the preview's save.
 - Graveyard's boss is fought in the crypt rather than summoned at a stage boss spawner, and whether a curse reaches it was not established, so the preview places no Cursed shrine there.

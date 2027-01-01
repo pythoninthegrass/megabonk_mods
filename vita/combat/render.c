@@ -36,6 +36,7 @@ typedef struct { float x, y, z; unsigned color; } Vertex;
 #define ACTION "E"
 #define SECONDARY "B"
 #define CLAIM "B"
+#define CANCEL "Backspace"
 #else
 #include <vita2d.h>
 typedef vita2d_color_vertex Vertex;
@@ -44,6 +45,7 @@ typedef vita2d_color_vertex Vertex;
 #define ACTION "Square"
 #define SECONDARY "Triangle"
 #define CLAIM "Triangle"
+#define CANCEL "Circle"
 #endif
 
 #ifdef COMBAT_OFFLINE
@@ -1573,6 +1575,26 @@ static void panel(const char *title)
 }
 
 #ifdef COMBAT_OFFLINE
+// Each button shows its remaining charges and the gold the next use costs.
+static void draw_level_up_actions(const Combat *game, const CombatView *view, int y)
+{
+    static const char *const names[LEVELUP_ACTIONS] = {"Reroll", "Skip", "Banish"};
+    static const unsigned spent = 0xff77776e;
+    for (unsigned i = 0; i < LEVELUP_ACTIONS; ++i) {
+        const LevelupAction action = (LevelupAction)i;
+        if (!combat_action_shown(game, action))
+            continue;
+        const unsigned color = view->choice == game->offer_count + i ? accent
+                             : combat_action_ready(game, action) ? paper : spent;
+        if (view->choice == game->offer_count + i)
+            vita2d_draw_rectangle(214 + (int)i * 180, y - 14, 4, 18, accent);
+        vita2d_pgf_draw_textf(font, 228 + (int)i * 180, y, color, 0.90f, "%s %u / %dg", names[i],
+                              combat_action_charges(game, action), combat_action_price(game, action));
+    }
+}
+#endif
+
+#ifdef COMBAT_OFFLINE
 static void list_footer(const CombatView *view, const char *hint)
 {
     vita2d_pgf_draw_text(font, 72, 478, paper, 0.86f, hint);
@@ -1782,8 +1804,18 @@ static void draw_ui(const Combat *game, const CombatView *view)
         vita2d_pgf_draw_text(font, 228, 352, paper, 0.90f, "Up / Down: Choose     " CONFIRM ": Confirm");
 #endif
     } else if (game->phase == COMBAT_UPGRADE) {
-        panel("CHOOSE AN UPGRADE");
-        vita2d_draw_rectangle(196, 394, 568, 66, ink);
+        int hint_y = 436;
+        bool banishing = false;
+#ifdef COMBAT_OFFLINE
+        banishing = view->banishing;
+        bool actions = false;
+        for (unsigned i = 0; i < LEVELUP_ACTIONS; ++i)
+            actions |= combat_action_shown(game, (LevelupAction)i);
+        if (actions)
+            hint_y = 466;
+#endif
+        panel(banishing ? "BANISH AN UPGRADE" : "CHOOSE AN UPGRADE");
+        vita2d_draw_rectangle(196, 394, 568, hint_y - 370, ink);
         static const char *const rarity_names[RARITY_COUNT] = {"NEW", "Common", "Uncommon", "Rare", "Epic", "Legendary"};
         for (unsigned i = 0; i < game->offer_count; ++i) {
             const UpgradeOffer *offer = &game->offers[i];
@@ -1794,7 +1826,16 @@ static void draw_ui(const Combat *game, const CombatView *view)
                                   upgrade_name(offer->id), rarity_names[offer->rarity]);
             vita2d_pgf_draw_text(font, 228, y + 24, view->choice == i ? accent : paper, 0.82f, effect);
         }
-        vita2d_pgf_draw_text(font, 228, 436, paper, 0.90f, "Up / Down: Choose     " CONFIRM ": Confirm");
+        const char *hint = "Up / Down: Choose     " CONFIRM ": Confirm";
+#ifdef COMBAT_OFFLINE
+        if (actions && !banishing)
+            draw_level_up_actions(game, view, 430);
+        if (banishing)
+            hint = CONFIRM ": Banish     " CANCEL ": Cancel";
+        else if (view->banish_refused)
+            hint = "You cannot banish an upgrade you already have";
+#endif
+        vita2d_pgf_draw_text(font, 228, hint_y, paper, 0.90f, hint);
 #ifdef COMBAT_OFFLINE
     } else if (game->phase == COMBAT_CHEST) {
         const ItemInfo *item = loot_item(game->offered_item);

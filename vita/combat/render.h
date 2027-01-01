@@ -40,6 +40,8 @@ typedef struct {
     float pitch_offset;
     bool paused;
     unsigned pause_choice;
+    // The level-up menu is picking an offer to banish, or has just refused one.
+    bool banishing, banish_refused;
     // The cursor on the quest and unlock screens, and the unlock screen's category.
     unsigned list_row, unlock_tab;
     // Seconds still to wait for silver; it outlives a run, as the stock game's clock does.

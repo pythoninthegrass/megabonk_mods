@@ -113,6 +113,8 @@ typedef struct { UpgradeStat stat; UpgradeModify type; UpgradeRarity rarity; flo
 typedef enum { ALTAR_MAGNET, ALTAR_MOAI, ALTAR_BALANCE, ALTAR_CURSED, ALTAR_KINDS } AltarKind;
 typedef struct { CombatVec position; AltarKind kind; bool used; } CombatAltar;
 typedef enum { REWARD_CHARGE, REWARD_MOAI, REWARD_BALANCE } ShrineReward;
+// What a level-up menu allows besides taking an offer.
+typedef enum { ACTION_REROLL, ACTION_SKIP, ACTION_BANISH, LEVELUP_ACTIONS } LevelupAction;
 // A Borgar on the ground until that run tick; 0 is an empty slot.
 enum { BURGER_CAPACITY = 64 };
 typedef struct { CombatVec position; unsigned until; } CombatBurger;
@@ -176,7 +178,7 @@ typedef struct {
     // Runs finished before this one, which unlock the Cursed shrine.
     unsigned altar_count, boss_curses, past_runs;
     // The level-up charges the shop grants for this run.
-    unsigned refreshes, skips, banishes;
+    unsigned refreshes, skips, banishes, actions_used[LEVELUP_ACTIONS];
     bool altars_placed;
     CombatBurger burgers[BURGER_CAPACITY];
     CombatStatus statuses[COMBAT_CAPACITY];
@@ -273,6 +275,17 @@ unsigned combat_xp_to_next(const Combat *game);
 #ifdef COMBAT_OFFLINE
 // Total XP that completes a PC level.
 unsigned combat_xp_table(unsigned level);
+unsigned combat_action_charges(const Combat *game, LevelupAction action);
+// The gold the run's next use of an action costs.
+int combat_action_price(const Combat *game, LevelupAction action);
+// Whether the run has held a charge, which keeps the button on the menu at zero.
+bool combat_action_shown(const Combat *game, LevelupAction action);
+// On a level-up menu with a charge left and gold for the price.
+bool combat_action_ready(const Combat *game, LevelupAction action);
+bool combat_reroll(Combat *game);
+bool combat_skip(Combat *game);
+// Takes an unowned offer out of the run and passes the level-up.
+bool combat_banish(Combat *game, unsigned choice);
 float combat_crit_chance(const Combat *game);
 float combat_crit_multiplier(float chance, float roll);
 #endif

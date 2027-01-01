@@ -6,6 +6,7 @@
 #include <math.h>
 #include "sprite_assets.h"
 #ifdef COMBAT_OFFLINE
+#include "combat_internal.h"
 #include "shop.h"
 #include "unlocks.h"
 #endif
@@ -1057,6 +1058,124 @@ static void check_shop_buys_refunds_and_feeds_the_run(const char *save, Combat *
     CHECK(reloaded.silver_wait == 0);
 }
 
+static void open_level_up(CombatView *view, Combat *game)
+{
+    game->xp = (int)combat_xp_to_next(game);
+    combat_collect_all_xp(game);
+    CHECK(game->phase == COMBAT_UPGRADE && view->choice == 0 && !view->banishing);
+    CHECK(desktop_step(view, 0));
+}
+
+// Down walks past the offers onto the reroll, skip and banish row.
+static void choose_action(CombatView *view, const Combat *game, LevelupAction action)
+{
+    for (unsigned i = view->choice; i < game->offer_count; ++i)
+        tap(view, SDLK_DOWN);
+    CHECK(view->choice >= game->offer_count);
+    for (unsigned i = 0; i < LEVELUP_ACTIONS; ++i)
+        tap(view, SDLK_LEFT);
+    for (unsigned i = 0; i < LEVELUP_ACTIONS && view->choice != game->offer_count + action; ++i)
+        tap(view, SDLK_RIGHT);
+    CHECK(view->choice == game->offer_count + action);
+}
+
+static unsigned offer_with_level(const Combat *game, bool owned)
+{
+    for (unsigned i = 0; i < game->offer_count; ++i)
+        if (!game->upgrades.level[game->offers[i].id] != owned)
+            return i;
+    return game->offer_count;
+}
+
+static void check_level_up_actions_on_the_controller(const char *save, Combat *game)
+{
+    ForestProgress seed = {.runs = 3, .clears = 1, .best_level = 5};
+    CHECK(forest_progress_set_value(&seed, PROGRESS_SHOP, "Refresh", 2));
+    CHECK(forest_progress_set_value(&seed, PROGRESS_SHOP, "Banish", 1));
+    CHECK(forest_progress_store_offline(save, &seed));
+    CombatView view = {0};
+    combat_view_load_progress(&view);
+    tap(&view, SDLK_RETURN);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.screen == SCREEN_RUN && game->refreshes == 2 && game->skips == 0 && game->banishes == 1);
+    memset(game->enemies, 0, sizeof game->enemies);
+    game->boss_spawned = true;
+
+    // With no skip this run the row holds reroll and banish only.
+    open_level_up(&view, game);
+    for (unsigned i = 0; i < game->offer_count; ++i)
+        tap(&view, SDLK_DOWN);
+    CHECK(view.choice == game->offer_count + ACTION_REROLL);
+    tap(&view, SDLK_RIGHT);
+    CHECK(view.choice == game->offer_count + ACTION_BANISH);
+    tap(&view, SDLK_RIGHT);
+    CHECK(view.choice == game->offer_count + ACTION_BANISH);
+    tap(&view, SDLK_LEFT);
+    CHECK(view.choice == game->offer_count + ACTION_REROLL);
+    tap(&view, SDLK_UP);
+    CHECK(view.choice == game->offer_count - 1);
+
+    const unsigned level = game->level;
+    choose_action(&view, game, ACTION_REROLL);
+    tap(&view, SDLK_RETURN);
+    CHECK(game->phase == COMBAT_UPGRADE && game->refreshes == 1 && game->level == level);
+    CHECK(view.choice == game->offer_count + ACTION_REROLL);
+    // The second reroll needs 5 gold.
+    game->gold = 0;
+    tap(&view, SDLK_RETURN);
+    CHECK(game->refreshes == 1 && game->actions_used[ACTION_REROLL] == 1);
+    game->gold = 5;
+    tap(&view, SDLK_RETURN);
+    CHECK(game->refreshes == 0 && game->gold == 0);
+    tap(&view, SDLK_RETURN);
+    CHECK(game->phase == COMBAT_UPGRADE && game->actions_used[ACTION_REROLL] == 2);
+
+    choose_action(&view, game, ACTION_BANISH);
+    tap(&view, SDLK_RETURN);
+    CHECK(view.banishing && view.choice == 0 && game->banishes == 1);
+    // The cursor stays on the offers while banishing, and Circle leaves the mode unspent.
+    for (unsigned i = 0; i < UPGRADE_OFFERS + 1; ++i)
+        tap(&view, SDLK_DOWN);
+    CHECK(view.choice == game->offer_count - 1);
+    tap(&view, SDLK_BACKSPACE);
+    CHECK(!view.banishing && game->banishes == 1 && game->phase == COMBAT_UPGRADE && view.screen == SCREEN_RUN);
+
+    const unsigned owned = offer_with_level(game, true);
+    if (owned < game->offer_count) {
+        choose_action(&view, game, ACTION_BANISH);
+        tap(&view, SDLK_RETURN);
+        for (unsigned i = 0; i < owned; ++i)
+            tap(&view, SDLK_DOWN);
+        tap(&view, SDLK_RETURN);
+        CHECK(view.banish_refused && !view.banishing && game->banishes == 1 && game->phase == COMBAT_UPGRADE);
+    }
+
+    const unsigned target = offer_with_level(game, false);
+    CHECK(target < game->offer_count);
+    const UpgradeId banished = game->offers[target].id;
+    choose_action(&view, game, ACTION_BANISH);
+    tap(&view, SDLK_RETURN);
+    CHECK(!view.banish_refused);
+    for (unsigned i = 0; i < target; ++i)
+        tap(&view, SDLK_DOWN);
+    tap(&view, SDLK_RETURN);
+    CHECK(game->phase == COMBAT_PLAY && game->banishes == 0 && game->level == level + 1);
+    CHECK(game->upgrades.locked & (UINT32_C(1) << banished) && !game->upgrades.level[banished]);
+    CHECK(!view.banishing && view.choice == 0);
+
+    // A run quit from a banish mode leaves nothing behind for the next.
+    game->skips = 1;
+    open_level_up(&view, game);
+    choose_action(&view, game, ACTION_SKIP);
+    tap(&view, SDLK_RETURN);
+    CHECK(game->phase == COMBAT_PLAY && game->skips == 0 && game->level == level + 2 && view.choice == 0);
+    game->health = 0;
+    game->phase = COMBAT_DEFEAT;
+    tap(&view, SDLK_RETURN);
+    CHECK(game->phase == COMBAT_PLAY && game->refreshes == 2 && game->banishes == 1);
+    CHECK(!game->actions_used[ACTION_REROLL] && !(game->upgrades.locked & (UINT32_C(1) << banished)));
+}
+
 // A completion is written when a menu opens or the run is paused, not on the frame that earned it.
 static void check_quest_save_points(const char *save, Combat *game)
 {
@@ -1637,6 +1756,7 @@ int main(int argc, char **argv)
     check_quest_save_points(offline_save, game);
     check_quit_banks_the_run_once_and_records_no_run(offline_save, game);
     check_shop_buys_refunds_and_feeds_the_run(offline_save, game);
+    check_level_up_actions_on_the_controller(offline_save, game);
     check_desert_route(offline_save, game);
     check_graveyard_route(offline_save, game);
     check_grave_chain_route(offline_save, game);

@@ -103,6 +103,10 @@ def test_offline_offensive_stats_and_xp_curve_follow_the_pinned_build(tmp_path):
     run_fixture(tmp_path, "test_offline_offense")
 
 
+def test_offline_level_up_rerolls_skips_and_banishes_follow_the_pinned_build(tmp_path):
+    run_fixture(tmp_path, "test_offline_levelup")
+
+
 def test_offline_character_passives_grow_with_the_level(tmp_path):
     run_fixture(tmp_path, "test_offline_passives")
 
