@@ -99,6 +99,10 @@ def test_offline_health_and_damage_are_pc_units_with_defensive_stats(tmp_path):
     run_fixture(tmp_path, "test_offline_defense")
 
 
+def test_offline_contact_follows_the_pinned_cadence(tmp_path):
+    run_fixture(tmp_path, "test_offline_contact")
+
+
 def test_offline_offensive_stats_and_xp_curve_follow_the_pinned_build(tmp_path):
     run_fixture(tmp_path, "test_offline_offense")
 

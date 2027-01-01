@@ -658,6 +658,16 @@ static void store_flags(const char *save, uint32_t flags)
     CHECK(forest_progress_store_offline(save, &progress));
 }
 
+// Lets the next touching enemy hit.
+static void open_contact(Combat *game)
+{
+    game->hit_cooldown = 0;
+#ifdef COMBAT_OFFLINE
+    game->contact_block = 0;
+    memset(game->contact_ready, 0, sizeof game->contact_ready);
+#endif
+}
+
 static void lose_run(CombatView *view, Combat *game)
 {
     game->health = 1;
@@ -665,7 +675,7 @@ static void lose_run(CombatView *view, Combat *game)
 #ifdef COMBAT_OFFLINE
     game->max_shield = 0; // a recharging sliver of shield would take the whole hit
 #endif
-    game->hit_cooldown = 0;
+    open_contact(game);
     game->enemies[free_enemy_slot(game)] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_MUMMY};
     step_into_hit(view, game, 17000);
     CHECK(game->phase == COMBAT_DEFEAT);
@@ -1594,7 +1604,7 @@ int main(int argc, char **argv)
     CHECK(desktop_step(&view, 17000));
     CHECK(game->final_swarm && game->phase == COMBAT_PLAY);
     game->health = 1;
-    game->hit_cooldown = 0;
+    open_contact(game);
     game->enemies[0] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
     step_into_hit(&view, game, 17000);
     CHECK(game->phase == COMBAT_DEFEAT && forest_progress_tier_unlocked(&view.progress, 1));
@@ -1680,7 +1690,7 @@ int main(int argc, char **argv)
 
     game->health = 1;
     game->shield = 0;
-    game->hit_cooldown = 0;
+    open_contact(game);
     game->enemies[0] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
     step_into_hit(&purchased, game, 17000);
     CHECK(game->phase == COMBAT_DEFEAT && !(purchased.progress.flags & FOREST_TIER_3_CLEAR));
@@ -1716,7 +1726,7 @@ int main(int argc, char **argv)
     tap(&finals, SDLK_e);
     CHECK(game->final_boss && game->boss_spawned && game->phase == COMBAT_PLAY);
     game->health = 1;
-    game->hit_cooldown = 0;
+    open_contact(game);
     game->enemies[free_enemy_slot(game)] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_GHOST};
     step_into_hit(&finals, game, 17000);
     CHECK(game->phase == COMBAT_DEFEAT && !(finals.progress.flags & FOREST_TIER_3_CLEAR));
