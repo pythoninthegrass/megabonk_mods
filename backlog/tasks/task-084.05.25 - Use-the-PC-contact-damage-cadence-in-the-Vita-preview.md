@@ -4,7 +4,7 @@ title: Use the PC contact-damage cadence in the Vita preview
 status: In Progress
 assignee: []
 created_date: '2026-12-28T06:22:47Z'
-updated_date: '2027-01-01T02:32:38Z'
+updated_date: '2027-01-01T18:41:31Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -27,7 +27,7 @@ The offline preview lets contact damage hit the player once per second in total.
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Host fixtures show each touching enemy hits on its own 0.3 s cooldown with the native shared window between hits
+- [ ] #1 Host fixtures show each touching enemy hits on its own 0.3 s cooldown, a damaging hit blocks all contact for 0.15 s with the native shared window applied to every damage source, and refused hits still use the enemy's cooldown
 - [ ] #2 The effect on survival time per playable character is measured and accepted by the maintainer
 - [ ] #3 Forest-only, combat, profile and benchmark builds keep their behavior
 - [ ] #4 docs/vita-offline.md describes the cadence
@@ -66,4 +66,6 @@ Static findings from the pinned GameAssembly.dll (SHA-256 4350a7ae...3d9e), befo
 - Not established statically (engine behavior): whether the other OnCollisionStay callbacks of the same physics step still fire after the layer is ignored, and the Enter-before-Stay delay when collisions are restored.
 
 OpenBonk differs from native in one place: native CanTakeDamage and OnCollisionStay test isTeleporting, and the isInvincible flag set by OnDamage is not read there; the layer ignore is what blocks contact.
+
+Maintainer decision (2027-01-01): port the build's behavior (per-enemy cooldown consumed on refused hits, shared window, 0.15 s contact block after a damaging hit) and reword criterion 1 to match. Confirm the same-step callback behavior on a PC install by logging hit times before implementing. Player knockback on hit is out of scope, tracked as TASK-084.05.38.
 <!-- SECTION:NOTES:END -->
