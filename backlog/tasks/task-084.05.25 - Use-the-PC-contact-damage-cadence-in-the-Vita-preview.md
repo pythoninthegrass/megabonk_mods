@@ -4,7 +4,7 @@ title: Use the PC contact-damage cadence in the Vita preview
 status: In Progress
 assignee: []
 created_date: '2026-12-28T06:22:47Z'
-updated_date: '2027-01-01T18:41:31Z'
+updated_date: '2027-01-01T18:52:11Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -68,4 +68,6 @@ Static findings from the pinned GameAssembly.dll (SHA-256 4350a7ae...3d9e), befo
 OpenBonk differs from native in one place: native CanTakeDamage and OnCollisionStay test isTeleporting, and the isInvincible flag set by OnDamage is not read there; the layer ignore is what blocks contact.
 
 Maintainer decision (2027-01-01): port the build's behavior (per-enemy cooldown consumed on refused hits, shared window, 0.15 s contact block after a damaging hit) and reword criterion 1 to match. Confirm the same-step callback behavior on a PC install by logging hit times before implementing. Player knockback on hit is out of scope, tracked as TASK-084.05.38.
+
+PC measurement (pinned build under Wine, about 115 fps, temporary logging plugin since removed; 20 spawned enemies made unkillable, player body pinned and health topped up; logs in .tools/evidence/vita-contact-cadence/). Confirmed: after the first hit of a physics step, other touching enemies still get their callback, are refused and lose their cooldown (223 refused attempts in 815, none applied). Evaded hits open no window and no block. The block is longer than its 0.15 s constant: the next contact callback follows a damaging hit by 0.18 s (9 physics steps) in 572 of 585 cases, the rest 0.08 to 0.16 s. A dense crowd landed 5.5 hits per second. Open question: 9 preview ticks (the constant) or 11 (the observed 0.18 s).
 <!-- SECTION:NOTES:END -->
