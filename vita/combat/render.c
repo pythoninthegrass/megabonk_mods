@@ -11,6 +11,7 @@
 #include "desert_scenery.h"
 #include "sprite_budget.h"
 #include "unlocks.h"
+#include "shop.h"
 #endif
 
 #include <math.h>
@@ -1606,13 +1607,53 @@ static void draw_quests(const CombatView *view)
     list_footer(view, "Up / Down: Choose     Left / Right: Page     " CONFIRM ": Claim     " BACK ": Title");
 }
 
+static void draw_shop(const CombatView *view)
+{
+    for (unsigned i = 0; i < SHOP_ENTRY_COUNT; ++i) {
+        const ShopRow row = shop_row(&view->progress, (ShopEntry)i);
+        const int y = 144 + (int)i * 34;
+        const unsigned color = i == view->list_row ? accent : paper;
+        if (i == view->list_row)
+            vita2d_draw_rectangle(56, y - 14, 4, 18, accent);
+        vita2d_pgf_draw_text(font, 72, y, color, 0.80f, row.name);
+        vita2d_pgf_draw_textf(font, 280, y, color, 0.80f, "Level %u / %u", row.level, row.max_level);
+        if (row.state == SHOP_BUYABLE)
+            vita2d_pgf_draw_textf(font, 460, y, color, 0.80f, "%u silver", row.price);
+        else
+            // A level the next quest still holds back reads as locked, not as the maximum.
+            vita2d_pgf_draw_text(font, 460, y, color, 0.80f, row.level >= row.max_level ? "Max" : "Locked");
+        if (row.refund)
+            vita2d_pgf_draw_textf(font, 600, y, color, 0.80f, "Refund %u", row.refund);
+        if (row.pending)
+            vita2d_pgf_draw_text(font, 760, y, color, 0.80f, "Pending");
+    }
+    const ShopEntry entry = (ShopEntry)view->list_row;
+    const ShopRow chosen = shop_row(&view->progress, entry);
+    char prices[160];
+    int length = snprintf(prices, sizeof prices, "Prices:");
+    for (unsigned level = 0; level < chosen.max_level && length < (int)sizeof prices; ++level)
+        length += snprintf(prices + length, sizeof prices - (size_t)length, " %u", shop_level_price(entry, level));
+    vita2d_pgf_draw_text(font, 72, 410, paper, 0.76f, prices);
+    const char *quest = chosen.requirement ? chosen.requirement : chosen.gate;
+    vita2d_pgf_draw_textf(font, 72, 430, paper, 0.76f, "%s%s     %s", quest ? "Quest: " : "No quest",
+                          quest ? quest : "", chosen.refundable ? "Refunds the last price" : "No refunds");
+    if (chosen.pending)
+        vita2d_pgf_draw_text(font, 72, 450, paper, 0.76f, chosen.pending);
+}
+
 static void draw_unlocks(const CombatView *view)
 {
-    static const char *const tabs[UNLOCK_TAB_COUNT] = {"Characters", "Weapons", "Tomes"};
+    static const char *const tabs[UNLOCK_SCREEN_TABS] = {"Characters", "Weapons", "Tomes", "Shop"};
     panel_at(40, 32, 880, 480, "UNLOCKS");
     vita2d_pgf_draw_textf(font, 720, 87, paper, 0.90f, "Silver %u", view->progress.silver);
-    for (unsigned i = 0; i < UNLOCK_TAB_COUNT; ++i)
+    for (unsigned i = 0; i < UNLOCK_SCREEN_TABS; ++i)
         vita2d_pgf_draw_text(font, 72 + (int)i * 180, 114, view->unlock_tab == i ? accent : paper, 0.90f, tabs[i]);
+    if (view->unlock_tab == SHOP_TAB) {
+        draw_shop(view);
+        list_footer(view, "Up / Down: Choose     Left / Right: Category     " CONFIRM ": Buy     " CLAIM
+                          ": Refund     " BACK ": Title");
+        return;
+    }
     const UnlockTab tab = (UnlockTab)view->unlock_tab;
     for (unsigned i = 0; i < unlock_count(tab); ++i) {
         const UnlockRow row = unlock_row(&view->progress, tab, i);

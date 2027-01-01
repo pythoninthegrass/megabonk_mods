@@ -29,9 +29,11 @@ typedef enum {
 } UpgradeId;
 
 enum { UPGRADE_OFFERS = 3, UPGRADE_WEAPON_MODIFIERS = 4, UPGRADE_WEAPON_MAX_LEVEL = 40,
-       UPGRADE_TOME_MAX_LEVEL = 99, UPGRADE_TOME_SLOTS = 2 };
+       UPGRADE_TOME_MAX_LEVEL = 99 };
 // InventoryUtility: two weapon slots, raised by the shop's Weapons upgrade to at most four.
 enum { UPGRADE_WEAPON_BASE_SLOTS = 2, UPGRADE_WEAPON_SLOTS = 4 };
+// The shop's Tomes upgrade raises the tome slots the same way.
+enum { UPGRADE_TOME_BASE_SLOTS = 2, UPGRADE_TOME_SLOTS = 4 };
 
 typedef struct {
     UpgradeId id;
@@ -44,7 +46,7 @@ typedef struct {
     unsigned level[UPGRADE_COUNT];
     float tome_total[UPGRADE_COUNT];
     float weapon_flat[WEAPON_COUNT][STAT_COUNT], weapon_addition[WEAPON_COUNT][STAT_COUNT];
-    unsigned weapon_slots;
+    unsigned weapon_slots, tome_slots;
 #ifdef COMBAT_OFFLINE
     // PlayerXp.level, which starts at 0 and drives the character passive.
     unsigned pc_level;
@@ -58,6 +60,8 @@ typedef struct {
     int shrine_doublings[STAT_COUNT];
     // Bit per UpgradeId that an offer may not introduce.
     uint32_t locked;
+    // What the shop's Silver upgrade adds to the silver rate.
+    float silver_addition;
 #endif
 } UpgradeState;
 

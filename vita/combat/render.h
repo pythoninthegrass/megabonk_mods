@@ -5,6 +5,9 @@
 
 #ifdef COMBAT_FOREST_RUN
 #include "forest_progress.h"
+#ifdef COMBAT_OFFLINE
+#include "unlocks.h"
+#endif
 #endif
 
 typedef enum {
@@ -22,6 +25,8 @@ typedef enum {
 
 #ifdef COMBAT_OFFLINE
 enum { QUEST_PAGE_ROWS = 6 };
+// The unlock screen's shop tab follows the content categories.
+enum { SHOP_TAB = UNLOCK_TAB_COUNT, UNLOCK_SCREEN_TABS };
 #endif
 
 typedef struct {
@@ -37,6 +42,8 @@ typedef struct {
     unsigned pause_choice;
     // The cursor on the quest and unlock screens, and the unlock screen's category.
     unsigned list_row, unlock_tab;
+    // Seconds still to wait for silver; it outlives a run, as the stock game's clock does.
+    float silver_wait;
 #endif
     bool scattered;
 #ifdef COMBAT_FOREST_RUN

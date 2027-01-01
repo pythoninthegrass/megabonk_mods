@@ -31,6 +31,8 @@ bool unlock_buy(ForestProgress *progress, UnlockTab tab, unsigned index);
 unsigned unlock_weapon_slots(const ForestProgress *progress);
 uint32_t unlock_locked_upgrades(const ForestProgress *progress);
 
+// The catalog text of a quest, or NULL for an unknown ID.
+const char *quest_description(const char *id);
 unsigned quest_count(void);
 QuestRow quest_row(const ForestProgress *progress, unsigned index);
 bool quest_claim(ForestProgress *progress, const char *id);

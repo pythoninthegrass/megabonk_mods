@@ -849,6 +849,21 @@ unsigned combat_stage_ticks(const Combat *game)
 #endif
 }
 
+#ifdef COMBAT_OFFLINE
+// The tier's silver multiplier, Graveyard counting as tier 3, then the final swarm's ramp to 8 over 240 s.
+float combat_silver_rate(const Combat *game)
+{
+    static const float tiers[] = {1.0f, 1.1f, 1.2f};
+    float rate = upgrades_stat(&game->upgrades, game->character, STAT_SILVER) *
+                 tiers[game->map == PROGRESS_MAP_GRAVEYARD ? 2 : game->tier];
+    if (game->final_swarm) {
+        const float seconds = (float)(game->swarm_ticks / COMBAT_HZ);
+        rate *= roundf((1 + 7 * fminf(seconds / 240, 1)) * 100) / 100;
+    }
+    return rate;
+}
+#endif
+
 unsigned combat_timer_ticks(const Combat *game)
 {
     return game->final_swarm ? game->swarm_ticks : game->ticks;
@@ -1724,8 +1739,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
     }
     if (game->forest_active && game->run_ticks >= game->next_silver_tick) {
         ++game->silver;
-        const float multiplier = upgrades_stat(&game->upgrades, game->character, STAT_SILVER);
-        game->next_silver_tick = game->run_ticks + (unsigned)ceilf(60 * COMBAT_HZ / multiplier);
+        game->next_silver_tick = game->run_ticks + (unsigned)ceilf(60 * COMBAT_HZ / combat_silver_rate(game));
     }
 #endif
     if (enemy->kind == COMBAT_ENEMY_BOSS) {
