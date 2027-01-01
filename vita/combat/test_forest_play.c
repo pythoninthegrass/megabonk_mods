@@ -1668,7 +1668,8 @@ int main(int argc, char **argv)
     tap(&purchased, SDLK_DOWN);
     tap(&purchased, SDLK_RETURN);
     CHECK(purchased.screen == SCREEN_RUN && game->character == &COMBAT_CL4NK && game->tier == 1);
-    CHECK(game->upgrades.locked == (UINT32_C(1) << UPGRADE_TOME_XP | UINT32_C(1) << UPGRADE_REVOLVER));
+    CHECK(game->upgrades.locked == (UINT32_C(1) << UPGRADE_TOME_XP | UINT32_C(1) << UPGRADE_REVOLVER |
+                                       UINT32_C(1) << UPGRADE_AXE));
     CHECK(game->upgrades.weapon_slots == 2 && game->weapon_count == 1);
     CHECK(!game->portal_open && !(purchased.progress.unlocks & UNLOCK_DESERT));
     game->player = game->spawner;

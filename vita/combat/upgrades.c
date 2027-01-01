@@ -58,15 +58,42 @@ static const UpgradeModifier DAGGER_UPGRADES[] = {CATALOG_OR(CONTENT_WEAPON_Blue
 static const UpgradeModifier SWORD_UPGRADES[] = {CONTENT_WEAPON_Sword_UPGRADES};
 static const UpgradeModifier FIRESTAFF_UPGRADES[] = {CONTENT_WEAPON_FireStaff_UPGRADES};
 static const UpgradeModifier REVOLVER_UPGRADES[] = {CONTENT_WEAPON_Revolver_UPGRADES};
+static const UpgradeModifier AXE_UPGRADES[] = {CONTENT_WEAPON_Axe_UPGRADES};
+static const UpgradeModifier BONE_UPGRADES[] = {CONTENT_WEAPON_Bone_UPGRADES};
+static const UpgradeModifier BOW_UPGRADES[] = {CONTENT_WEAPON_Bow_UPGRADES};
+static const UpgradeModifier SHOTGUN_UPGRADES[] = {CONTENT_WEAPON_Shotgun_UPGRADES};
 #endif
 
 enum { OFFERABLE_CAPACITY = 8 };
 #define ROWS(table) (sizeof(table) / sizeof *(table))
-_Static_assert(ROWS(DAGGER_UPGRADES) <= OFFERABLE_CAPACITY, "raise OFFERABLE_CAPACITY");
+#define WEAPON_ENTRY(id, kind, table) [id] = {kind, table, ROWS(table)}
+#define FITS(table) _Static_assert(ROWS(table) <= OFFERABLE_CAPACITY, "raise OFFERABLE_CAPACITY")
+FITS(DAGGER_UPGRADES);
 #ifdef COMBAT_OFFLINE
-_Static_assert(ROWS(SWORD_UPGRADES) <= OFFERABLE_CAPACITY && ROWS(FIRESTAFF_UPGRADES) <= OFFERABLE_CAPACITY &&
-               ROWS(REVOLVER_UPGRADES) <= OFFERABLE_CAPACITY, "raise OFFERABLE_CAPACITY");
+FITS(SWORD_UPGRADES); FITS(FIRESTAFF_UPGRADES); FITS(REVOLVER_UPGRADES); FITS(AXE_UPGRADES);
+FITS(BONE_UPGRADES); FITS(BOW_UPGRADES); FITS(SHOTGUN_UPGRADES);
 #endif
+
+typedef struct { WeaponKind kind; const UpgradeModifier *upgrades; unsigned count; } WeaponEntry;
+
+// Indexed by UpgradeId, with tomes left empty: every stat read asks which upgrades are weapons.
+static const WeaponEntry WEAPONS[UPGRADE_COUNT] = {
+    WEAPON_ENTRY(UPGRADE_WIRELESS_DAGGER, WEAPON_DAGGER, DAGGER_UPGRADES),
+#ifdef COMBAT_OFFLINE
+    WEAPON_ENTRY(UPGRADE_SWORD, WEAPON_SWORD, SWORD_UPGRADES),
+    WEAPON_ENTRY(UPGRADE_FIRESTAFF, WEAPON_FIRESTAFF, FIRESTAFF_UPGRADES),
+    WEAPON_ENTRY(UPGRADE_REVOLVER, WEAPON_REVOLVER, REVOLVER_UPGRADES),
+    WEAPON_ENTRY(UPGRADE_AXE, WEAPON_AXE, AXE_UPGRADES),
+    WEAPON_ENTRY(UPGRADE_BONE, WEAPON_BONE, BONE_UPGRADES),
+    WEAPON_ENTRY(UPGRADE_BOW, WEAPON_BOW, BOW_UPGRADES),
+    WEAPON_ENTRY(UPGRADE_SHOTGUN, WEAPON_SHOTGUN, SHOTGUN_UPGRADES),
+#endif
+};
+
+static const WeaponEntry *weapon_entry(UpgradeId id)
+{
+    return WEAPONS[id].upgrades ? &WEAPONS[id] : NULL;
+}
 
 // Only the offline preview applies crit, so the other builds do not offer it.
 static bool offered(UpgradeStat stat)
@@ -83,45 +110,22 @@ static const float RARITY_MULTIPLIER[RARITY_COUNT] = {1, 1, 1.2f, 1.4f, 1.6f, 2}
 
 const char *upgrade_name(UpgradeId id)
 {
-#ifdef COMBAT_OFFLINE
-    if (id == UPGRADE_SWORD)
-        return COMBAT_SIR_OOFIE.weapon.name;
-    if (id == UPGRADE_FIRESTAFF)
-        return COMBAT_FOX.weapon.name;
-    if (id == UPGRADE_REVOLVER)
-        return COMBAT_CL4NK.weapon.name;
-#endif
-    return id == UPGRADE_WIRELESS_DAGGER ? "Wireless Dagger" : TOMES[id].name;
+    const WeaponEntry *entry = weapon_entry(id);
+    return entry ? combat_weapon(entry->kind)->name : TOMES[id].name;
 }
 
 UpgradeId upgrade_for_weapon(WeaponKind kind)
 {
-#ifdef COMBAT_OFFLINE
-    if (kind == WEAPON_SWORD)
-        return UPGRADE_SWORD;
-    if (kind == WEAPON_FIRESTAFF)
-        return UPGRADE_FIRESTAFF;
-    if (kind == WEAPON_REVOLVER)
-        return UPGRADE_REVOLVER;
-#else
-    (void)kind;
-#endif
+    for (unsigned id = 0; id < UPGRADE_COUNT; ++id)
+        if (WEAPONS[id].upgrades && WEAPONS[id].kind == kind)
+            return (UpgradeId)id;
     return UPGRADE_WIRELESS_DAGGER;
 }
 
 int upgrade_weapon(UpgradeId id)
 {
-    if (id == UPGRADE_WIRELESS_DAGGER)
-        return WEAPON_DAGGER;
-#ifdef COMBAT_OFFLINE
-    if (id == UPGRADE_SWORD)
-        return WEAPON_SWORD;
-    if (id == UPGRADE_FIRESTAFF)
-        return WEAPON_FIRESTAFF;
-    if (id == UPGRADE_REVOLVER)
-        return WEAPON_REVOLVER;
-#endif
-    return -1;
+    const WeaponEntry *entry = weapon_entry(id);
+    return entry ? (int)entry->kind : -1;
 }
 
 bool upgrade_is_tome(UpgradeId id)
@@ -244,16 +248,9 @@ static void build_offer(const UpgradeState *state, UpgradeRng *rng, float luck, 
         offer->modifier_count = 1;
         return;
     }
-    const UpgradeModifier *weapon_upgrades = DAGGER_UPGRADES;
-    unsigned total = ROWS(DAGGER_UPGRADES);
-#ifdef COMBAT_OFFLINE
-    if (id == UPGRADE_SWORD)
-        weapon_upgrades = SWORD_UPGRADES, total = ROWS(SWORD_UPGRADES);
-    else if (id == UPGRADE_FIRESTAFF)
-        weapon_upgrades = FIRESTAFF_UPGRADES, total = ROWS(FIRESTAFF_UPGRADES);
-    else if (id == UPGRADE_REVOLVER)
-        weapon_upgrades = REVOLVER_UPGRADES, total = ROWS(REVOLVER_UPGRADES);
-#endif
+    const WeaponEntry *entry = weapon_entry(id);
+    const UpgradeModifier *weapon_upgrades = entry->upgrades;
+    const unsigned total = entry->count;
     UpgradeModifier remaining[OFFERABLE_CAPACITY];
     unsigned left = 0;
     for (unsigned i = 0; i < total; ++i)

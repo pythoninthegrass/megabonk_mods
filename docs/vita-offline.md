@@ -53,6 +53,7 @@ The catalog does not provide these, so they stay in the C sources:
 - The Graveyard crypt, lamp and lava values, the 1.5 credit budget, and the quest claim silver.
 - Graybox tuning such as the preview's Stage 1 and Stage 2 boss health, sizes and ranges.
 - The XP curve constants, the crit tiers, the knockback constants and each weapon's `WeaponAttack.projectileSizeMultiplier`, which the export does not hold.
+- The attack prefabs' values: the Sword's and Axe's radius, the Axe's 0.25 s hit cooldown and 0.3 s travel time, the Shotgun's 35 degree, 20 unit cone and the `spawnOffset` of the Bone, Bow and Shotgun.
 
 The Desert terrain constants in `vita/combat/desert.c` are also written by hand. The catalog has the map scale, noise settings and height multiplier only in part: it has no height curve and no noise settings for Stage 2.
 
@@ -191,9 +192,10 @@ Left and right pick Characters, Weapons, Tomes or the [Shop](#shop), up and down
 | --- | --- | --- |
 | CL4NK | `a_clank` | 14 |
 | Revolver | `a_revolver` | 9 |
+| Axe | `a_axe` | 9 |
 | XP Tome | `a_xpTome` | 12 |
 
-A run offers a new tome only if it is owned. The preview cannot complete `a_xpTome`, which needs pots, so the XP Tome stays locked and `a_echoShard`, which needs it at level 8, cannot be completed either. A run offers an unowned weapon only if it is owned: the Sword and Firestaff from the start, the Revolver once bought. CL4NK brings the Revolver regardless. Toggling owned content off is not implemented.
+A run offers a new tome only if it is owned. The preview cannot complete `a_xpTome`, which needs pots, so the XP Tome stays locked and `a_echoShard`, which needs it at level 8, cannot be completed either. A run offers an unowned weapon only if it is owned: the Sword, Firestaff, Bone and Bow from the start, and the Revolver and Axe once bought. The Wireless Dagger and Shotgun are [offered despite their PC locks](#weapons) and have no row. CL4NK brings the Revolver regardless. Toggling owned content off is not implemented.
 
 #### Shop
 
@@ -421,7 +423,7 @@ The Health, Shield, Evasion and Regeneration tomes change these stats. A shield 
 
 A run has two weapon slots, or four with two levels of the [shop's](#shop) Weapon Slots upgrade (`InventoryUtility.GetNumAvailableWeaponSlots`). While a slot is free, level-up offers include owned weapons the run does not hold, marked `NEW`. A new weapon takes the next slot and keeps its own cooldown, and its upgrades change that weapon only. With more than one weapon, the HUD lists them with their levels at the bottom left; the top line still names the character's starting weapon.
 
-A volley fires `max(1, weapon projectiles + player projectiles)` shots, one every `max(burstTime / count, minBurstInterval) / attack speed` seconds, then waits `endCooldown / attack speed` (`WeaponUtility.GetAttackQuantity`, `GetBurstInterval`, `GetWeaponCooldown`). Hits use the [offensive stats](#offensive-stats).
+A volley fires `max(1, weapon projectiles + player projectiles)` shots, except that the Shotgun always fires two. With a `burstTime`, one leaves every `max(burstTime / count, minBurstInterval) / attack speed` seconds; without one (Axe and Bow), they all leave on the same step. The next volley comes `endCooldown / attack speed` after the last interval, counted from the start of the volley (`WeaponUtility.GetAttackQuantity`, `GetBurstInterval`, `GetWeaponCooldown`, `WeaponInventory.Tick`). Hits use the [offensive stats](#offensive-stats).
 
 | Weapon | Preview behavior | Pinned build source |
 | --- | --- | --- |
@@ -429,6 +431,12 @@ A volley fires `max(1, weapon projectiles + player projectiles)` shots, one ever
 | Firestaff | A fireball flies at the target and explodes on the first enemy it touches: 5 PC units times size, full damage to the enemy struck and 0.75 to the others. It applies no Burn. | `ProjectileExploding.TryInit`, `CheckCollision`, `Hitscan` |
 | Revolver | A burst of straight shots, each aimed once when it leaves. A shot stops on its first enemy unless bounces are added. A shot with no enemy in range is skipped. | `ProjectileBasic.TryInit`, `WeaponAttack.SpawnProjectile` |
 | Wireless Dagger | Homes on its target and bounces to another enemy. A shot with no enemy in range is skipped. | `ProjectileBluetooth.TryInit`, `StepMovement`, `HitTarget` |
+| Bone | A straight shot that ricochets: one bounce, plus upgrades. After a hit it picks a target as a later shot does, which can be the enemy it just struck; it then flies through, as no enemy is hit twice in a row. It lives 3 s (cap 10). A shot with no enemy in range is skipped. | `ProjectileBasic.TryInit`, `FindMovementDirection`, `ProjectileBase.HitEnemy` |
+| Bow | The first arrow picks a target within the arrow's stopping distance and the rest fan around that direction, plus or minus `min(2.5 * count, 357.5)` degrees. With no target the whole volley is lost. Speed is the weapon's plus `0.25 * size` and falls to zero over the 0.5 s duration (cap 1). Arrows pierce, hitting each enemy once and at most 100 plus bounce upgrades; they never ricochet. | `ProjectileArrow.TryInit`, `MyFixedUpdate`, `WeaponUtility.GetArrowSpeed` |
+| Axe | No target: axes fan plus or minus `min(12 * count, 348)` degrees around the facing, ease out over 0.3 s to `1.1 * radius + 3.4` PC units and stay for the 0.82 s duration (cap 8). The radius is 3.2 times size. Each checks every 0.25 s, so it hits an enemy repeatedly; the axes covering one enemy on the same step make one hit multiplied by their number. Projectile speed and bounces do nothing. | `ProjectileAxe.TryInit`, `MyUpdate`, `CheckDamage`, `TryPopDamage` |
+| Shotgun | Two instant blasts a volley, each a 35 degree cone 20 PC units long times size, aimed at the nearest enemy within 20 units or along the facing. Damage is full to a fifth of the length and falls to zero at the end, with at least 1 dealt. Each projectile past the first adds a quarter of the damage instead of a blast. Duration and projectile speed do nothing. | `ProjectileShotgun.GetAttackDir`, `CheckZone`, `PreInit`, `WeaponUtility.GetAttackQuantity` |
+
+All four of the Bone, Bow, Axe and Shotgun are Neutral and apply no status effect. Proc coefficients are 1, 1, 0.7 and 1.
 
 The first shot of a volley aims at the nearest enemy, and three in four of the later ones pick a random enemy in range (`EnemyTargeting.GetEnemy`).
 
@@ -437,14 +445,19 @@ The Burn conclusion comes from static analysis of the pinned build (Steam build 
 The preview differs from the pinned build as follows:
 
 - The Wireless Dagger is offered from the start. The PC locks it behind a quest that needs the Lightning Staff, which the preview lacks.
+- The Shotgun is offered from the start. The PC's quest is a 5% chance from each tumbleweed interacted with on the second Desert stage (`AchievementTracker.OnInteracted`), and the preview has no tumbleweeds.
+- The facing that the Axe and Shotgun use is the last direction moved. It is not saved.
 - The Sword turns to the nearest enemy; the PC swings the way the character faces.
 - The first target is the nearest enemy; the PC's default targeting mode scores enemies.
-- Shots pass through terrain and walls, so a fireball only explodes on an enemy. An enemy's hit allowance is 0.4 world units.
+- Shots pass through terrain and walls, so a fireball only explodes on an enemy. An enemy's hit allowance is 0.4 world units, which is the whole hit radius of a Bone or arrow. The Axe and Shotgun use their PC sizes against an enemy's position, as the Sword does.
 - The final arena does not lengthen weapon range.
+- At most 128 shots are in flight across all weapons. A shot that finds the array full is dropped; the shots already flying are unaffected. The PC pools 250.
 
-On the host (Apple M4 Max, `-O2`), `test_offline_weapon_stress.c` runs four weapons against 240 enemies for 3,600 ticks. A simulation tick averaged 0.004 to 0.005 ms and the worst was 0.090 ms. The enemies are packed around the player, so at most seven shots were in flight. This is no measure of frame time or of the Vita.
+On the host (Apple M4 Max, `-O2`), `test_offline_weapon_stress.c` runs two sets of four weapons against 240 enemies for 3,600 ticks with 0, 8, 40 and 200 extra projectiles. With up to 40 extra, at most 94 shots were in flight and the array never filled; with 200, the Axe, Bone and Bow set filled it on about a third of the ticks. A simulation tick averaged at most 0.04 ms and the worst was about 1.3 ms. This is no measure of frame time or of the Vita.
 
 A run in patched Vita3K (scratch profile, `COMBAT_HARNESS=ON` build, graybox) started Sir Oofie from the character screen, took the Wireless Dagger from a level-up with controller input, and showed both weapons listed, the Sword's ring and Dagger shots in flight. The harness made the player invulnerable and moved them to open ground, so the run is assisted.
+
+A second pair of runs, on a scratch profile with a written save (Axe owned, four weapon slots), took the Axe, Bone, Bow and Shotgun from level-ups with controller input and showed axes, bones, arrows and the Shotgun's blast rings. The harness loaded the runs, made the player invulnerable, killed enemies and used Magnet shrines to reach the level-ups, so they are assisted. The weapons have not been run on a physical console.
 
 ### Offensive stats
 
@@ -452,15 +465,15 @@ These formulas also come from the pinned build. A weapon stat is `(weapon base +
 
 | Stat | Rule | Native source |
 | --- | --- | --- |
-| Crit chance | Player (base 0.01) plus weapon (Revolver 0.05). Each whole 100% is a tier and the remainder is a roll for one more. Tier 0 is no crit, tier 1 multiplies by 2 and tier `n` above that by `(n / 2)^2 + n + 1`. | `WeaponUtility`, `DamageUtility.GetCritDamageMultiplier` |
+| Crit chance | Player (base 0.01) plus weapon (for example Revolver 0.05). Each whole 100% is a tier and the remainder is a roll for one more. Tier 0 is no crit, tier 1 multiplies by 2 and tier `n` above that by `(n / 2)^2 + n + 1`. | `WeaponUtility`, `DamageUtility.GetCritDamageMultiplier` |
 | Crit damage | A critical hit is `damage * (player crit damage (base 1) + weapon crit damage) * tier multiplier`. Each enemy hit rolls on its own. | `WeaponUtility.GetDamageContainer` |
 | Size | Weapon times player, capped at `maxSizeMultiplier` when that is above 1 (Wireless Dagger 3.5, Revolver 4). The Sword's reach and radius scale by it. A projectile's hit radius scales by `1 + (size - 1) * projectileSizeMultiplier`, which is 0.15 for the Firestaff and 1 for the others. | `WeaponUtility`, `ProjectileBase.Set`, `WeaponAttack.GetSize` |
-| Duration | Weapon times player, capped at the weapon's `maxDuration`. It sets how long a projectile lives. The preview offers no duration upgrade. | `WeaponUtility`, `ProjectileBase.Set` |
+| Duration | Weapon times player, capped at the weapon's `maxDuration`. It sets how long a projectile lives. Of the preview's upgrades only the Axe's raises it. | `WeaponUtility`, `ProjectileBase.Set` |
 | Projectiles | Weapon count plus the player's, truncated, at least 1. | `WeaponUtility` |
 | Knockback strength | Weapon times player, less the enemy's `knockbackResistance`, at most 5, or 2.25 for bosses and minibosses. | `EnemyStats.GetKnockbackResistance`, `EnemyMovementRb.Knockback` |
-| Knockback motion | Each unit of strength adds 10 PC units a second, away from the player for the Sword and along the flight for a projectile. The velocity lerps to zero at 2.5 a second and stops at 1 unit a second. A boss or miniboss takes another push only while its knockback speed squared is at most its speed squared plus 2.25 squared. | `EnemyMovementRb.Init`, `Knockback`, `MyFixedUpdate` |
+| Knockback motion | Each unit of strength adds 10 PC units a second, away from the player for the Sword, Axe and Shotgun and along the flight for a projectile. The velocity lerps to zero at 2.5 a second and stops at 1 unit a second. A boss or miniboss takes another push only while its knockback speed squared is at most its speed squared plus 2.25 squared. | `EnemyMovementRb.Init`, `Knockback`, `MyFixedUpdate` |
 
-The Precision, Knockback and Size tomes change these stats, and the Revolver offers all six of its upgrades. Damage is still rounded to whole health points, at least 1; the PC keeps fractions.
+The Precision, Knockback and Size tomes change these stats, and each weapon offers the upgrades its catalog entry lists. Damage is still rounded to whole health points, at least 1; the PC keeps fractions.
 
 ### Character passives
 

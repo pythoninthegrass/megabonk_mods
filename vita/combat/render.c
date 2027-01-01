@@ -1336,9 +1336,9 @@ static int compare_depth(const void *a, const void *b)
 #endif
 
 #ifdef COMBAT_OFFLINE
-static void ground_ring(Scene *scene, CombatVec center, float outer, unsigned color)
+static void raised_ring(Scene *scene, CombatVec center, float outer, float floor, unsigned color)
 {
-    const float y = 0.15f, inner = outer * 0.94f, step = 6.2831853f / 12;
+    const float y = floor + 0.15f, inner = outer * 0.94f, step = 6.2831853f / 12;
     for (unsigned i = 0; i < 12; ++i) {
         const float ax = cosf(i * step), az = sinf(i * step);
         const float bx = cosf((i + 1) * step), bz = sinf((i + 1) * step);
@@ -1351,6 +1351,11 @@ static void ground_ring(Scene *scene, CombatVec center, float outer, unsigned co
             ring[k].y += desert_surface(scene->desert, ring[k].x, ring[k].z);
         quad(scene, ring[0], ring[1], ring[2], ring[3], color);
     }
+}
+
+static void ground_ring(Scene *scene, CombatVec center, float outer, unsigned color)
+{
+    raised_ring(scene, center, outer, 0, color);
 }
 #endif
 
@@ -1481,9 +1486,13 @@ static bool draw_world(const Combat *game, const CombatView *view)
             const CombatShot *shot = &game->shots[i];
             if (!shot->ticks_left)
                 continue;
+            static const uint32_t shot_colors[WEAPON_COUNT] = {
+                [WEAPON_FIRESTAFF] = 0xff2a7aff, [WEAPON_REVOLVER] = 0xff2bd7ff, [WEAPON_AXE] = 0xffb4b4b4,
+                [WEAPON_BONE] = 0xffe6f4ff,      [WEAPON_BOW] = 0xff3ac06a,
+            };
+            const float size = shot->weapon == WEAPON_AXE ? 0.3f : 0.13f;
             if (shot->weapon != WEAPON_DAGGER)
-                box(&scene, shot->position, 0.55f, 0.13f, 0.20f, 0.13f,
-                    shot->weapon == WEAPON_REVOLVER ? 0xff2bd7ff : 0xff2a7aff);
+                box(&scene, shot->position, 0.55f, size, 0.20f, size, shot_colors[shot->weapon]);
             else if (!queue_sprite(&scene, &sprites[SPRITE_DAGGER], shot->position, 0.55f, 0.13f, 0.20f))
                 box(&scene, shot->position, 0.55f, 0.13f, 0.20f, 0.13f, 0xff8eeaff);
         }
@@ -1514,6 +1523,9 @@ static bool draw_world(const Combat *game, const CombatView *view)
         ground_ring(&scene, game->shot_end, game->sword_radius, 0xff8eeaff);
     if (has_terrain(&scene) && game->blast_ticks)
         ground_ring(&scene, game->blast, game->blast_radius, 0xff2a7aff);
+    for (unsigned i = 0; has_terrain(&scene) && game->cone.ticks && i < game->cone.count; ++i)
+        raised_ring(&scene, game->cone.center[i], game->cone.radius[i],
+                    scene.desert ? 0 : terrain_height(&scene, game->cone.center[i]), 0xff40c8ff);
 #endif
     if (!has_terrain(&scene)) {
         CombatVec end = game->shot_ticks ? game->shot_end :

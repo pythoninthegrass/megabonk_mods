@@ -61,34 +61,38 @@ static void sir_oofie_starts_with_the_armor_of_the_table(void)
     assert(!"no Sir Oofie row");
 }
 
-static void revolver_offers_all_six_upgrades(void)
+// Level-ups of a held weapon offer exactly the stats its catalog row lists.
+static void each_weapon_offers_the_upgrades_of_its_table(void)
 {
-    UpgradeState state;
-    upgrades_init(&state);
-    state.level[UPGRADE_WIRELESS_DAGGER] = 0;
-    state.level[UPGRADE_REVOLVER] = 1;
-    unsigned seen = 0;
-    for (uint32_t seed = 1; seed < 2000; ++seed) {
-        UpgradeRng rng = {seed};
-        UpgradeOffer offers[UPGRADE_OFFERS];
-        const unsigned count = upgrades_roll(&state, &rng, 0, offers);
-        for (unsigned i = 0; i < count; ++i) {
-            if (offers[i].id != UPGRADE_REVOLVER)
-                continue;
-            for (unsigned m = 0; m < offers[i].modifier_count; ++m) {
-                const UpgradeStat stat = offers[i].modifiers[m].stat;
-                seen |= stat == STAT_DAMAGE ? 1u : stat == STAT_PROJECTILES ? 2u
-                        : stat == STAT_PROJECTILE_BOUNCES ? 4u : stat == STAT_PROJECTILE_SPEED ? 8u
-                        : stat == STAT_CRIT_CHANCE ? 16u : stat == STAT_CRIT_DAMAGE ? 32u : 64u;
-            }
+    static const struct {
+        const char *id;
+        UpgradeId upgrade;
+    } held[] = {{"Revolver", UPGRADE_REVOLVER}, {"Axe", UPGRADE_AXE}, {"Bone", UPGRADE_BONE},
+                {"Bow", UPGRADE_BOW}, {"Shotgun", UPGRADE_SHOTGUN}};
+    for (unsigned w = 0; w < sizeof held / sizeof *held; ++w) {
+        uint64_t listed = 0, seen = 0;
+        for (unsigned i = 0; i < CONTENT_WEAPONS_COUNT; ++i)
+            for (unsigned m = 0; !strcmp(CONTENT_WEAPONS[i].id, held[w].id) && m < CONTENT_WEAPONS[i].upgrade_count; ++m)
+                listed |= UINT64_C(1) << CONTENT_WEAPONS[i].upgrades[m].stat;
+        UpgradeState state;
+        upgrades_init(&state);
+        state.level[UPGRADE_WIRELESS_DAGGER] = 0;
+        state.level[held[w].upgrade] = 1;
+        for (uint32_t seed = 1; seed < 2000; ++seed) {
+            UpgradeRng rng = {seed};
+            UpgradeOffer offers[UPGRADE_OFFERS];
+            const unsigned count = upgrades_roll(&state, &rng, 0, offers);
+            for (unsigned i = 0; i < count; ++i)
+                for (unsigned m = 0; offers[i].id == held[w].upgrade && m < offers[i].modifier_count; ++m)
+                    seen |= UINT64_C(1) << offers[i].modifiers[m].stat;
         }
+        assert(listed && seen == listed);
     }
-    assert(seen == 63);
 }
 
 int main(void)
 {
     revolver_table_has_all_six_upgrades();
     sir_oofie_starts_with_the_armor_of_the_table();
-    revolver_offers_all_six_upgrades();
+    each_weapon_offers_the_upgrades_of_its_table();
 }

@@ -15,6 +15,9 @@ static const struct {
     {"Sword", UPGRADE_SWORD},
     {"FireStaff", UPGRADE_FIRESTAFF},
     {"Revolver", UPGRADE_REVOLVER},
+    {"Axe", UPGRADE_AXE},
+    {"Bone", UPGRADE_BONE},
+    {"Bow", UPGRADE_BOW},
 }, TOMES[] = {
     {"Agility", UPGRADE_TOME_AGILITY},       {"Cooldown", UPGRADE_TOME_COOLDOWN},
     {"Damage", UPGRADE_TOME_DAMAGE},         {"Evasion", UPGRADE_TOME_EVASION},
@@ -125,7 +128,7 @@ unsigned unlock_weapon_slots(const ForestProgress *progress)
     return UPGRADE_WEAPON_BASE_SLOTS + (level < extra ? level : extra);
 }
 
-// The Wireless Dagger has no row: its quest needs a weapon the preview lacks, so the preview always offers it.
+// The Dagger and Shotgun have no row: the preview cannot complete their quests, so it always offers them.
 uint32_t unlock_locked_upgrades(const ForestProgress *progress)
 {
     uint32_t locked = 0;
