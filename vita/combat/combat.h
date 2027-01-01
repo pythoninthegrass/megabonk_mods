@@ -169,6 +169,8 @@ typedef struct {
     unsigned max_health, max_shield, shield_ready_tick;
     float shield, health_regen, regen_ticks, regen_value, heal_leftover, lifesteal_pending;
     UpgradeRng defense_rng, offense_rng, loot_rng, proc_rng, shrine_rng;
+    // The run tick from which each slot's enemy may attack again, and the ticks contact stays blocked.
+    unsigned contact_ready[COMBAT_CAPACITY], contact_block;
     CombatShrine shrines[SHRINE_CAPACITY];
     CombatShrineOffer shrine_offers[SHRINE_OFFERS];
     unsigned shrine_count;

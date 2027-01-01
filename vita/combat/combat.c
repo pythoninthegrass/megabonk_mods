@@ -50,6 +50,10 @@ static const unsigned MIN_INTERVAL = 6;
 
 #ifdef COMBAT_OFFLINE
 enum { SHIELD_DELAY_TICKS = 6 * COMBAT_HZ, MAX_VITAL = 50000, MAX_REGEN_PER_MINUTE = 3000 };
+// MyPlayer.enemyAttackCooldown (0.3 s); PlayerHealth.damageCooldown (0.15 s, refusing while over 0.1 s);
+// and the 0.15 s contact block of MyPlayer.OnDamage, which lasts 0.18 s in play.
+enum { CONTACT_COOLDOWN_TICKS = COMBAT_HZ * 3 / 10, HIT_WINDOW_TICKS = COMBAT_HZ * 15 / 100,
+       HIT_WINDOW_OPEN_TICKS = COMBAT_HZ / 10, CONTACT_BLOCK_TICKS = 11 };
 
 // PlayerHealth.Heal: whole points only, and nothing at full health or after death.
 void combat_heal(Combat *game, float amount)
@@ -134,6 +138,9 @@ static void retaliate(Combat *game, unsigned attacker);
 
 static void damage_player(Combat *game, float damage, bool evadable, unsigned attacker)
 {
+    // CanTakeDamage refuses every source before any roll, item or shield.
+    if (game->hit_cooldown > HIT_WINDOW_OPEN_TICKS)
+        return;
     triggers_damage_called(game);
     if (evadable && upgrades_rng_unit(&game->defense_rng) <=
                         upgrades_stat(&game->upgrades, game->character, STAT_EVASION)) {
@@ -151,6 +158,11 @@ static void damage_player(Combat *game, float damage, bool evadable, unsigned at
         retaliate(game, attacker);
     if (reduced <= 0)
         return;
+    // Only an enemy hit opens the window, and only a contact hit is modeled as one.
+    if (attacker < COMBAT_CAPACITY) {
+        game->hit_cooldown = HIT_WINDOW_TICKS;
+        game->contact_block = CONTACT_BLOCK_TICKS;
+    }
     game->shield_ready_tick = game->run_ticks + SHIELD_DELAY_TICKS;
     game->hurt = true;
     game->hurt_tick = game->run_ticks;
@@ -402,7 +414,7 @@ static void update_routes(Combat *game)
 // The PC gravity (30.62 m/s^2) at 2.9 PC units per world unit and 60 ticks per second.
 static const float PLAYER_GRAVITY = 0.002933f;
 
-enum { BASE_JUMP_HEIGHT = 7, FALL_HIT_COOLDOWN = 9 };
+enum { BASE_JUMP_HEIGHT = 7 };
 // Stock fall damage thresholds in PC units per second.
 static const float FALL_MIN_SPEED = 30, FALL_MAX_SPEED = 140;
 
@@ -466,10 +478,10 @@ unsigned combat_fall_damage_points(float speed, const CombatCharacter *character
     return fall_points(speed, BASE_JUMP_HEIGHT + character->jump_height, character->fall_damage_reduction);
 }
 
-// OnPlayerLanded never takes the last health point; a hit cooldown or the harness flag refuses the damage.
+// OnPlayerLanded never takes the last health point; the hit window or the harness flag refuses the damage.
 static void apply_fall_damage(Combat *game, float world_speed)
 {
-    if (on_slope(game) || game->hit_cooldown)
+    if (on_slope(game))
         return;
 #ifdef COMBAT_HARNESS
     if (game->harness.invulnerable)
@@ -483,7 +495,6 @@ static void apply_fall_damage(Combat *game, float world_speed)
         points = game->health - 1;
     if (!points)
         return;
-    game->hit_cooldown = FALL_HIT_COOLDOWN;
     damage_player(game, points, true, COMBAT_CAPACITY);
 }
 
@@ -2413,6 +2424,10 @@ static void drift(Combat *game, unsigned slot, bool tiles)
 
 static void chase(Combat *game)
 {
+#ifdef COMBAT_OFFLINE
+    // Read once: enemies touching in the step of a hit still attack, are refused and start their cooldowns.
+    const bool blocked = game->contact_block;
+#endif
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         CombatEnemy *enemy = &game->enemies[i];
         if (!enemy->hp)
@@ -2464,15 +2479,20 @@ static void chase(Combat *game)
             if (game->desert_active)
                 enemy->position = keep_on_ground(game, enemy->position, 0);
 #endif
-        } else if (!game->hit_cooldown && !game->benchmark) {
+        } else if (!game->benchmark) {
 #ifdef COMBAT_HARNESS
             if (game->harness.invulnerable)
                 continue;
 #endif
-            game->hit_cooldown = COMBAT_HZ;
 #ifdef COMBAT_OFFLINE
+            if (blocked || game->phase != COMBAT_PLAY || game->run_ticks < game->contact_ready[i])
+                continue;
+            game->contact_ready[i] = game->run_ticks + CONTACT_COOLDOWN_TICKS;
             damage_player(game, contact_damage(game, i), true, i);
 #else
+            if (game->hit_cooldown)
+                continue;
+            game->hit_cooldown = COMBAT_HZ;
             game->health -= 1 < game->health ? 1 : game->health;
             if (!game->health)
                 game->phase = COMBAT_DEFEAT;
@@ -2492,6 +2512,10 @@ void combat_tick(Combat *game, CombatInput input)
     ++game->ticks;
 #ifdef COMBAT_OFFLINE
     ++game->run_ticks;
+    if (game->hit_cooldown)
+        --game->hit_cooldown;
+    if (game->contact_block)
+        --game->contact_block;
     // The quests that wait on a clock are checked once a second, counted from the last damage.
     if ((game->run_ticks - game->hurt_tick) % COMBAT_HZ == 1)
         game->quest_events |= QUEST_EVENT_TIMER;
@@ -2551,8 +2575,10 @@ void combat_tick(Combat *game, CombatInput input)
         game->aim = scale(input.aim, 1 / sqrtf(aim));
     if (game->shot_ticks)
         --game->shot_ticks;
+#ifndef COMBAT_OFFLINE
     if (game->hit_cooldown)
         --game->hit_cooldown;
+#endif
     if (!game->benchmark) {
         collect_xp(game);
         if (game->phase != COMBAT_PLAY)

@@ -20,14 +20,14 @@ static void quiet_tick(Combat *game, unsigned ticks)
     }
 }
 
-// One contact from an enemy of this kind, with the shared hit cooldown cleared.
+// One contact from an enemy of this kind, with the window, the block and its cooldown cleared.
 static void touch(Combat *game, CombatEnemyKind kind)
 {
     for (unsigned slot = 0; slot < COMBAT_CAPACITY; ++slot)
         game->enemies[slot].hp = 0;
     game->enemies[0] = (CombatEnemy){game->player, 100000, kind};
     game->live = 1;
-    game->hit_cooldown = 0;
+    game->hit_cooldown = game->contact_block = game->contact_ready[0] = 0;
     game->weapons[0].cooldown = 1000;
     combat_tick(game, (CombatInput){0});
 }

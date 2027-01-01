@@ -197,6 +197,15 @@ static void a_long_fall_costs_the_stock_damage_less_armor(void)
     assert(game.health == (unsigned)(150 - taken) && game.phase == COMBAT_PLAY);
 }
 
+// A fall is not an enemy hit, so it leaves contact open.
+static void a_damaging_fall_opens_no_hit_window(void)
+{
+    Combat game = flat_run(&COMBAT_SIR_OOFIE);
+    stand_on(&game, 7 * FOREST_SIDE + 7, 0);
+    drop_and_return_impact_speed(&game, 40);
+    assert(game.health < 150 && !game.hit_cooldown && !game.contact_block);
+}
+
 static void a_short_terrace_drop_costs_nothing(void)
 {
     Combat game = flat_run(&COMBAT_SIR_OOFIE);
@@ -285,6 +294,7 @@ int main(void)
     the_map_edge_still_blocks_walking_jumping_and_falling();
     fall_damage_follows_the_stock_formula();
     a_long_fall_costs_the_stock_damage_less_armor();
+    a_damaging_fall_opens_no_hit_window();
     a_short_terrace_drop_costs_nothing();
     a_shield_takes_the_whole_fall();
     a_fall_never_takes_the_last_health();

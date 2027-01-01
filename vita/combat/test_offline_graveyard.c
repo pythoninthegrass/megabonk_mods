@@ -272,6 +272,11 @@ static void the_four_key_crypt_starts_its_timer_only_at_the_trigger(void)
     assert(game.health == (unsigned)(1000 - (1 - upgrades_stat(&game.upgrades, game.character, STAT_ARMOR)) * game.crypt.lava_damage));
     tick_steps(&game, COMBAT_HZ);
     assert(fabsf(game.crypt.lava_damage - first_lava_hit * 1.15f) < 0.001f);
+    // The hit window refuses lava as it does every source.
+    game.hit_cooldown = 2 * COMBAT_HZ;
+    tick_steps(&game, COMBAT_HZ);
+    assert(fabsf(game.crypt.lava_damage - first_lava_hit * 1.15f * 1.15f) < 0.001f && game.health == 1000);
+    game.hit_cooldown = 0;
     game.player = game.spawner;
     tick_steps(&game, 6 * COMBAT_HZ);
     game.player = (CombatVec){60, 60};

@@ -77,7 +77,7 @@ static CombatEnemy *place(unsigned slot, float distance)
 static void get_hit(void)
 {
     place(0, 0.5f);
-    game.hit_cooldown = 0;
+    game.hit_cooldown = game.contact_block = game.contact_ready[0] = 0;
     game.health = game.max_health;
     game.shield = 0;
     tick();
