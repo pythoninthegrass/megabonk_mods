@@ -4,7 +4,7 @@ title: Use the PC contact-damage cadence in the Vita preview
 status: In Progress
 assignee: []
 created_date: '2026-12-28T06:22:47Z'
-updated_date: '2027-01-01T18:54:39Z'
+updated_date: '2027-01-01T19:09:29Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -27,18 +27,18 @@ The offline preview lets contact damage hit the player once per second in total.
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Host fixtures show each touching enemy hits on its own 0.3 s cooldown, a damaging hit blocks all contact for the observed 0.18 s with the native shared window applied to every damage source, and refused hits still use the enemy's cooldown
+- [x] #1 Host fixtures show each touching enemy hits on its own 0.3 s cooldown, a damaging hit blocks all contact for the observed 0.18 s with the native shared window applied to every damage source, and refused hits still use the enemy's cooldown
 - [ ] #2 The effect on survival time per playable character is measured and accepted by the maintainer
-- [ ] #3 Forest-only, combat, profile and benchmark builds keep their behavior
-- [ ] #4 docs/vita-offline.md describes the cadence
+- [x] #3 Forest-only, combat, profile and benchmark builds keep their behavior
+- [x] #4 docs/vita-offline.md describes the cadence
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -72,4 +72,12 @@ Maintainer decision (2027-01-01): port the build's behavior (per-enemy cooldown 
 PC measurement (pinned build under Wine, about 115 fps, temporary logging plugin since removed; 20 spawned enemies made unkillable, player body pinned and health topped up; logs in .tools/evidence/vita-contact-cadence/). Confirmed: after the first hit of a physics step, other touching enemies still get their callback, are refused and lose their cooldown (223 refused attempts in 815, none applied). Evaded hits open no window and no block. The block is longer than its 0.15 s constant: the next contact callback follows a damaging hit by 0.18 s (9 physics steps) in 572 of 585 cases, the rest 0.08 to 0.16 s. A dense crowd landed 5.5 hits per second. Open question: 9 preview ticks (the constant) or 11 (the observed 0.18 s).
 
 Maintainer decision (2027-01-01): the preview's contact block is the observed 0.18 s (11 ticks at 60 Hz), not the 0.15 s constant.
+
+Implemented on feat/vita-contact-cadence (offline build only): 18 tick cooldown per enemy slot, 9 tick window refusing while over 6 ticks, 11 tick contact block. Falls no longer start their own cooldown. No save format change. PC rounding: 0.3 s = 18 ticks exact; block 11 ticks = 0.183 s vs observed 0.18 s; window opens after 0.05 s vs 0.06 s on PC.
+
+Verified: focused host fixtures, vita:offline:desktop, vita:forest:desktop, vita:combat:desktop, vita:offline, task check, and a patched Vita3K crowd run on a scratch harness profile. PCH-2000 deferred.
+
+Survival seconds, median before -> after (200 seeds each, host build, cap 1200 s; behaviors stand / circle / flee). Forest: Sir Oofie 38.7->21.2, 350.9->197.4, 47.5->37.4; Fox 8.5->4.1, 140.9->128.7, 36.0->24.6; CL4NK 4.1->2.5, 661.2->614.2, 149.5->89.2. Desert: Sir Oofie 187.1->184.4, 1200->1200, 1200->1200; Fox 16.3->5.3, 210.1->210.1, 665.7->647.5; CL4NK 6.3->3.9, 654.5->654.0, 1199.8->1067.8. Nothing was tuned. Driver and CSVs are in .tools/evidence/vita-contact-cadence/. Criterion 2 waits for the maintainer's acceptance.
+
+Noticed, unchanged: on PC an evaded hit still runs Retaliate, while the preview returns before it.
 <!-- SECTION:NOTES:END -->
