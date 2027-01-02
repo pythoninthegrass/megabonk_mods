@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.41
 title: Spawn the real Forest enemies from the PC credit economy in the Vita preview
-status: In Progress
+status: Done
 assignee: []
 created_date: '2027-01-02T00:37:40Z'
-updated_date: '2027-01-02T05:09:36Z'
+updated_date: '2027-01-02T06:35:16Z'
 labels:
   - ps-vita
   - vita-delivery
