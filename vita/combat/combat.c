@@ -134,9 +134,25 @@ static void tick_vitals(Combat *game)
         game->shield = fminf(game->max_shield, game->shield + fmaxf(2.5f * game->health_regen, 25) / COMBAT_HZ);
 }
 
-// DamageUtility.GetPlayerDamage then PlayerHealth.Damage: evasion, armor, then a shield takes the whole hit.
 static void retaliate(Combat *game, unsigned attacker);
 
+// What every hit that lands does: the hurt time, the shield or health it costs, the items that answer, and the defeat.
+static void land_damage(Combat *game, float reduced, bool shielded)
+{
+    game->shield_ready_tick = game->run_ticks + SHIELD_DELAY_TICKS;
+    game->hurt = true;
+    game->hurt_tick = game->run_ticks;
+    if (shielded && game->shield > 0)
+        game->shield = floorf(fmaxf(0, game->shield - reduced));
+    else
+        game->health = (unsigned)fmaxf(0, game->health - reduced);
+    triggers_survive(game);
+    triggers_damaged(game);
+    if (!game->health)
+        game->phase = COMBAT_DEFEAT;
+}
+
+// DamageUtility.GetPlayerDamage then PlayerHealth.Damage: evasion, armor, then a shield takes the whole hit.
 static void damage_player(Combat *game, float damage, bool evadable, unsigned attacker)
 {
     // CanTakeDamage refuses every source before any roll, item or shield.
@@ -164,19 +180,9 @@ static void damage_player(Combat *game, float damage, bool evadable, unsigned at
         game->hit_cooldown = HIT_WINDOW_TICKS;
         game->contact_block = CONTACT_BLOCK_TICKS;
     }
-    game->shield_ready_tick = game->run_ticks + SHIELD_DELAY_TICKS;
-    game->hurt = true;
-    game->hurt_tick = game->run_ticks;
     if (game->character == &COMBAT_SIR_OOFIE && damage > reduced)
         game->run_stats[RUN_STAT_KNIGHT_ARMOR_BLOCKED] += (unsigned)(damage - reduced);
-    if (game->shield > 0)
-        game->shield = floorf(fmaxf(0, game->shield - reduced));
-    else
-        game->health = (unsigned)fmaxf(0, game->health - reduced);
-    triggers_survive(game);
-    triggers_damaged(game);
-    if (!game->health)
-        game->phase = COMBAT_DEFEAT;
+    land_damage(game, reduced, true);
 }
 
 // PlayerHealth.OnEnemyDamaged: the whole part of Lifesteal, plus one on a roll of the fraction.
@@ -660,12 +666,13 @@ static const GraveyardCard GRAVEYARD_CARDS[COMBAT_ENEMY_KIND_COUNT] = {
 };
 
 typedef struct {
+    const char *id;
     unsigned hp, damage;
     float knockback_resistance;
 } EnemyBase;
 
-#define BASE(id) {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_KNOCKBACK_RESISTANCE}
-// EnemyData health and damage by kind; bosses and encounters take theirs from their slot.
+#define BASE(id) {#id, CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_KNOCKBACK_RESISTANCE}
+// EnemyData id, health and damage by kind; bosses and encounters take theirs from their slot.
 static const EnemyBase ENEMY_BASE[COMBAT_ENEMY_KIND_COUNT] = {
     [COMBAT_ENEMY_NORMAL] = BASE(Goblin),
     [COMBAT_ENEMY_GOBLIN_STRONG] = BASE(GoblinStrong),
@@ -688,6 +695,7 @@ static const EnemyBase ENEMY_BASE[COMBAT_ENEMY_KIND_COUNT] = {
 };
 
 typedef struct {
+    const char *id;
     unsigned hp, damage;
     float speed, knockback_resistance;
 } EncounterStats;
@@ -698,11 +706,11 @@ typedef struct {
 } EncounterEnemy;
 
 #define STATS(id)                                                                               \
-    {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_SPEED,          \
+    {#id, CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_SPEED,     \
      CONTENT_ENEMY_##id##_KNOCKBACK_RESISTANCE}
 // The grave ghosts run at the speed modifiers of the PC scene, which the catalog does not hold.
 #define GRAVE(id, modifier)                                                                     \
-    {CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_SPEED * modifier, \
+    {#id, CONTENT_ENEMY_##id##_HP, CONTENT_ENEMY_##id##_DAMAGE, CONTENT_ENEMY_##id##_SPEED * modifier, \
      CONTENT_ENEMY_##id##_KNOCKBACK_RESISTANCE}
 
 static const EncounterEnemy DESERT_GRAVES[] = {
@@ -759,13 +767,19 @@ static const EncounterStats *encounter_stats(const Combat *game, unsigned slot)
     return NULL;
 }
 
+// The Forest boss of the first two stages, which walks at the graybox speed.
+static const EncounterStats *early_forest_boss(const Combat *game)
+{
+    return &FOREST_BOSSES[game->stage < 1 ? 0 : 1];
+}
+
 static unsigned contact_damage(const Combat *game, unsigned slot)
 {
     const EncounterStats *stats = encounter_stats(game, slot);
     if (stats)
         return stats->damage;
     if (game->enemies[slot].kind == COMBAT_ENEMY_BOSS)
-        return FOREST_BOSSES[game->stage < 1 ? 0 : 1].damage;
+        return early_forest_boss(game)->damage;
     return ENEMY_BASE[game->enemies[slot].kind].damage;
 }
 
@@ -2709,6 +2723,23 @@ static void drift(Combat *game, unsigned slot, bool tiles)
 }
 #endif
 
+// World units a tick.
+static float enemy_step(const Combat *game, unsigned slot)
+{
+#ifdef COMBAT_OFFLINE
+    const EncounterStats *stats = encounter_stats(game, slot);
+    float pc_speed = stats ? stats->speed : 0;
+    if (!stats && game->map == PROGRESS_MAP_GRAVEYARD && !game->final_swarm)
+        pc_speed = GRAVEYARD_CARDS[game->enemies[slot].kind].speed;
+    if (pc_speed > 0)
+        return pc_speed / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
+#else
+    (void)game;
+    (void)slot;
+#endif
+    return 0.042f;
+}
+
 static void chase(Combat *game)
 {
 #ifdef COMBAT_OFFLINE
@@ -2731,9 +2762,6 @@ static void chase(Combat *game)
                 target = tile_center(game->routes[cell]);
         }
 #endif
-#ifdef COMBAT_OFFLINE
-        const EncounterStats *stats = encounter_stats(game, i);
-#endif
         CombatVec delta = subtract(target, enemy->position);
         float length = length_squared(delta);
         bool stopped = false;
@@ -2746,15 +2774,7 @@ static void chase(Combat *game)
         if (length > 0.36f) {
             if (stopped)
                 continue;
-            float speed = 0.042f;
-#ifdef COMBAT_OFFLINE
-            float pc_speed = stats ? stats->speed : 0;
-            if (!stats && game->map == PROGRESS_MAP_GRAVEYARD && !game->final_swarm)
-                pc_speed = GRAVEYARD_CARDS[enemy->kind].speed;
-            if (pc_speed > 0)
-                speed = pc_speed / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
-#endif
-            const float step = speed / sqrtf(length);
+            const float step = enemy_step(game, i) / sqrtf(length);
 #ifdef COMBAT_FOREST_RUN
             if (tiles) {
                 advance_on_forest(&game->forest, &enemy->position, delta, step, NULL);
@@ -3055,19 +3075,13 @@ void combat_harness_kill_enemy(Combat *game, unsigned slot)
         combat_hit_enemy(game, slot, UINT32_MAX);
 }
 
-bool combat_harness_teleport(Combat *game, CombatVec position)
-{
 #ifdef COMBAT_FOREST_RUN
-    if (!game->forest_active)
-        return false;
+// Whether the map lets something stand at a spot.
+static bool spot_allowed(const Combat *game, CombatVec position)
+{
 #ifdef COMBAT_OFFLINE
-    if (game->desert_active) {
-        if (!desert_inside(&game->desert, position.x, position.z))
-            return false;
-        game->player = position;
-        land_on_surface(game);
-        return true;
-    }
+    if (game->desert_active)
+        return desert_inside(&game->desert, position.x, position.z);
 #endif
     if (!forest_can_move(&game->forest, position.x, position.z, position.x, position.z))
         return false;
@@ -3075,9 +3089,20 @@ bool combat_harness_teleport(Combat *game, CombatVec position)
     if (game->crypt.area != CRYPT_OUTDOOR && forest_surface(&game->forest, position.x, position.z) > 0)
         return false;
 #endif
+    return true;
+}
+#endif
+
+bool combat_harness_teleport(Combat *game, CombatVec position)
+{
+#ifdef COMBAT_FOREST_RUN
+    if (!game->forest_active || !spot_allowed(game, position))
+        return false;
     game->player = position;
 #ifdef COMBAT_OFFLINE
     land_on_surface(game);
+    if (game->desert_active)
+        return true;
 #endif
     update_routes(game);
     return true;
@@ -3087,4 +3112,65 @@ bool combat_harness_teleport(Combat *game, CombatVec position)
     return false;
 #endif
 }
+
+#ifdef COMBAT_OFFLINE
+const char *combat_harness_kind_id(CombatEnemyKind kind)
+{
+    return ENEMY_BASE[kind].id;
+}
+
+HarnessEnemy combat_harness_enemy(const Combat *game, unsigned slot)
+{
+    const CombatEnemyKind kind = game->enemies[slot].kind;
+    const EncounterStats *stats = encounter_stats(game, slot);
+    if (!stats && kind == COMBAT_ENEMY_BOSS)
+        stats = early_forest_boss(game);
+    return (HarnessEnemy){stats ? stats->id : ENEMY_BASE[kind].id, contact_damage(game, slot),
+        enemy_step(game, slot) * COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT};
+}
+
+int combat_harness_spawn_enemy(Combat *game, CombatEnemyKind kind, CombatVec position)
+{
+    if (!spot_allowed(game, position))
+        return -1;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (game->enemies[i].hp)
+            continue;
+        set_run_enemy(game, i, position, ENEMY_BASE[kind].hp, kind);
+        return (int)i;
+    }
+    return -1;
+}
+
+void combat_harness_gain_xp(Combat *game, int amount)
+{
+    combat_gain_xp(game, amount);
+    open_menu_if_due(game);
+}
+
+void combat_harness_close_offers(Combat *game)
+{
+    if (game->phase == COMBAT_UPGRADE)
+        finish_level_up(game);
+    else if (game->phase == COMBAT_CHEST)
+        combat_leave_item(game);
+    else if (game->phase == COMBAT_SHRINE)
+        game->phase = COMBAT_PLAY;
+}
+
+HarnessHit combat_harness_damage(Combat *game, unsigned amount, bool nonlethal, unsigned *lost)
+{
+    *lost = 0;
+    if (game->harness.invulnerable)
+        return HARNESS_HIT_INVULNERABLE;
+    if (game->hit_cooldown > HIT_WINDOW_OPEN_TICKS)
+        return HARNESS_HIT_COOLDOWN;
+    const unsigned most = game->health - nonlethal;
+    *lost = amount < most ? amount : most;
+    if (!*lost)
+        return HARNESS_HIT_FLOOR;
+    land_damage(game, *lost, false);
+    return HARNESS_HIT_LANDED;
+}
+#endif
 #endif

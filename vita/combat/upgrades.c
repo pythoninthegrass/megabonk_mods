@@ -255,7 +255,8 @@ static void take(UpgradeId *pool, unsigned *count, unsigned index, UpgradeId *ou
     pool[index] = pool[--*count];
 }
 
-static void build_offer(const UpgradeState *state, UpgradeRng *rng, float luck, UpgradeId id, UpgradeOffer *offer)
+// rarity counts only for an upgrade the run holds; a new one comes as RARITY_NEW.
+static void fill_offer(const UpgradeState *state, UpgradeRng *rng, UpgradeId id, UpgradeRarity rarity, UpgradeOffer *offer)
 {
     *offer = (UpgradeOffer){.id = id};
     if (!state->level[id]) {
@@ -266,7 +267,7 @@ static void build_offer(const UpgradeState *state, UpgradeRng *rng, float luck, 
         offer->modifier_count = !random_tome(id);
         return;
     }
-    offer->rarity = upgrades_pick_rarity(luck, upgrades_rng_unit(rng));
+    offer->rarity = rarity;
     if (upgrade_is_tome(id)) {
         offer->modifiers[0] = TOMES[id].tome;
         offer->modifiers[0].value = upgrades_scale(offer->modifiers[0].value, offer->rarity);
@@ -290,6 +291,27 @@ static void build_offer(const UpgradeState *state, UpgradeRng *rng, float luck, 
         offer->modifiers[offer->modifier_count++] = picked;
     }
 }
+
+static void build_offer(const UpgradeState *state, UpgradeRng *rng, float luck, UpgradeId id, UpgradeOffer *offer)
+{
+    const UpgradeRarity rarity = state->level[id] ? upgrades_pick_rarity(luck, upgrades_rng_unit(rng)) : RARITY_NEW;
+    fill_offer(state, rng, id, rarity, offer);
+}
+
+#ifdef COMBAT_HARNESS
+const char *upgrades_make_offer(const UpgradeState *state, UpgradeRng *rng, UpgradeId id, UpgradeRarity rarity,
+    UpgradeOffer *offer)
+{
+    if (state->level[id] >= max_level(id))
+        return "the upgrade is at its max level";
+    if (!state->level[id] && rarity != RARITY_NEW)
+        return "'rarity' applies only to an upgrade the run holds: this one is not owned";
+    if (!state->level[id] && !may_join(state, id))
+        return "the run cannot take this upgrade: it is locked or there is no free slot of its kind";
+    fill_offer(state, rng, id, state->level[id] && rarity == RARITY_NEW ? RARITY_COMMON : rarity, offer);
+    return NULL;
+}
+#endif
 
 unsigned upgrades_roll(const UpgradeState *state, UpgradeRng *rng, float luck, UpgradeOffer offers[UPGRADE_OFFERS])
 {

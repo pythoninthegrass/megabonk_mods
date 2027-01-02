@@ -148,7 +148,8 @@ typedef struct {
 } CombatStatus;
 #endif
 #ifdef COMBAT_HARNESS
-typedef struct { bool invulnerable, spawns_off, frozen, assisted; } CombatHarness;
+// timescale multiplies the frame time; 0 means 1.
+typedef struct { bool invulnerable, spawns_off, frozen, assisted; unsigned timescale; } CombatHarness;
 #endif
 
 typedef struct {
@@ -333,6 +334,22 @@ void combat_seed(Combat *game, uint32_t seed);
 void combat_harness_kill_enemy(Combat *game, unsigned slot);
 // Moves the player to a spot the forest allows; returns false when the map refuses it.
 bool combat_harness_teleport(Combat *game, CombatVec position);
+#ifdef COMBAT_OFFLINE
+typedef enum { HARNESS_HIT_LANDED, HARNESS_HIT_INVULNERABLE, HARNESS_HIT_COOLDOWN, HARNESS_HIT_FLOOR } HarnessHit;
+// What the tick uses for one enemy: its content id, contact damage and speed in PC units a second.
+typedef struct { const char *id; unsigned damage; float speed; } HarnessEnemy;
+// The content id of a kind, or NULL for the stage boss, whose id depends on the stage.
+const char *combat_harness_kind_id(CombatEnemyKind kind);
+HarnessEnemy combat_harness_enemy(const Combat *game, unsigned slot);
+// Places an enemy at its normal HP; returns its slot, or -1 when the map refuses the spot or every slot is taken.
+int combat_harness_spawn_enemy(Combat *game, CombatEnemyKind kind, CombatVec position);
+// Adds XP through the normal gain and opens the level-up menu when it is due.
+void combat_harness_gain_xp(Combat *game, int amount);
+// Closes the open reward window without its reward; a level-up still gains the level.
+void combat_harness_close_offers(Combat *game);
+// Takes health past the shield and sets lost to what it took; nonlethal keeps one point.
+HarnessHit combat_harness_damage(Combat *game, unsigned amount, bool nonlethal, unsigned *lost);
+#endif
 #endif
 
 #endif

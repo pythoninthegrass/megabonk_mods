@@ -221,6 +221,7 @@ def test_harness_commands_run_the_game_rules_and_reject_bad_input_under_sanitize
                     "test_harness",
                     "harness",
                     "harness_json",
+                    "camera",
                     "combat",
                     "character",
                     "upgrades",

@@ -1,7 +1,9 @@
 #include "harness.h"
+#include "combat_internal.h"
 
 #include <assert.h>
 #include <dirent.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -637,6 +639,453 @@ static void load_level_refuses_what_the_preview_lacks(void)
     assert(game.ticks == ticks && game.tier == 0 && !game.harness.assisted);
 }
 
+static void refuses(const char *json, const char *fragment)
+{
+    static Combat before;
+    before = game;
+    assert_error(json, fragment);
+    assert(!memcmp(&before, &game, sizeof game));
+}
+
+static void gold_is_read_and_set_without_moving_counters(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    game.gold = 12.5f;
+    assert_ok("{\"command\":\"gold\"}", "\"before\":12,\"after\":12,\"assisted\":false");
+    assert(game.gold == 12.5f);
+    static unsigned stats[RUN_STAT_COUNT];
+    memcpy(stats, game.run_stats, sizeof stats);
+    assert_ok("{\"command\":\"gold\",\"amount\":16777216}", "\"before\":12,\"after\":16777216,\"assisted\":true");
+    assert(game.gold == 16777216 && !memcmp(stats, game.run_stats, sizeof stats));
+    assert_ok("{\"command\":\"gold\",\"amount\":0}", "\"after\":0");
+    refuses("{\"command\":\"gold\",\"amount\":-1}", "'amount' must be");
+    refuses("{\"command\":\"gold\",\"amount\":16777217}", "'amount' must be");
+    refuses("{\"command\":\"gold\",\"amount\":\"max\"}", "'amount' must be");
+    refuses("{\"command\":\"gold\",\"amount\":1.5}", "'amount' must be");
+}
+
+static void items_are_read_raised_and_lowered_by_name(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    const char *name = loot_item(ITEM_Beer)->name;
+    char json[128], expected[128];
+    snprintf(json, sizeof json, "{\"command\":\"item\",\"name\":\"%s\"}", name);
+    snprintf(expected, sizeof expected, "\"item\":\"%s\",\"before\":0,\"after\":0,\"assisted\":false", name);
+    assert_ok(json, expected);
+    combat_refresh_items(&game, true);
+    const UpgradeState plain = game.upgrades;
+    assert_ok("{\"command\":\"item\",\"name\":\"BEER\",\"amount\":3}", "\"before\":0,\"after\":3,\"assisted\":true");
+    assert(game.items[ITEM_Beer] == 3 && memcmp(&plain, &game.upgrades, sizeof plain));
+    static Combat granted;
+    granted = game;
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    for (unsigned i = 0; i < 3; ++i)
+        combat_grant_item(&game, ITEM_Beer);
+    assert(game.max_health == granted.max_health && !memcmp(&game.upgrades, &granted.upgrades, sizeof plain));
+    assert_ok("{\"command\":\"item\",\"name\":\"beer\",\"amount\":1}", "\"before\":3,\"after\":1");
+    assert_ok("{\"command\":\"item\",\"name\":\"beer\",\"amount\":0}", "\"before\":1,\"after\":0");
+    assert(!memcmp(&plain, &game.upgrades, sizeof plain));
+    assert_ok("{\"command\":\"item\",\"name\":\"beer\",\"amount\":99}", "\"after\":99");
+    refuses("{\"command\":\"item\"}", "'name' must be");
+    refuses("{\"command\":\"item\",\"name\":\"\"}", "unknown item");
+    refuses("{\"command\":\"item\",\"name\":\"Nonsense\",\"amount\":1}", "unknown item 'Nonsense'");
+    refuses("{\"command\":\"item\",\"name\":\"beer\",\"amount\":100}", "'amount' must be");
+    refuses("{\"command\":\"item\",\"name\":\"beer\",\"amount\":-1}", "'amount' must be");
+}
+
+static void xp_opens_the_normal_level_up_menu(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    assert_ok("{\"command\":\"xp\",\"amount\":1}", "\"amount\":1,\"level\":1,\"menuOpen\":false,\"assisted\":true");
+    assert(game.xp == 1 && game.phase == COMBAT_PLAY);
+    view.choice = 2;
+    view.banishing = view.banish_refused = true;
+    assert_ok("{\"command\":\"xp\",\"amount\":30}", "\"level\":1,\"menuOpen\":true");
+    assert(game.phase == COMBAT_UPGRADE && game.offer_count == UPGRADE_OFFERS && game.upgrades.pc_level == 2);
+    assert(!view.choice && !view.banishing && !view.banish_refused);
+    refuses("{\"command\":\"xp\",\"amount\":1}", "not in play");
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    refuses("{\"command\":\"xp\"}", "'amount' must be");
+    refuses("{\"command\":\"xp\",\"amount\":0}", "'amount' must be");
+    refuses("{\"command\":\"xp\",\"amount\":1000001}", "'amount' must be");
+    assert_ok("{\"command\":\"xp\",\"amount\":1000000}", "\"menuOpen\":true");
+}
+
+static void open_level_up(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    assert_ok("{\"command\":\"xp\",\"amount\":7}", "\"menuOpen\":true");
+    game.offers[0] = (UpgradeOffer){.id = UPGRADE_TOME_DAMAGE};
+    game.offers[1] = (UpgradeOffer){.id = UPGRADE_TOME_HEALTH};
+    game.offers[2] = (UpgradeOffer){.id = UPGRADE_TOME_SIZE};
+}
+
+static void set_offer_replaces_a_level_up_offer(void)
+{
+    open_level_up();
+    assert_ok("{\"command\":\"set-offer\",\"name\":\"luck tome\",\"slot\":1}",
+              "\"window\":\"level-up\",\"slot\":1,\"name\":\"Luck Tome\",\"rarity\":\"new\",\"assisted\":true");
+    assert(game.offers[1].id == UPGRADE_TOME_LUCK && game.offers[1].modifier_count == 1);
+    assert(game.offers[0].id == UPGRADE_TOME_DAMAGE && game.offers[2].id == UPGRADE_TOME_SIZE);
+    assert_ok("{\"command\":\"set-offer\",\"name\":\"Sword\",\"rarity\":\"legendary\"}",
+              "\"slot\":0,\"name\":\"Sword\",\"rarity\":\"legendary\"");
+    assert(game.offers[0].id == UPGRADE_SWORD && game.offers[0].rarity == RARITY_LEGENDARY &&
+           game.offers[0].modifier_count == 2);
+    assert_ok("{\"command\":\"set-offer\",\"name\":\"Sword\"}", "\"rarity\":\"common\"");
+    assert(game.offers[0].rarity == RARITY_COMMON);
+    refuses("{\"command\":\"set-offer\",\"name\":\"Sword\",\"slot\":2}", "already in slot 0");
+    refuses("{\"command\":\"set-offer\",\"name\":\"Armor Tome\",\"rarity\":\"rare\"}", "not owned");
+    refuses("{\"command\":\"set-offer\",\"name\":\"Sword\",\"rarity\":\"new\"}", "'rarity' must be");
+    refuses("{\"command\":\"set-offer\",\"name\":\"Sword\",\"rarity\":3}", "'rarity' must be");
+    refuses("{\"command\":\"set-offer\",\"name\":\"Sword\",\"slot\":3}", "'slot' must be");
+    refuses("{\"command\":\"set-offer\",\"name\":\"Sword\",\"slot\":-1}", "'slot' must be");
+    refuses("{\"command\":\"set-offer\",\"name\":\"Cursed Tome\"}", "unknown upgrade");
+    refuses("{\"command\":\"set-offer\"}", "'name' must be");
+    game.upgrades.locked |= UINT32_C(1) << UPGRADE_TOME_ARMOR;
+    refuses("{\"command\":\"set-offer\",\"name\":\"Armor Tome\"}", "locked");
+    game.upgrades.weapon_slots = 1;
+    refuses("{\"command\":\"set-offer\",\"name\":\"Axe\"}", "no free slot");
+    game.upgrades.level[UPGRADE_SWORD] = UPGRADE_WEAPON_MAX_LEVEL;
+    refuses("{\"command\":\"set-offer\",\"name\":\"Sword\"}", "max level");
+}
+
+static void set_offer_changes_a_chest_item_and_refuses_other_windows(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    refuses("{\"command\":\"set-offer\",\"name\":\"Sword\"}", "no window");
+    game.phase = COMBAT_CHEST;
+    game.offered_item = ITEM_Beer;
+    assert_ok("{\"command\":\"set-offer\",\"name\":\"beacon\"}",
+              "\"window\":\"chest\",\"slot\":null,\"name\":\"Beacon\",\"rarity\":null,\"assisted\":true");
+    assert(game.offered_item == ITEM_Beacon);
+    refuses("{\"command\":\"set-offer\",\"name\":\"Beer\",\"slot\":0}", "level-up");
+    refuses("{\"command\":\"set-offer\",\"name\":\"Beer\",\"rarity\":\"common\"}", "level-up");
+    refuses("{\"command\":\"set-offer\",\"name\":\"Sword\"}", "unknown item");
+    game.phase = COMBAT_SHRINE;
+    refuses("{\"command\":\"set-offer\",\"name\":\"Beer\"}", "shrine");
+}
+
+static void dismiss_offers_chooses_like_dismiss_levelup(void)
+{
+    open_level_up();
+    assert_ok("{\"command\":\"dismiss-offers\",\"choice\":1}",
+              "\"windowWasOpen\":true,\"window\":\"level-up\",\"action\":\"choose\",\"closed\":true,\"reason\":null,\"assisted\":true");
+    assert(game.upgrades.level[UPGRADE_TOME_HEALTH] == 1 && game.level == 2 && game.phase == COMBAT_PLAY);
+    open_level_up();
+    refuses("{\"command\":\"dismiss-offers\",\"choice\":3}", "out of range");
+    refuses("{\"command\":\"dismiss-offers\",\"choice\":-1}", "'choice' must be");
+    refuses("{\"command\":\"dismiss-offers\",\"choice\":0,\"skip\":true}", "'choice' or 'skip'");
+    refuses("{\"command\":\"dismiss-offers\",\"skip\":1}", "'skip' must be");
+}
+
+static void dismiss_offers_closes_without_a_reward(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    assert_ok("{\"command\":\"dismiss-offers\"}",
+              "\"windowWasOpen\":false,\"window\":null,\"action\":null,\"closed\":false,\"reason\":null,\"assisted\":false");
+    assert_ok("{\"command\":\"dismiss-offers\",\"skip\":true}", "\"windowWasOpen\":false");
+    open_level_up();
+    game.skips = 1;
+    unsigned levels[UPGRADE_COUNT];
+    memcpy(levels, game.upgrades.level, sizeof levels);
+    assert_ok("{\"command\":\"dismiss-offers\"}", "\"action\":\"close\",\"closed\":true,\"reason\":null");
+    assert(game.phase == COMBAT_PLAY && game.level == 2 && game.skips == 1 &&
+           !memcmp(levels, game.upgrades.level, sizeof levels));
+
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    assert_ok("{\"command\":\"xp\",\"amount\":40}", NULL);
+    view.choice = 2;
+    assert_ok("{\"command\":\"dismiss-offers\"}", "\"closed\":true,\"reason\":\"the next level-up opened\"");
+    assert(game.phase == COMBAT_UPGRADE && game.level == 2 && !view.choice);
+
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    game.phase = COMBAT_CHEST;
+    game.offered_item = ITEM_Beer;
+    assert_ok("{\"command\":\"dismiss-offers\"}", "\"window\":\"chest\",\"action\":\"close\",\"closed\":true");
+    assert(game.phase == COMBAT_PLAY && !game.items[ITEM_Beer]);
+
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    game.altar_count = 1;
+    game.altars[0] = (CombatAltar){.position = game.player, .kind = ALTAR_BALANCE};
+    assert(combat_interact(&game) && game.phase == COMBAT_SHRINE);
+    const UpgradeState before = game.upgrades;
+    assert_ok("{\"command\":\"dismiss-offers\"}", "\"window\":\"shrine\",\"action\":\"close\",\"closed\":true");
+    assert(game.phase == COMBAT_PLAY && !memcmp(&before, &game.upgrades, sizeof before));
+}
+
+static void dismiss_offers_skips_only_a_level_up_with_a_charge(void)
+{
+    open_level_up();
+    assert_ok("{\"command\":\"dismiss-offers\",\"skip\":true}", "\"action\":\"skip\",\"closed\":false,\"reason\":\"no skip");
+    assert(game.phase == COMBAT_UPGRADE && game.level == 1);
+    game.skips = 1;
+    assert_ok("{\"command\":\"dismiss-offers\",\"skip\":true}", "\"action\":\"skip\",\"closed\":true,\"reason\":null");
+    assert(game.phase == COMBAT_PLAY && game.level == 2 && !game.skips);
+    game.phase = COMBAT_CHEST;
+    refuses("{\"command\":\"dismiss-offers\",\"skip\":true}", "level-up");
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+}
+
+static void spawn_enemy_places_a_group_ahead_of_the_camera(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    clear_enemies();
+    assert_ok("{\"command\":\"spawns\",\"enabled\":false}", NULL);
+    const CombatVec at = game.player;
+    view.yaw = 0;
+    assert_ok("{\"command\":\"spawn-enemy\",\"name\":\"goblin strong\",\"distance\":2,\"count\":2}",
+              "\"name\":\"GoblinStrong\",\"requested\":2,\"spawned\":2,\"enemies\":[{\"id\":");
+    assert(strstr(result, "\"assisted\":true") && game.live == 2);
+    assert(game.enemies[0].kind == COMBAT_ENEMY_GOBLIN_STRONG && game.enemies[0].hp == CONTENT_ENEMY_GoblinStrong_HP);
+    assert(fabsf(game.enemies[0].position.x - (at.x - 0.7f)) < 1e-3f && fabsf(game.enemies[1].position.x - (at.x + 0.7f)) < 1e-3f);
+    assert(fabsf(game.enemies[0].position.z - (at.z - 2)) < 1e-3f);
+    clear_enemies();
+    view.yaw = 90;
+    assert_ok("{\"command\":\"spawn-enemy\",\"name\":\"Goblin\",\"lateral\":1}", "\"requested\":1,\"spawned\":1");
+    assert(fabsf(game.enemies[0].position.x - (at.x + 3.5f)) < 1e-3f && fabsf(game.enemies[0].position.z - (at.z + 1)) < 1e-3f);
+}
+
+static void spawn_enemy_skips_refused_spots_and_full_fields(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    clear_enemies();
+    game.player = (CombatVec){forest_center_x(0), forest_center_z(0)};
+    view.yaw = 0;
+    assert_ok("{\"command\":\"spawn-enemy\",\"name\":\"Goblin\",\"distance\":30,\"lateral\":-30,\"count\":20}",
+              "\"requested\":20,\"spawned\":0,\"enemies\":[],\"assisted\":false");
+    assert(game.live == 0);
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    clear_enemies();
+    for (unsigned i = 0; i + 1 < COMBAT_CAPACITY; ++i)
+        add_enemy(game.player, 5, COMBAT_ENEMY_NORMAL);
+    assert_ok("{\"command\":\"spawn-enemy\",\"name\":\"Goblin\",\"distance\":0.5,\"count\":2}", "\"requested\":2,\"spawned\":1");
+    assert(game.live == COMBAT_CAPACITY);
+    refuses("{\"command\":\"spawn-enemy\"}", "'name' must be");
+    refuses("{\"command\":\"spawn-enemy\",\"name\":\"Nobody\"}", "unknown enemy 'Nobody'");
+    refuses("{\"command\":\"spawn-enemy\",\"name\":\"Ent1\"}", "stage boss");
+    refuses("{\"command\":\"spawn-enemy\",\"name\":\"GhostKing\"}", "stage boss");
+    refuses("{\"command\":\"spawn-enemy\",\"name\":\"Bandit\"}", "the preview lacks");
+    refuses("{\"command\":\"spawn-enemy\",\"name\":\"Goblin\",\"count\":21}", "'count' must be");
+    refuses("{\"command\":\"spawn-enemy\",\"name\":\"Goblin\",\"count\":0}", "'count' must be");
+    refuses("{\"command\":\"spawn-enemy\",\"name\":\"Goblin\",\"distance\":0}", "'distance' must be");
+    refuses("{\"command\":\"spawn-enemy\",\"name\":\"Goblin\",\"distance\":30.5}", "'distance' must be");
+    refuses("{\"command\":\"spawn-enemy\",\"name\":\"Goblin\",\"lateral\":-31}", "'lateral' must be");
+}
+
+static void every_kind_but_the_stage_boss_spawns_by_its_content_id(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    for (unsigned kind = 0; kind < COMBAT_ENEMY_KIND_COUNT; ++kind) {
+        const char *id = combat_harness_kind_id((CombatEnemyKind)kind);
+        assert(!id == (kind == COMBAT_ENEMY_BOSS));
+        if (!id)
+            continue;
+        char json[128];
+        clear_enemies();
+        snprintf(json, sizeof json, "{\"command\":\"spawn-enemy\",\"name\":\"%s\",\"distance\":0.5}", id);
+        assert_ok(json, "\"spawned\":1");
+        assert(game.enemies[0].kind == kind && game.enemies[0].hp);
+    }
+}
+
+static void damage_takes_health_through_the_normal_reactions(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    clear_enemies();
+    const unsigned health = game.health;
+    game.shield = 10;
+    char expected[160];
+    snprintf(expected, sizeof expected, "\"requestedDamage\":7,\"actualDamage\":7,\"healthBefore\":%u,\"healthAfter\":%u,"
+             "\"blocked\":false,\"reason\":null,\"assisted\":true", health, health - 7);
+    assert_ok("{\"command\":\"damage\",\"amount\":7}", expected);
+    assert(game.health == health - 7 && game.shield == 10 && game.hurt && game.phase == COMBAT_PLAY);
+    assert_ok("{\"command\":\"damage\",\"amount\":99}", NULL);
+    assert_ok("{\"command\":\"damage\",\"amount\":99}", NULL);
+    assert(game.health == 1 && game.phase == COMBAT_PLAY);
+    assert_ok("{\"command\":\"damage\",\"amount\":5}", "\"actualDamage\":0,\"healthBefore\":1,\"healthAfter\":1,"
+              "\"blocked\":true,\"reason\":\"nonlethal-floor\"");
+    assert_ok("{\"command\":\"damage\",\"amount\":5,\"nonlethal\":false}", "\"actualDamage\":1,\"healthBefore\":1,\"healthAfter\":0");
+    assert(game.phase == COMBAT_DEFEAT);
+    refuses("{\"command\":\"damage\",\"amount\":5}", "not in play");
+}
+
+static void damage_respects_invulnerable_and_the_hit_window(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    const unsigned health = game.health;
+    game.hit_cooldown = 9;
+    assert_ok("{\"command\":\"damage\",\"amount\":5}", "\"blocked\":true,\"reason\":\"damage-cooldown\",\"assisted\":false");
+    game.hit_cooldown = 0;
+    game.harness.invulnerable = true;
+    assert_ok("{\"command\":\"damage\",\"amount\":5}", "\"blocked\":true,\"reason\":\"invulnerable\"");
+    assert(game.health == health && !game.hurt);
+    game.harness.invulnerable = false;
+    game.items[ITEM_ZaWarudo] = 1;
+    game.health = 3;
+    assert_ok("{\"command\":\"damage\",\"amount\":5,\"nonlethal\":false}", "\"actualDamage\":3,\"healthBefore\":3");
+    assert(game.phase == COMBAT_PLAY && game.health == game.max_health && !game.items[ITEM_ZaWarudo]);
+    refuses("{\"command\":\"damage\"}", "'amount' must be");
+    refuses("{\"command\":\"damage\",\"amount\":0}", "'amount' must be");
+    refuses("{\"command\":\"damage\",\"amount\":100}", "'amount' must be");
+    refuses("{\"command\":\"damage\",\"amount\":5,\"nonlethal\":\"no\"}", "'nonlethal' must be");
+}
+
+static void enemies_are_listed_nearest_first_with_the_tick_values(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    clear_enemies();
+    assert_ok("{\"command\":\"enemies\"}", "\"total\":0,\"truncated\":false,\"enemies\":[],\"assisted\":false");
+    add_enemy((CombatVec){game.player.x + 3, game.player.z}, 7, COMBAT_ENEMY_GOBLIN_STRONG);
+    add_enemy((CombatVec){game.player.x + 1, game.player.z}, 5, COMBAT_ENEMY_NORMAL);
+    char expected[256];
+    snprintf(expected, sizeof expected, "\"total\":2,\"truncated\":false,\"enemies\":[{\"id\":%u,\"name\":\"Goblin\","
+             "\"position\":[%.2f,%.2f],\"distance\":1.00,\"hp\":5,\"damage\":%d,\"speed\":7.31}", game.forest_enemy_id[1],
+             game.player.x + 1, game.player.z, CONTENT_ENEMY_Goblin_DAMAGE);
+    assert_ok("{\"command\":\"enemies\"}", expected);
+    assert(!game.harness.assisted);
+    assert_ok("{\"command\":\"enemies\",\"limit\":1}", "\"total\":2,\"truncated\":true");
+    assert(!strstr(result, "GoblinStrong"));
+    assert_ok("{\"command\":\"enemies\",\"name\":\"goblinstrong\"}", "\"total\":1,\"truncated\":false,\"enemies\":[{");
+    assert(strstr(result, "\"distance\":3.00,\"hp\":7"));
+    assert_ok("{\"command\":\"enemies\",\"name\":\"Ent1\"}", "\"total\":0");
+    refuses("{\"command\":\"enemies\",\"name\":\"Nobody\"}", "unknown enemy");
+    refuses("{\"command\":\"enemies\",\"name\":4}", "'name' must be");
+    refuses("{\"command\":\"enemies\",\"limit\":0}", "'limit' must be");
+    refuses("{\"command\":\"enemies\",\"limit\":9}", "'limit' must be");
+}
+
+static void enemies_name_the_stage_boss_and_report_its_step(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 1);
+    clear_enemies();
+    game.player = game.spawner;
+    assert(combat_interact(&game) && game.boss_spawned);
+    char expected[64];
+    snprintf(expected, sizeof expected, "\"damage\":%d,\"speed\":7.31", CONTENT_ENEMY_Ent1_DAMAGE);
+    assert_ok("{\"command\":\"enemies\",\"name\":\"ent1\"}", "\"name\":\"Ent1\"");
+    assert(strstr(result, expected));
+    view.map = PROGRESS_MAP_GRAVEYARD;
+    view.tier = 0;
+    host_start_run(&view, NULL);
+    clear_enemies();
+    add_enemy((CombatVec){game.player.x + 2, game.player.z}, 9, COMBAT_ENEMY_ZOMBIE);
+    snprintf(expected, sizeof expected, "\"speed\":%.2f", CONTENT_ENEMY_Zombie_SPEED);
+    assert_ok("{\"command\":\"enemies\"}", expected);
+    const CombatVec before = game.enemies[0].position;
+    assert_ok("{\"command\":\"spawns\",\"enabled\":false}", NULL);
+    game.weapon_count = 0;
+    combat_tick(&game, (CombatInput){0});
+    const float moved = hypotf(game.enemies[0].position.x - before.x, game.enemies[0].position.z - before.z);
+    assert(fabsf(moved * COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT - CONTENT_ENEMY_Zombie_SPEED) < 0.01f);
+}
+
+static void the_largest_listings_fit_the_result(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    clear_enemies();
+    game.forest_enemy_serial = UINT32_MAX - 30;
+    assert_ok("{\"command\":\"spawn-enemy\",\"name\":\"MinibossGolemSand\",\"distance\":0.5,\"count\":20}", "\"requested\":20");
+    assert(strlen(result) < HARNESS_MAX_RESULT);
+    clear_enemies();
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        add_enemy((CombatVec){-1234.56f, -1234.56f}, UINT32_MAX, COMBAT_ENEMY_MINIBOSS_GOLEM_SAND);
+        game.forest_enemy_id[i] = UINT32_MAX;
+    }
+    assert_ok("{\"command\":\"enemies\"}", "\"truncated\":true");
+    assert(strlen(result) < HARNESS_MAX_RESULT);
+}
+
+static const char *const SETUP_COMMANDS[] = {
+    "{\"command\":\"gold\",\"amount\":50}",
+    "{\"command\":\"item\",\"name\":\"Beer\",\"amount\":2}",
+    "{\"command\":\"xp\",\"amount\":7}",
+    "{\"command\":\"set-offer\",\"name\":\"Sword\",\"slot\":1,\"rarity\":\"epic\"}",
+    "{\"command\":\"dismiss-offers\",\"choice\":1}",
+    "{\"command\":\"dismiss-offers\",\"skip\":true}",
+    "{\"command\":\"spawn-enemy\",\"name\":\"Goblin\",\"distance\":2.5,\"count\":3,\"lateral\":-1}",
+    "{\"command\":\"damage\",\"amount\":5,\"nonlethal\":false}",
+    "{\"command\":\"timescale\",\"value\":4}",
+    "{\"command\":\"enemies\",\"name\":\"Goblin\",\"limit\":3}",
+};
+enum { SETUP_COMMAND_COUNT = sizeof SETUP_COMMANDS / sizeof *SETUP_COMMANDS };
+
+static void setup_commands_need_a_live_unpaused_run(void)
+{
+    for (unsigned i = 0; i < SETUP_COMMAND_COUNT; ++i) {
+        begin(COMBAT_CHARACTER_OOFIE, 0);
+        view.paused = true;
+        refuses(SETUP_COMMANDS[i], "paused");
+        view.paused = false;
+        view.screen = SCREEN_TITLE;
+        refuses(SETUP_COMMANDS[i], "no run");
+        view.screen = SCREEN_RUN;
+        game.phase = COMBAT_DEFEAT;
+        assert_error(SETUP_COMMANDS[i], "");
+        game.phase = COMBAT_EXITED;
+        assert_error(SETUP_COMMANDS[i], "");
+    }
+}
+
+static void timescale_is_bounded_and_ends_with_the_run(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    assert(harness_scaled_time(&game, 16667) == 16667);
+    assert_ok("{\"command\":\"timescale\",\"value\":1}", "\"value\":1,\"assisted\":false");
+    assert_ok("{\"command\":\"timescale\",\"value\":10}", "\"value\":10,\"assisted\":true");
+    assert(harness_scaled_time(&game, 16667) == 166670);
+    refuses("{\"command\":\"timescale\"}", "'value' must be");
+    refuses("{\"command\":\"timescale\",\"value\":0}", "'value' must be");
+    refuses("{\"command\":\"timescale\",\"value\":11}", "'value' must be");
+    refuses("{\"command\":\"timescale\",\"value\":2.5}", "'value' must be");
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    assert(harness_scaled_time(&game, 1000) == 1000);
+}
+
+// Plays one seeded run to a tick count in frames of 16.667 ms and returns the frames it took.
+static unsigned play_scaled(unsigned value, unsigned ticks, Combat *out)
+{
+    begin(COMBAT_CHARACTER_FOX, 1);
+    char json[64];
+    snprintf(json, sizeof json, "{\"command\":\"timescale\",\"value\":%u}", value);
+    assert_ok(json, NULL);
+    assert_ok("{\"command\":\"invulnerable\"}", NULL);
+    unsigned accumulator = 0, frames = 0;
+    for (; game.run_ticks < ticks; ++frames)
+        for (accumulator += harness_scaled_time(&game, 16667) * COMBAT_HZ; accumulator >= 1000000 && game.run_ticks < ticks;
+             accumulator -= 1000000) {
+            if (game.phase == COMBAT_UPGRADE || game.phase == COMBAT_SHRINE)
+                combat_choose(&game, 0);
+            combat_tick(&game, (CombatInput){.move = {1, 0.5f}});
+        }
+    *out = game;
+    out->harness.timescale = 0;
+    return frames;
+}
+
+static void a_seeded_run_is_the_same_at_any_timescale(void)
+{
+    static Combat plain, fast;
+    const unsigned slow_frames = play_scaled(1, 3600, &plain), fast_frames = play_scaled(8, 3600, &fast);
+    assert(plain.kills && !memcmp(&plain, &fast, sizeof plain));
+    assert(slow_frames >= 3500 && fast_frames <= slow_frames / 7);
+}
+
+static void survives_every_truncation(const char *const *commands, unsigned count)
+{
+    for (unsigned c = 0; c < count; ++c) {
+        const size_t full = strlen(commands[c]);
+        for (size_t length = 0; length <= full; ++length) {
+            begin(COMBAT_CHARACTER_OOFIE, 1);
+            char *exact = malloc(length ? length : 1);
+            assert(exact);
+            memcpy(exact, commands[c], length);
+            harness_execute(&host, exact, length, result, sizeof result);
+            assert(strlen(result) < HARNESS_MAX_RESULT);
+            free(exact);
+        }
+    }
+}
+
 static void survives_every_truncation_of_every_command(void)
 {
     static const char *const COMMANDS[] = {
@@ -652,18 +1101,8 @@ static void survives_every_truncation_of_every_command(void)
         "{\"command\":\"resume\"}",
         "{\"command\":\"load-level\",\"character\":\"fox\",\"tier\":1,\"stageIndex\":1,\"seed\":-7}",
     };
-    for (unsigned c = 0; c < sizeof COMMANDS / sizeof *COMMANDS; ++c) {
-        const size_t full = strlen(COMMANDS[c]);
-        for (size_t length = 0; length <= full; ++length) {
-            begin(COMBAT_CHARACTER_OOFIE, 1);
-            char *exact = malloc(length ? length : 1);
-            assert(exact);
-            memcpy(exact, COMMANDS[c], length);
-            harness_execute(&host, exact, length, result, sizeof result);
-            assert(strlen(result) < HARNESS_MAX_RESULT);
-            free(exact);
-        }
-    }
+    survives_every_truncation(COMMANDS, sizeof COMMANDS / sizeof *COMMANDS);
+    survives_every_truncation(SETUP_COMMANDS, SETUP_COMMAND_COUNT);
 }
 
 static void chests_are_reported_opened_and_taken(void)
@@ -836,6 +1275,25 @@ int main(int argc, char **argv)
     pots_are_reported_and_broken();
     pressed_shrines_are_reported_used_and_chosen();
     shrines_are_reported_charged_and_chosen();
+    gold_is_read_and_set_without_moving_counters();
+    items_are_read_raised_and_lowered_by_name();
+    xp_opens_the_normal_level_up_menu();
+    set_offer_replaces_a_level_up_offer();
+    set_offer_changes_a_chest_item_and_refuses_other_windows();
+    dismiss_offers_chooses_like_dismiss_levelup();
+    dismiss_offers_closes_without_a_reward();
+    dismiss_offers_skips_only_a_level_up_with_a_charge();
+    spawn_enemy_places_a_group_ahead_of_the_camera();
+    spawn_enemy_skips_refused_spots_and_full_fields();
+    every_kind_but_the_stage_boss_spawns_by_its_content_id();
+    damage_takes_health_through_the_normal_reactions();
+    damage_respects_invulnerable_and_the_hit_window();
+    enemies_are_listed_nearest_first_with_the_tick_values();
+    enemies_name_the_stage_boss_and_report_its_step();
+    the_largest_listings_fit_the_result();
+    setup_commands_need_a_live_unpaused_run();
+    timescale_is_bounded_and_ends_with_the_run();
+    a_seeded_run_is_the_same_at_any_timescale();
     survives_every_truncation_of_every_command();
     queue_runs_gameplay_commands(argv[1]);
     return 0;
