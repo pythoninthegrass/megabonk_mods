@@ -79,6 +79,20 @@ ActorSpriteSize actor_sprite_size_enemy(CombatEnemyKind kind)
         return sized(0.98f, 0.35f);
     case COMBAT_ENEMY_SKELETON_ARMORED:
         return sized(1.30f, 0.36f);
+    case COMBAT_ENEMY_SLIME:
+        return sized(0.67f, 0.68f);
+    case COMBAT_ENEMY_BEE:
+        return sized(0.75f, 0.55f);
+    case COMBAT_ENEMY_BOOMER_SPIDER:
+        return sized(0.86f, 0.50f);
+    case COMBAT_ENEMY_GOLEM:
+        return sized(1.50f, 0.39f);
+    case COMBAT_ENEMY_GOBLIN_TANK:
+        return sized(1.84f, 0.50f);
+    case COMBAT_ENEMY_MINIBOSS_GOLEM:
+        return sized(2.74f, 0.40f);
+    case COMBAT_ENEMY_MINIBOSS_PIG:
+        return sized(2.08f, 0.35f);
     case COMBAT_ENEMY_NORMAL:
     default:
         return sized(NORMAL_HEIGHT_RATIO, NORMAL_ASPECT);

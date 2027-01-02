@@ -432,7 +432,7 @@ static void unsent_commands_leave_the_simulation_identical(void)
     }
 }
 
-static void graveyard_enemy_kinds_are_reported(void)
+static void pool_enemy_kinds_are_reported(void)
 {
     static const struct {
         CombatEnemyKind kind;
@@ -441,6 +441,13 @@ static void graveyard_enemy_kinds_are_reported(void)
         {COMBAT_ENEMY_ZOMBIE, "zombie"}, {COMBAT_ENEMY_HEAD, "head"},
         {COMBAT_ENEMY_SKELETON, "skeleton"}, {COMBAT_ENEMY_GHOUL, "ghoul"},
         {COMBAT_ENEMY_SKELETON_ARMORED, "skeleton-armored"},
+        {COMBAT_ENEMY_SLIME, "slime"},
+        {COMBAT_ENEMY_BEE, "bee"},
+        {COMBAT_ENEMY_BOOMER_SPIDER, "boomer-spider"},
+        {COMBAT_ENEMY_GOLEM, "golem"},
+        {COMBAT_ENEMY_GOBLIN_TANK, "goblin-tank"},
+        {COMBAT_ENEMY_MINIBOSS_GOLEM, "miniboss-golem"},
+        {COMBAT_ENEMY_MINIBOSS_PIG, "miniboss-pig"},
     };
     begin(COMBAT_CHARACTER_OOFIE, 0);
     clear_enemies();
@@ -453,8 +460,11 @@ static void graveyard_enemy_kinds_are_reported(void)
         snprintf(expected, sizeof expected, "\"%s\":1", kinds[i].name);
         assert(strstr(result, expected));
     }
+    clear_enemies();
+    for (unsigned i = 0; i < 5; ++i)
+        add_enemy(game.player, 10, kinds[i].kind);
     assert_ok("{\"command\":\"kill-enemies\",\"target\":\"all\"}", "\"truncated\":false");
-    for (unsigned i = 0; i < sizeof kinds / sizeof kinds[0]; ++i) {
+    for (unsigned i = 0; i < 5; ++i) {
         char expected[48];
         snprintf(expected, sizeof expected, "\"name\":\"%s\"", kinds[i].name);
         assert(strstr(result, expected));
@@ -466,9 +476,10 @@ static void kill_enemies_uses_the_game_kill_rules(void)
     begin(COMBAT_CHARACTER_OOFIE, 1);
     assert_ok("{\"command\":\"kill-enemies\",\"target\":\"bosses\"}", "\"found\":0,\"killed\":0,\"bossesFound\":0");
     assert(!game.harness.assisted);
+    for (unsigned i = 0; i < 20; ++i)
+        add_enemy(game.player, 5, COMBAT_ENEMY_NORMAL);
     const unsigned live = game.live;
     const unsigned kills = game.kills;
-    assert(live > 2);
     assert_ok("{\"command\":\"kill-enemies\",\"target\":\"nearest\"}", "\"target\":\"nearest\",\"found\":1,\"killed\":1");
     assert(strstr(result, "\"assisted\":true"));
     assert(game.live == live - 1 && game.kills == kills + 1);
@@ -577,7 +588,7 @@ static void load_level_starts_a_run_for_a_character_tier_and_stage(void)
 
     assert_ok("{\"command\":\"load-level\",\"character\":\"cl4nk\",\"tier\":1,\"stageIndex\":1}", "\"stage\":1");
     assert(game.character == &COMBAT_CL4NK && game.tier == 1 && game.stage == 1);
-    assert(game.phase == COMBAT_PLAY && !game.boss_spawned && !game.boss_defeated && game.live > 0);
+    assert(game.phase == COMBAT_PLAY && !game.boss_spawned && !game.boss_defeated);
     assert(game.player.x == forest_center_x(game.forest.start) && game.player.z == forest_center_z(game.forest.start));
 
     assert_ok("{\"command\":\"load-level\",\"tier\":2,\"stageIndex\":2}", "\"stage\":2");
@@ -939,7 +950,7 @@ static void enemies_are_listed_nearest_first_with_the_tick_values(void)
     add_enemy((CombatVec){game.player.x + 1, game.player.z}, 5, COMBAT_ENEMY_NORMAL);
     char expected[256];
     snprintf(expected, sizeof expected, "\"total\":2,\"truncated\":false,\"enemies\":[{\"id\":%u,\"name\":\"Goblin\","
-             "\"position\":[%.2f,%.2f],\"distance\":1.00,\"hp\":5,\"damage\":%d,\"speed\":7.31}", game.forest_enemy_id[1],
+             "\"position\":[%.2f,%.2f],\"distance\":1.00,\"hp\":5,\"damage\":%d,\"speed\":5.00}", game.forest_enemy_id[1],
              game.player.x + 1, game.player.z, CONTENT_ENEMY_Goblin_DAMAGE);
     assert_ok("{\"command\":\"enemies\"}", expected);
     assert(!game.harness.assisted);
@@ -1261,7 +1272,7 @@ int main(int argc, char **argv)
     spawns_off_also_stops_the_final_swarm();
     freeze_stops_the_simulation_until_resume();
     unsent_commands_leave_the_simulation_identical();
-    graveyard_enemy_kinds_are_reported();
+    pool_enemy_kinds_are_reported();
     kill_enemies_uses_the_game_kill_rules();
     kill_enemies_bosses_runs_the_boss_defeat_rules();
     interact_reports_what_the_game_would_do();

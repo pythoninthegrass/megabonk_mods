@@ -292,6 +292,7 @@ static void a_tactical_glasses_need_a_fast_miniboss_kill(void)
     spawn_desert_miniboss();
     clear_enemies();
     game.enemies[0] = (CombatEnemy){game.player, 1, COMBAT_ENEMY_MUMMY};
+    game.miniboss_spawn_tick[0] = 0;
     game.live = 1;
     defeat_slot(&game, 0);
     assert(!applied("a_tacticalGlasses"));

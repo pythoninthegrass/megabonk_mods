@@ -87,11 +87,24 @@ typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBA
     COMBAT_ENEMY_SKELETON_KING, COMBAT_ENEMY_GHOSTHAM, COMBAT_ENEMY_ZOMBIE, COMBAT_ENEMY_HEAD,
     COMBAT_ENEMY_SKELETON, COMBAT_ENEMY_GHOUL, COMBAT_ENEMY_SKELETON_ARMORED,
     COMBAT_ENEMY_OVERTIME_GHOST, COMBAT_ENEMY_MINIBOSS_GOLEM_SAND, COMBAT_ENEMY_MINIBOSS_SCORPION,
-    COMBAT_ENEMY_GOBLIN_STRONG, COMBAT_ENEMY_KIND_COUNT } CombatEnemyKind;
+    COMBAT_ENEMY_GOBLIN_STRONG, COMBAT_ENEMY_SLIME, COMBAT_ENEMY_BEE, COMBAT_ENEMY_BOOMER_SPIDER,
+    COMBAT_ENEMY_GOLEM, COMBAT_ENEMY_GOBLIN_TANK, COMBAT_ENEMY_MINIBOSS_GOLEM, COMBAT_ENEMY_MINIBOSS_PIG,
+    COMBAT_ENEMY_KIND_COUNT } CombatEnemyKind;
 typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } CombatEnemy;
 // extra is the XP beyond the one point a kill drop carries; a flying drop is a pot's orb, closing at speed.
 typedef struct { CombatVec position; bool active, flying; uint16_t extra; float speed; } CombatDrop;
 #ifdef COMBAT_OFFLINE
+// What a slot's enemy came from, and whether it is an elite.
+enum { SPAWN_ORDINARY = 1, SPAWN_ELITE = 2 };
+// One summoner's credits, the ticks toward its next income and purchase, and the enemies it bought this second.
+typedef struct { float credits, give, spend; unsigned spawned; } CreditSummoner;
+// A stage's ordinary spawning. Kinds are bits; the until fields are stage ticks.
+typedef struct {
+    CreditSummoner ordinary, swarm;
+    unsigned active, pool, wave, wave_until, last_draw, pace_until, swarm_until;
+    float pace;
+    CombatEnemyKind swarm_kind;
+} SpawnEconomy;
 enum { CRYPT_ROOMS = 3, CRYPT_LAMPS = 4, CRYPT_LAMP_CHARGE_TICKS = 3 * COMBAT_HZ };
 typedef enum { CRYPT_OUTDOOR, CRYPT_NORMAL, CRYPT_TIMED, CRYPT_BOSS_ROOM } CryptArea;
 typedef enum { CRYPT_RISING_OBJECTS, CRYPT_LAVA, CRYPT_PILLARS } CryptHazard;
@@ -188,9 +201,10 @@ typedef struct {
     CombatCone cone;
     ProgressMap map;
     GraveyardCrypt crypt;
-    UpgradeRng graveyard_rng, miniboss_rng;
+    UpgradeRng spawn_rng, miniboss_rng;
     unsigned miniboss_events, miniboss_pool;
-    unsigned graveyard_cards, graveyard_spawn_index;
+    SpawnEconomy spawning;
+    unsigned char spawn_flags[COMBAT_CAPACITY];
     unsigned tier, stage, silver, run_ticks, next_silver_tick;
     // PlayerHealth: health and damage are PC units.
     unsigned max_health, max_shield, shield_ready_tick;
@@ -262,8 +276,9 @@ void combat_start_forest(Combat *game, uint32_t seed);
 void combat_start_forest_as(Combat *game, uint32_t seed, const CombatCharacter *character);
 void combat_start_forest_tier(Combat *game, uint32_t seed, const CombatCharacter *character, unsigned tier);
 void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *character, ProgressMap map, unsigned tier);
-CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsigned spawn_index);
-bool combat_graveyard_card_eligible(CombatEnemyKind kind, unsigned seconds, float budget);
+// Credits a second the ordinary summoner earns now, and the live count from which that drops to a quarter.
+float combat_credit_rate(const Combat *game);
+unsigned combat_target_enemies(const Combat *game);
 // Where encounter i stands: a Graveyard coffin (0-3) or a Desert Tier 2 grave-chain step (0-4).
 CombatVec combat_encounter_position(const Combat *game, unsigned index);
 // The unused pressed shrine in reach, or -1.

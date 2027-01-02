@@ -108,6 +108,13 @@ static const char *enemy_name(CombatEnemyKind kind)
         [COMBAT_ENEMY_MINIBOSS_GOLEM_SAND] = "miniboss-golem-sand",
         [COMBAT_ENEMY_MINIBOSS_SCORPION] = "miniboss-scorpion",
         [COMBAT_ENEMY_GOBLIN_STRONG] = "enemy-strong",
+        [COMBAT_ENEMY_SLIME] = "slime",
+        [COMBAT_ENEMY_BEE] = "bee",
+        [COMBAT_ENEMY_BOOMER_SPIDER] = "boomer-spider",
+        [COMBAT_ENEMY_GOLEM] = "golem",
+        [COMBAT_ENEMY_GOBLIN_TANK] = "goblin-tank",
+        [COMBAT_ENEMY_MINIBOSS_GOLEM] = "miniboss-golem",
+        [COMBAT_ENEMY_MINIBOSS_PIG] = "miniboss-pig",
     };
     return (unsigned)kind < COMBAT_ENEMY_KIND_COUNT && names[kind] ? names[kind] : "unknown";
 }
