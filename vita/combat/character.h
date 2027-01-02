@@ -10,7 +10,10 @@
 #define CATALOG_OR(catalog, ...) __VA_ARGS__
 #endif
 
-typedef enum { WEAPON_DAGGER, WEAPON_SWORD, WEAPON_FIRESTAFF, WEAPON_REVOLVER, WEAPON_COUNT } WeaponKind;
+typedef enum {
+    WEAPON_DAGGER, WEAPON_SWORD, WEAPON_FIRESTAFF, WEAPON_REVOLVER,
+    WEAPON_AXE, WEAPON_BONE, WEAPON_BOW, WEAPON_SHOTGUN, WEAPON_COUNT
+} WeaponKind;
 
 typedef struct {
     const char *name;

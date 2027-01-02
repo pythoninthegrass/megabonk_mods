@@ -3,6 +3,7 @@
 #include "combat_internal.h"
 #endif
 
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -2143,15 +2144,15 @@ static unsigned random_enemy(Combat *game, CombatVec position, float range)
 #endif
 
 // EnemyTargeting.GetEnemy: a volley's first shot is aimed, and most later ones pick at random.
-static unsigned pick_target(Combat *game, float range, unsigned index)
+static unsigned pick_target(Combat *game, CombatVec from, float range, unsigned index)
 {
 #ifdef COMBAT_OFFLINE
     if (index && floorf((index + 1) * RANDOM_TARGETING) > floorf(index * RANDOM_TARGETING))
-        return random_enemy(game, game->player, range);
+        return random_enemy(game, from, range);
 #else
     (void)index;
 #endif
-    return nearest_enemy(game, game->player, range, COMBAT_CAPACITY);
+    return nearest_enemy(game, from, range, COMBAT_CAPACITY);
 }
 
 static void shot_set_target(const Combat *game, CombatShot *shot, unsigned target)
@@ -2175,46 +2176,195 @@ static void shot_point_at(const Combat *game, CombatShot *shot, unsigned target)
     shot->direction = distance > 0 ? scale(delta, 1 / distance) : (CombatVec){1, 0};
 }
 
-static void emit_shot(Combat *game, WeaponKind kind, unsigned index)
+static float shot_speed(const Combat *game, WeaponKind kind)
+{
+    return weapon_value(game, kind, STAT_PROJECTILE_SPEED, combat_weapon(kind)->projectile_speed) *
+           upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILE_SPEED);
+}
+
+// A free shot leaving the player, or NULL with the array full, which drops the shot.
+static CombatShot *new_shot(Combat *game, WeaponKind kind)
 {
     const CombatWeapon *weapon = combat_weapon(kind);
-    // A weapon with nothing in range spends the shot.
-    const unsigned target = pick_target(game, weapon->spawn_range * SHOT_DISTANCE_SCALE, index);
-    if (target == COMBAT_CAPACITY)
-        return;
     for (unsigned i = 0; i < COMBAT_SHOT_CAPACITY; ++i) {
         CombatShot *shot = &game->shots[i];
         if (shot->ticks_left)
             continue;
-        float speed = weapon_value(game, kind, STAT_PROJECTILE_SPEED, weapon->projectile_speed) *
-                      upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILE_SPEED);
-        float bounces = weapon_value(game, kind, STAT_PROJECTILE_BOUNCES, weapon->bounces) +
-                        upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILE_BOUNCES);
-        float life = weapon_duration(game, kind);
-        *shot = (CombatShot){.position = game->player, .speed = speed * SHOT_SPEED_SCALE, .weapon = kind,
-                             .target = COMBAT_CAPACITY,
-                             .bounces_left = weapon->can_bounce ? (unsigned)fmaxf(0, bounces) : 0,
-                             .ticks_left = (unsigned)ceilf(life * COMBAT_HZ)};
-        if (kind == WEAPON_DAGGER)
-            shot_set_target(game, shot, target);
-        else
-            shot_point_at(game, shot, target);
+        const float bounces = weapon_value(game, kind, STAT_PROJECTILE_BOUNCES, weapon->bounces) +
+                              upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILE_BOUNCES);
+        bool limited = weapon->can_bounce;
 #ifdef COMBAT_OFFLINE
+        // The Bow counts its pierces with the same limit.
+        limited |= kind == WEAPON_BOW;
         ++game->run_stats[RUN_STAT_PROJECTILES];
 #endif
+        *shot = (CombatShot){.position = game->player, .speed = shot_speed(game, kind) * SHOT_SPEED_SCALE,
+                             .weapon = kind, .target = COMBAT_CAPACITY,
+                             .bounces_left = limited ? (unsigned)fmaxf(0, bounces) : 0,
+                             .ticks_left = (unsigned)ceilf(weapon_duration(game, kind) * COMBAT_HZ)};
+        return shot;
+    }
+    return NULL;
+}
+
+#ifdef COMBAT_OFFLINE
+// spawnOffset.z of the Bone, Bow and Shotgun in PC units, and Mathf.Deg2Rad.
+static const float MUZZLE_OFFSET = 1, RADIANS = 3.14159265f / 180;
+
+static CombatVec turned(CombatVec direction, float degrees)
+{
+    const float c = cosf(degrees * RADIANS), s = sinf(degrees * RADIANS);
+    return (CombatVec){direction.x * c - direction.z * s, direction.x * s + direction.z * c};
+}
+
+// The i-th of a fan spread evenly over +-half degrees; a single projectile goes straight.
+static float fan_angle(unsigned index, unsigned count, float half)
+{
+    return count > 1 ? -half + 2 * half * index / (count - 1) : 0;
+}
+
+static CombatVec toward(CombatVec from, CombatVec to, CombatVec fallback)
+{
+    const CombatVec delta = subtract(to, from);
+    const float distance = sqrtf(length_squared(delta));
+    return distance > 0 ? scale(delta, 1 / distance) : fallback;
+}
+
+// ProjectileAxe.TryInit 0x4E1990: no target, fanned +-12 degrees an axe around the facing.
+static void throw_axe(Combat *game, unsigned index, unsigned count)
+{
+    CombatShot *shot = new_shot(game, WEAPON_AXE);
+    if (!shot)
+        return;
+    shot->origin = game->player;
+    shot->direction = turned(game->facing, fan_angle(index, count, fminf(12.0f * count, 348)));
+}
+
+// ProjectileArrow.TryInit 0x4E0CA0: the first arrow aims within the stopping distance, and the rest fan around it.
+static void loose_arrow(Combat *game, CombatWeaponSlot *slot, unsigned count)
+{
+    const CombatWeapon *weapon = combat_weapon(WEAPON_BOW);
+    // GetArrowSpeed 0x44C8A0, in PC units a 0.02 s step.
+    const float speed = shot_speed(game, WEAPON_BOW) + 0.25f * weapon_size(game, WEAPON_BOW);
+    if (!slot->fired) {
+        const float stop = speed * weapon_duration(game, WEAPON_BOW) / 0.02f / 2;
+        const unsigned target = pick_target(game, game->player,
+                                            fminf(stop, weapon->spawn_range) * SHOT_DISTANCE_SCALE, 0);
+        slot->aim = target == COMBAT_CAPACITY ? (CombatVec){0, 0}
+                    : toward(game->player, game->enemies[target].position, game->facing);
+    }
+    if (!length_squared(slot->aim))
+        return;
+    CombatShot *shot = new_shot(game, WEAPON_BOW);
+    if (!shot)
+        return;
+    shot->direction = turned(slot->aim, fan_angle(slot->fired, count, fminf(2.5f * count, 357.5f)));
+    shot->speed = speed * SHOT_SPEED_SCALE;
+    shot->reduction = shot->speed / shot->ticks_left;
+    advance(&shot->position, shot->direction, MUZZLE_OFFSET * SHOT_DISTANCE_SCALE);
+}
+
+// ProjectileShotgun.CheckZone 0x4F1E00: a radius-20 cone of 35 degrees, built from the spheres of 0x3C5FD0.
+static void shotgun_blast(Combat *game)
+{
+    const CombatWeapon *weapon = combat_weapon(WEAPON_SHOTGUN);
+    const float length = 20 * weapon_size(game, WEAPON_SHOTGUN), spread = tanf(35 * RADIANS);
+    const unsigned target = pick_target(game, game->player, weapon->spawn_range * SHOT_DISTANCE_SCALE, 0);
+    const CombatVec aim = target == COMBAT_CAPACITY
+                              ? game->facing
+                              : toward(game->player, game->enemies[target].position, game->facing);
+    CombatVec origin = game->player;
+    advance(&origin, aim, MUZZLE_OFFSET * SHOT_DISTANCE_SCALE);
+    ++game->run_stats[RUN_STAT_PROJECTILES];
+
+    CombatCone *cone = &game->cone;
+    const float growth = (spread * length - 1) / length;
+    float at = 0;
+    cone->count = 0;
+    cone->ticks = COMBAT_HZ / 5;
+    while (cone->count < COMBAT_CONE_SPHERES - 1 && at < length) {
+        cone->center[cone->count] = origin;
+        advance(&cone->center[cone->count], aim, at * SHOT_DISTANCE_SCALE);
+        cone->radius[cone->count++] = (1 + growth * at) * SHOT_DISTANCE_SCALE;
+        const float step = 2 * (1 + growth * at) / (1 - growth);
+        if (at + step >= length)
+            break;
+        at += step;
+    }
+    cone->center[cone->count] = origin;
+    advance(&cone->center[cone->count], aim, length * SHOT_DISTANCE_SCALE);
+    cone->radius[cone->count++] = spread * length * SHOT_DISTANCE_SCALE;
+
+    // PreInit 0x4F2C00: each projectile past the first adds a quarter of the damage.
+    const int extra = (int)upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILES) +
+                      (int)weapon_value(game, WEAPON_SHOTGUN, STAT_PROJECTILES, weapon->projectiles) - 1;
+    const float boost = 1 + 0.25f * (extra > 0 ? extra : 0), reach = length * SHOT_DISTANCE_SCALE;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!game->enemies[i].hp)
+            continue;
+        const float distance = sqrtf(length_squared(subtract(game->enemies[i].position, game->player)));
+        bool inside = false;
+        for (unsigned s = 0; s < cone->count && !inside; ++s)
+            inside = length_squared(subtract(game->enemies[i].position, cone->center[s])) <=
+                     cone->radius[s] * cone->radius[s];
+        if (!inside || distance > reach)
+            continue;
+        const float falloff = fmaxf(0, fminf(1, (distance - reach) / (0.2f * reach - reach)));
+        strike(game, WEAPON_SHOTGUN, i, subtract(game->enemies[i].position, game->player), falloff * boost);
+    }
+}
+#endif
+
+static void emit_shot(Combat *game, CombatWeaponSlot *slot)
+{
+    const WeaponKind kind = slot->kind;
+    const CombatWeapon *weapon = combat_weapon(kind);
+#ifdef COMBAT_OFFLINE
+    if (kind == WEAPON_AXE) {
+        throw_axe(game, slot->fired, slot->fired + slot->pending);
         return;
     }
+    if (kind == WEAPON_BOW) {
+        loose_arrow(game, slot, slot->fired + slot->pending);
+        return;
+    }
+    if (kind == WEAPON_SHOTGUN) {
+        shotgun_blast(game);
+        return;
+    }
+#endif
+    // A weapon with nothing in range spends the shot.
+    const unsigned target = pick_target(game, game->player, weapon->spawn_range * SHOT_DISTANCE_SCALE, slot->fired);
+    if (target == COMBAT_CAPACITY)
+        return;
+    CombatShot *shot = new_shot(game, kind);
+    if (!shot)
+        return;
+    if (kind == WEAPON_DAGGER)
+        shot_set_target(game, shot, target);
+    else
+        shot_point_at(game, shot, target);
+#ifdef COMBAT_OFFLINE
+    if (kind == WEAPON_BONE)
+        advance(&shot->position, shot->direction, MUZZLE_OFFSET * SHOT_DISTANCE_SCALE);
+#endif
 }
 
 static void start_volley(Combat *game, CombatWeaponSlot *slot)
 {
     const CombatWeapon *weapon = combat_weapon(slot->kind);
     const float attack_speed = upgrades_stat(&game->upgrades, game->character, STAT_ATTACK_SPEED);
-    const float count = weapon_value(game, slot->kind, STAT_PROJECTILES, weapon->projectiles) +
-                        upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILES);
+    float count = weapon_value(game, slot->kind, STAT_PROJECTILES, weapon->projectiles) +
+                  upgrades_stat(&game->upgrades, game->character, STAT_PROJECTILES);
+#ifdef COMBAT_OFFLINE
+    // GetAttackQuantity 0x4346F0: the Shotgun always fires two blasts.
+    if (slot->kind == WEAPON_SHOTGUN)
+        count = 2;
+#endif
     slot->pending = (unsigned)fminf(COMBAT_SHOT_CAPACITY, fmaxf(1, count));
     const float burst = fmaxf(weapon->burst_time / slot->pending, weapon->min_burst_interval) / attack_speed;
-    slot->interval = (unsigned)fmaxf(1, ceilf(burst * COMBAT_HZ));
+    // GetBurstInterval 0x434840: without a burst time the whole volley leaves at once.
+    slot->interval = weapon->burst_time > 0 ? (unsigned)fmaxf(1, ceilf(burst * COMBAT_HZ)) : 0;
     slot->wait = slot->fired = 0;
     slot->cooldown = slot->interval * slot->pending +
                      (unsigned)ceilf(weapon->end_cooldown * COMBAT_HZ / attack_speed);
@@ -2268,6 +2418,10 @@ static unsigned first_contact(const Combat *game, const CombatShot *shot, float 
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (!game->enemies[i].hp || (i == shot->target && game->forest_enemy_id[i] == shot->target_id))
             continue;
+#ifdef COMBAT_OFFLINE
+        if (shot->struck[i / 32] & UINT32_C(1) << i % 32)
+            continue;
+#endif
         const CombatVec delta = subtract(game->enemies[i].position, shot->position);
         const float ahead = delta.x * shot->direction.x + delta.z * shot->direction.z;
         const float side = length_squared(delta) - ahead * ahead;
@@ -2301,6 +2455,47 @@ static void explode(Combat *game, const CombatShot *shot, unsigned struck)
 }
 #endif
 
+#ifdef COMBAT_OFFLINE
+// ProjectileArrow.MyFixedUpdate 0x4E0C00 slows before the step; HitEnemy 0x42BDB0 pierces each enemy once.
+static void advance_arrow(Combat *game, CombatShot *shot)
+{
+    shot->speed = fmaxf(0, shot->speed - shot->reduction);
+    float along;
+    for (unsigned hit; shot->ticks_left && (hit = first_contact(game, shot, &along)) != COMBAT_CAPACITY;) {
+        shot->struck[hit / 32] |= UINT32_C(1) << hit % 32;
+        strike(game, shot->weapon, hit, shot->direction, 1);
+        // A dead enemy's slot can hold a new one.
+        if (!game->enemies[hit].hp)
+            shot->struck[hit / 32] &= ~(UINT32_C(1) << hit % 32);
+        if (!shot->bounces_left)
+            shot->ticks_left = 0;
+        else
+            --shot->bounces_left;
+    }
+    advance(&shot->position, shot->direction, shot->speed);
+}
+
+// The Axe prefab's projectileRadius in PC units, its collisionCooldown and ProjectileAxe.moveTime.
+static const float AXE_RADIUS = 3.2f, AXE_CHECK_SECONDS = 0.25f, AXE_MOVE_SECONDS = 0.3f;
+
+// ProjectileAxe.MyUpdate 0x4E17C0 eases out and stays; CheckDamage 0x4E1320 counts the axes covering each enemy.
+static void advance_axe(Combat *game, CombatShot *shot, unsigned char covered[COMBAT_CAPACITY])
+{
+    const float radius = AXE_RADIUS * weapon_size(game, shot->weapon);
+    const float t = fminf(1, ++shot->age / (AXE_MOVE_SECONDS * COMBAT_HZ)), half = t < 0.5f ? 2 * t : 2 - 2 * t;
+    const float curve = sqrtf(fmaxf(0, 1 - half * half)), eased = t < 0.5f ? (1 - curve) / 2 : (1 + curve) / 2;
+    shot->position = shot->origin;
+    advance(&shot->position, shot->direction, (1.1f * radius + 3.4f) * SHOT_DISTANCE_SCALE * eased);
+    if ((shot->age - 1) % (unsigned)(AXE_CHECK_SECONDS * COMBAT_HZ))
+        return;
+    const float reach = radius * SHOT_DISTANCE_SCALE;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        if (game->enemies[i].hp && covered[i] < UCHAR_MAX &&
+            length_squared(subtract(game->enemies[i].position, shot->position)) <= reach * reach)
+            ++covered[i];
+}
+#endif
+
 // ProjectileBasic keeps its launch direction; a ricochet or an explosion happens on what it touches.
 static void advance_straight(Combat *game, CombatShot *shot)
 {
@@ -2324,6 +2519,13 @@ static void advance_straight(Combat *game, CombatShot *shot)
     }
     --shot->bounces_left;
     const float range = combat_weapon(shot->weapon)->spawn_range * SHOT_DISTANCE_SCALE;
+#ifdef COMBAT_OFFLINE
+    // ProjectileBasic.FindMovementDirection 0x44A7F0 targets as a later shot and may pick the struck enemy.
+    if (shot->weapon == WEAPON_BONE) {
+        shot_point_at(game, shot, pick_target(game, shot->position, range, 1));
+        return;
+    }
+#endif
     shot_point_at(game, shot, nearest_enemy(game, shot->position, range, hit));
 }
 
@@ -2339,7 +2541,8 @@ static void stop_attacks(Combat *game)
 static void reset_weapons(Combat *game)
 {
     memset(game->shots, 0, sizeof game->shots);
-    game->blast_ticks = 0;
+    game->blast_ticks = game->cone.ticks = 0;
+    game->facing = (CombatVec){0, -1};
     stop_attacks(game);
 }
 #endif
@@ -2369,26 +2572,43 @@ static void tick_weapons(Combat *game)
     sync_weapons(game);
     if (game->blast_ticks)
         --game->blast_ticks;
+#ifdef COMBAT_OFFLINE
+    if (game->cone.ticks)
+        --game->cone.ticks;
+    unsigned char covered[COMBAT_CAPACITY] = {0};
+#endif
     for (unsigned i = 0; i < game->weapon_count; ++i) {
         CombatWeaponSlot *slot = &game->weapons[i];
         if (!slot->cooldown || !--slot->cooldown)
             start_volley(game, slot);
-        if (slot->pending && (!slot->wait || !--slot->wait)) {
+        if (!slot->pending || (slot->wait && --slot->wait))
+            continue;
+        do {
 #ifdef COMBAT_OFFLINE
             if (slot->kind == WEAPON_SWORD)
                 swing_sword(game);
             else
 #endif
-                emit_shot(game, slot->kind, slot->fired);
+                emit_shot(game, slot);
+            // A kill can end every attack, which clears this slot.
+            if (!slot->pending)
+                break;
             --slot->pending;
             ++slot->fired;
             slot->wait = slot->interval;
-        }
+        } while (slot->pending && !slot->interval);
     }
     for (unsigned i = 0; i < COMBAT_SHOT_CAPACITY && game->phase == COMBAT_PLAY; ++i) {
         CombatShot *shot = &game->shots[i];
         if (!shot->ticks_left)
             continue;
+#ifdef COMBAT_OFFLINE
+        if (shot->weapon == WEAPON_AXE)
+            advance_axe(game, shot, covered);
+        else if (shot->weapon == WEAPON_BOW)
+            advance_arrow(game, shot);
+        else
+#endif
         if (shot->weapon == WEAPON_DAGGER)
             advance_homing(game, shot);
         else
@@ -2396,6 +2616,12 @@ static void tick_weapons(Combat *game)
         if (shot->ticks_left)
             --shot->ticks_left;
     }
+#ifdef COMBAT_OFFLINE
+    // TryPopDamage 0x4E2080: one hit an enemy, multiplied by the axes that covered it.
+    for (unsigned i = 0; i < COMBAT_CAPACITY && game->phase == COMBAT_PLAY; ++i)
+        if (covered[i] && game->enemies[i].hp)
+            strike(game, WEAPON_AXE, i, subtract(game->enemies[i].position, game->player), covered[i]);
+#endif
 }
 #endif
 
@@ -2569,6 +2795,11 @@ void combat_tick(Combat *game, CombatInput input)
     shrines_tick(game);
     if (game->phase != COMBAT_PLAY)
         return;
+#endif
+#ifdef COMBAT_OFFLINE
+    const float stride = length_squared(input.move);
+    if (stride > 0)
+        game->facing = scale(input.move, 1 / sqrtf(stride));
 #endif
     float aim = length_squared(input.aim);
     if (aim > 0)

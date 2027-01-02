@@ -38,13 +38,13 @@ static void a_fresh_save_owns_only_the_content_without_a_quest(void)
 {
     reset();
     assert(unlock_count(UNLOCK_TAB_CHARACTERS) == 3);
-    assert(unlock_count(UNLOCK_TAB_WEAPONS) == 3);
+    assert(unlock_count(UNLOCK_TAB_WEAPONS) == 6);
     assert(unlock_count(UNLOCK_TAB_TOMES) == 14);
     for (unsigned tab = 0; tab < UNLOCK_TAB_COUNT; ++tab)
         for (unsigned i = 0; i < unlock_count((UnlockTab)tab); ++i) {
             const UnlockRow found = unlock_row(&progress, (UnlockTab)tab, i);
             const bool gated = !strcmp(found.name, "CL4NK") || !strcmp(found.name, "Revolver") ||
-                               !strcmp(found.name, "XP Tome");
+                               !strcmp(found.name, "Axe") || !strcmp(found.name, "XP Tome");
             assert(found.state == (gated ? CONTENT_LOCKED : CONTENT_OWNED));
             assert(gated == (found.requirement != NULL));
         }
@@ -60,6 +60,7 @@ static void a_completed_quest_makes_each_category_buyable_at_its_stock_price(voi
     } cases[] = {
         {UNLOCK_TAB_CHARACTERS, "CL4NK", "a_clank", 14},
         {UNLOCK_TAB_WEAPONS, "Revolver", "a_revolver", 9},
+        {UNLOCK_TAB_WEAPONS, "Axe", "a_axe", 9},
         {UNLOCK_TAB_TOMES, "XP Tome", "a_xpTome", 12},
     };
     for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
@@ -139,7 +140,8 @@ static void offers_hold_a_tome_only_once_it_is_bought(void)
 {
     reset();
     assert(unlock_locked_upgrades(&progress) ==
-           (UINT32_C(1) << UPGRADE_TOME_XP | UINT32_C(1) << UPGRADE_REVOLVER));
+           (UINT32_C(1) << UPGRADE_TOME_XP | UINT32_C(1) << UPGRADE_REVOLVER |
+            UINT32_C(1) << UPGRADE_AXE));
     UpgradeState state;
     upgrades_init(&state);
     state.level[UPGRADE_WIRELESS_DAGGER] = 0;
@@ -156,7 +158,7 @@ static void offers_hold_a_tome_only_once_it_is_bought(void)
     progress.silver = 12;
     assert(unlock_locked_upgrades(&progress));
     assert(unlock_buy(&progress, UNLOCK_TAB_TOMES, find(UNLOCK_TAB_TOMES, "XP Tome")));
-    assert(unlock_locked_upgrades(&progress) == UINT32_C(1) << UPGRADE_REVOLVER);
+    assert(unlock_locked_upgrades(&progress) == (UINT32_C(1) << UPGRADE_REVOLVER | UINT32_C(1) << UPGRADE_AXE));
 }
 
 static void claims_and_purchases_survive_a_reload(void)

@@ -60,9 +60,26 @@ typedef struct {
     WeaponKind weapon;
     // A homing shot's enemy; a straight shot keeps the one it last struck.
     unsigned target, target_id, bounces_left, ticks_left;
+#ifdef COMBAT_OFFLINE
+    // An axe's launch point and ticks flown, an arrow's lost speed per tick and the enemies it has pierced.
+    CombatVec origin;
+    unsigned age;
+    float reduction;
+    uint32_t struck[(COMBAT_CAPACITY + 31) / 32];
+#endif
 } CombatShot;
 // One weapon's attack clock; fired counts the shots of the current volley.
-typedef struct { WeaponKind kind; unsigned cooldown, pending, wait, interval, fired; } CombatWeaponSlot;
+typedef struct {
+    WeaponKind kind;
+    unsigned cooldown, pending, wait, interval, fired;
+    // The direction a volley of arrows shares; zero drops the volley.
+    CombatVec aim;
+} CombatWeaponSlot;
+#ifdef COMBAT_OFFLINE
+enum { COMBAT_CONE_SPHERES = 6 };
+// The spheres of the last shotgun blast, for drawing.
+typedef struct { CombatVec center[COMBAT_CONE_SPHERES]; float radius[COMBAT_CONE_SPHERES]; unsigned count, ticks; } CombatCone;
+#endif
 #endif
 typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBAT_ENEMY_GREATER_GHOST,
     COMBAT_ENEMY_GHOST_PURPLE, COMBAT_ENEMY_GHOST_RED, COMBAT_ENEMY_MUMMY, COMBAT_ENEMY_SCORPION,
@@ -159,6 +176,9 @@ typedef struct {
     WeaponKind hit_weapon;
     unsigned keys, grave_step, coffins_done, fight_slot, fight_index;
     float sword_radius, player_height, player_velocity;
+    // Where the player last moved, and the last shotgun blast.
+    CombatVec facing;
+    CombatCone cone;
     ProgressMap map;
     GraveyardCrypt crypt;
     UpgradeRng graveyard_rng, miniboss_rng;

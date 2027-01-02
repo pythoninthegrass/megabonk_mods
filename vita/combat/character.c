@@ -145,6 +145,95 @@ const CombatCharacter COMBAT_CL4NK = {
     },
 };
 
+// Weapons no playable character starts with; every attack prefab has projectileSizeMultiplier 1.
+static const CombatWeapon AXE = {
+    .name = "Axe",
+    .kind = WEAPON_AXE,
+    .size_multiplier = 1,
+    .damage = CONTENT_WEAPON_Axe_DAMAGE,
+    .knockback = CONTENT_WEAPON_Axe_KNOCKBACK,
+    .crit_chance = CONTENT_WEAPON_Axe_CRIT_CHANCE,
+    .proc_coefficient = CONTENT_WEAPON_Axe_PROC_COEFFICIENT,
+    .max_size = CONTENT_WEAPON_Axe_MAX_SIZE,
+    .attack_duration = CONTENT_WEAPON_Axe_ATTACK_DURATION,
+    .max_duration = CONTENT_WEAPON_Axe_MAX_DURATION,
+    .projectile_speed = CONTENT_WEAPON_Axe_PROJECTILE_SPEED,
+    .end_cooldown = CONTENT_WEAPON_Axe_END_COOLDOWN,
+    .burst_time = CONTENT_WEAPON_Axe_BURST_TIME,
+    .min_burst_interval = CONTENT_WEAPON_Axe_MIN_BURST_INTERVAL,
+    .spawn_range = CONTENT_WEAPON_Axe_SPAWN_RANGE,
+    .projectiles = CONTENT_WEAPON_Axe_PROJECTILES,
+    .bounces = CONTENT_WEAPON_Axe_BOUNCES,
+    .can_bounce = CONTENT_WEAPON_Axe_CAN_BOUNCE,
+    .only_when_enemies_close = CONTENT_WEAPON_Axe_ONLY_NEAR_ENEMIES,
+};
+
+static const CombatWeapon BONE = {
+    .name = "Bone",
+    .kind = WEAPON_BONE,
+    .size_multiplier = 1,
+    .damage = CONTENT_WEAPON_Bone_DAMAGE,
+    .knockback = CONTENT_WEAPON_Bone_KNOCKBACK,
+    .crit_chance = CONTENT_WEAPON_Bone_CRIT_CHANCE,
+    .proc_coefficient = CONTENT_WEAPON_Bone_PROC_COEFFICIENT,
+    .max_size = CONTENT_WEAPON_Bone_MAX_SIZE,
+    .attack_duration = CONTENT_WEAPON_Bone_ATTACK_DURATION,
+    .max_duration = CONTENT_WEAPON_Bone_MAX_DURATION,
+    .projectile_speed = CONTENT_WEAPON_Bone_PROJECTILE_SPEED,
+    .end_cooldown = CONTENT_WEAPON_Bone_END_COOLDOWN,
+    .burst_time = CONTENT_WEAPON_Bone_BURST_TIME,
+    .min_burst_interval = CONTENT_WEAPON_Bone_MIN_BURST_INTERVAL,
+    .spawn_range = CONTENT_WEAPON_Bone_SPAWN_RANGE,
+    .projectiles = CONTENT_WEAPON_Bone_PROJECTILES,
+    .bounces = CONTENT_WEAPON_Bone_BOUNCES,
+    .can_bounce = CONTENT_WEAPON_Bone_CAN_BOUNCE,
+    .only_when_enemies_close = CONTENT_WEAPON_Bone_ONLY_NEAR_ENEMIES,
+};
+
+static const CombatWeapon BOW = {
+    .name = "Bow",
+    .kind = WEAPON_BOW,
+    .size_multiplier = 1,
+    .damage = CONTENT_WEAPON_Bow_DAMAGE,
+    .knockback = CONTENT_WEAPON_Bow_KNOCKBACK,
+    .crit_chance = CONTENT_WEAPON_Bow_CRIT_CHANCE,
+    .proc_coefficient = CONTENT_WEAPON_Bow_PROC_COEFFICIENT,
+    .max_size = CONTENT_WEAPON_Bow_MAX_SIZE,
+    .attack_duration = CONTENT_WEAPON_Bow_ATTACK_DURATION,
+    .max_duration = CONTENT_WEAPON_Bow_MAX_DURATION,
+    .projectile_speed = CONTENT_WEAPON_Bow_PROJECTILE_SPEED,
+    .end_cooldown = CONTENT_WEAPON_Bow_END_COOLDOWN,
+    .burst_time = CONTENT_WEAPON_Bow_BURST_TIME,
+    .min_burst_interval = CONTENT_WEAPON_Bow_MIN_BURST_INTERVAL,
+    .spawn_range = CONTENT_WEAPON_Bow_SPAWN_RANGE,
+    .projectiles = CONTENT_WEAPON_Bow_PROJECTILES,
+    .bounces = CONTENT_WEAPON_Bow_BOUNCES,
+    .can_bounce = CONTENT_WEAPON_Bow_CAN_BOUNCE,
+    .only_when_enemies_close = CONTENT_WEAPON_Bow_ONLY_NEAR_ENEMIES,
+};
+
+static const CombatWeapon SHOTGUN = {
+    .name = "Shotgun",
+    .kind = WEAPON_SHOTGUN,
+    .size_multiplier = 1,
+    .damage = CONTENT_WEAPON_Shotgun_DAMAGE,
+    .knockback = CONTENT_WEAPON_Shotgun_KNOCKBACK,
+    .crit_chance = CONTENT_WEAPON_Shotgun_CRIT_CHANCE,
+    .proc_coefficient = CONTENT_WEAPON_Shotgun_PROC_COEFFICIENT,
+    .max_size = CONTENT_WEAPON_Shotgun_MAX_SIZE,
+    .attack_duration = CONTENT_WEAPON_Shotgun_ATTACK_DURATION,
+    .max_duration = CONTENT_WEAPON_Shotgun_MAX_DURATION,
+    .projectile_speed = CONTENT_WEAPON_Shotgun_PROJECTILE_SPEED,
+    .end_cooldown = CONTENT_WEAPON_Shotgun_END_COOLDOWN,
+    .burst_time = CONTENT_WEAPON_Shotgun_BURST_TIME,
+    .min_burst_interval = CONTENT_WEAPON_Shotgun_MIN_BURST_INTERVAL,
+    .spawn_range = CONTENT_WEAPON_Shotgun_SPAWN_RANGE,
+    .projectiles = CONTENT_WEAPON_Shotgun_PROJECTILES,
+    .bounces = CONTENT_WEAPON_Shotgun_BOUNCES,
+    .can_bounce = CONTENT_WEAPON_Shotgun_CAN_BOUNCE,
+    .only_when_enemies_close = CONTENT_WEAPON_Shotgun_ONLY_NEAR_ENEMIES,
+};
+
 const CombatCharacter *const COMBAT_CHARACTERS[COMBAT_CHARACTER_COUNT] = {
     [COMBAT_CHARACTER_OOFIE] = &COMBAT_SIR_OOFIE,
     [COMBAT_CHARACTER_FOX] = &COMBAT_FOX,
@@ -155,11 +244,12 @@ const CombatCharacter *const COMBAT_CHARACTERS[COMBAT_CHARACTER_COUNT] = {
 const CombatWeapon *combat_weapon(WeaponKind kind)
 {
 #ifdef COMBAT_OFFLINE
-    static const CombatCharacter *const HOLDERS[WEAPON_COUNT] = {
-        [WEAPON_DAGGER] = &COMBAT_TONY_MCZOOM, [WEAPON_SWORD] = &COMBAT_SIR_OOFIE,
-        [WEAPON_FIRESTAFF] = &COMBAT_FOX, [WEAPON_REVOLVER] = &COMBAT_CL4NK,
+    static const CombatWeapon *const WEAPONS[WEAPON_COUNT] = {
+        [WEAPON_DAGGER] = &COMBAT_TONY_MCZOOM.weapon, [WEAPON_SWORD] = &COMBAT_SIR_OOFIE.weapon,
+        [WEAPON_FIRESTAFF] = &COMBAT_FOX.weapon,      [WEAPON_REVOLVER] = &COMBAT_CL4NK.weapon,
+        [WEAPON_AXE] = &AXE, [WEAPON_BONE] = &BONE, [WEAPON_BOW] = &BOW, [WEAPON_SHOTGUN] = &SHOTGUN,
     };
-    return &HOLDERS[kind]->weapon;
+    return WEAPONS[kind];
 #else
     (void)kind;
     return &COMBAT_TONY_MCZOOM.weapon;
