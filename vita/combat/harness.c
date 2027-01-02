@@ -10,8 +10,14 @@
 
 #include "harness_json.h"
 
+#ifdef COMBAT_OFFLINE
+#include "camera.h"
+#include "combat_internal.h"
+#include "content_data.h"
+#endif
+
 enum { VERB_MAX = 64, NAME_MAX_LENGTH = 96, PATH_MAX_LENGTH = 512, SCAN_LIMIT = 64, ERROR_MAX = 128, LISTED_MAX = 8,
-       STRING_ARG_MAX = 32 };
+       STRING_ARG_MAX = 32, CHOICE_NAME_MAX = 64 };
 
 typedef struct {
     char *buf;
@@ -303,6 +309,22 @@ static const char *bad_field(char *error, const char *field, const char *require
     snprintf(error, ERROR_MAX, "field '%s' must be %s", field, requirement);
     return error;
 }
+
+#ifdef COMBAT_OFFLINE
+static bool names_match(const char *a, const char *b)
+{
+    for (;; ++a, ++b) {
+        while (*a && !isalnum((unsigned char)*a))
+            ++a;
+        while (*b && !isalnum((unsigned char)*b))
+            ++b;
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
+            return false;
+        if (!*a)
+            return true;
+    }
+}
+#endif
 
 static const char *handle_teleport(const HarnessHost *host, const Args *args, Out *out, char *error)
 {
@@ -737,86 +759,88 @@ static const char *handle_interact(const HarnessHost *host, const Args *args, Ou
     return NULL;
 }
 
-static const char *handle_dismiss_levelup(const HarnessHost *host, const Args *args, Out *out, char *error)
+// A menu opened or answered outside the frame loop starts with a fresh cursor, as the loop gives its own.
+static void reset_menu(CombatView *view)
+{
+    view->choice = 0;
+#ifdef COMBAT_OFFLINE
+    view->banishing = view->banish_refused = false;
+#endif
+}
+
+// Takes one choice of the open window and names it in chosen; returns why it could not, or NULL.
+static const char *choose_offer(const HarnessHost *host, unsigned long choice, char *chosen, size_t size, char *error)
 {
     Combat *game = host->game;
+#ifdef COMBAT_OFFLINE
+    // Choice 0 takes the chest's item and 1 leaves it.
+    if (game->phase == COMBAT_CHEST) {
+        if (choice > 1)
+            return "choice is out of range; a chest offers take (0) or leave (1)";
+        snprintf(chosen, size, "%s", loot_item(game->offered_item)->name);
+        if (choice ? !combat_leave_item(game) : !combat_take_item(game))
+            return "the game refused the choice";
+        game->harness.assisted = true;
+        reset_menu(host->view);
+        return NULL;
+    }
+    if (game->phase == COMBAT_SHRINE && choice >= game->offer_count)
+        return "choice is out of range for this shrine";
+#endif
+    if (choice >= game->offer_count) {
+        snprintf(error, ERROR_MAX, "choice %lu is out of range; the dialog offers %u upgrades", choice, game->offer_count);
+        return error;
+    }
+#ifdef COMBAT_OFFLINE
+    if (game->phase == COMBAT_SHRINE)
+        shrines_describe(game, (unsigned)choice, chosen, (unsigned)size);
+    else
+#endif
+        snprintf(chosen, size, "%s", upgrade_name(game->offers[choice].id));
+    if (!combat_choose(game, (unsigned)choice))
+        return "the game refused the choice";
+    game->harness.assisted = true;
+    reset_menu(host->view);
+    return NULL;
+}
+
+// The name of the open reward window, or NULL.
+static const char *open_window(const Combat *game)
+{
+#ifdef COMBAT_OFFLINE
+    if (game->phase == COMBAT_CHEST)
+        return "chest";
+    if (game->phase == COMBAT_SHRINE)
+        return "shrine";
+#endif
+    return game->phase == COMBAT_UPGRADE ? "level-up" : NULL;
+}
+
+static const char *handle_dismiss_levelup(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
     long choice = 0;
     if (json_integer(args->text, args->length, "choice", &choice) == FIELD_BAD || choice < 0)
         return bad_field(error, "choice", "a non-negative integer");
     const char *refusal = require_run(host);
     if (refusal)
         return refusal;
-#ifdef COMBAT_OFFLINE
-    // Choice 0 takes the chest's item and 1 leaves it.
-    if (game->phase == COMBAT_CHEST) {
-        if (choice > 1)
-            return "choice is out of range; a chest offers take (0) or leave (1)";
-        const char *item = loot_item(game->offered_item)->name;
-        if (choice ? !combat_leave_item(game) : !combat_take_item(game))
-            return "the game refused the choice";
-        game->harness.assisted = true;
-        out_format(out, "{\"dialogWasOpen\":true,\"chosen\":");
-        out_string(out, item);
-        out_format(out, ",");
-        write_assisted(out, game);
-        out_format(out, "}");
-        return NULL;
-    }
-#endif
-#ifdef COMBAT_OFFLINE
-    if (game->phase == COMBAT_SHRINE) {
-        if ((unsigned long)choice >= game->offer_count)
-            return "choice is out of range for this shrine";
-        char reward[64];
-        shrines_describe(game, (unsigned)choice, reward, sizeof reward);
-        if (!combat_choose(game, (unsigned)choice))
-            return "the game refused the choice";
-        game->harness.assisted = true;
-        out_format(out, "{\"dialogWasOpen\":true,\"chosen\":");
-        out_string(out, reward);
-        out_format(out, ",");
-        write_assisted(out, game);
-        out_format(out, "}");
-        return NULL;
-    }
-#endif
-    if (game->phase != COMBAT_UPGRADE) {
-        out_format(out, "{\"dialogWasOpen\":false,\"chosen\":null,");
-        write_assisted(out, game);
-        out_format(out, "}");
-        return NULL;
-    }
-    if ((unsigned long)choice >= game->offer_count) {
-        snprintf(error, ERROR_MAX, "choice %ld is out of range; the dialog offers %u upgrades", choice, game->offer_count);
-        return error;
-    }
-    const char *chosen = upgrade_name(game->offers[choice].id);
-    if (!combat_choose(game, (unsigned)choice))
-        return "the game refused the choice";
-    game->harness.assisted = true;
-    out_format(out, "{\"dialogWasOpen\":true,\"chosen\":");
-    out_string(out, chosen);
+    const bool open = open_window(host->game) != NULL;
+    char chosen[CHOICE_NAME_MAX];
+    refusal = open ? choose_offer(host, (unsigned long)choice, chosen, sizeof chosen, error) : NULL;
+    if (refusal)
+        return refusal;
+    out_format(out, "{\"dialogWasOpen\":%s,\"chosen\":", bool_text(open));
+    if (open)
+        out_string(out, chosen);
+    else
+        out_format(out, "null");
     out_format(out, ",");
-    write_assisted(out, game);
+    write_assisted(out, host->game);
     out_format(out, "}");
     return NULL;
 }
 
 #ifdef COMBAT_OFFLINE
-static bool names_match(const char *a, const char *b)
-{
-    for (;; ++a, ++b) {
-        while (*a && !isalnum((unsigned char)*a))
-            ++a;
-        while (*b && !isalnum((unsigned char)*b))
-            ++b;
-        if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
-            return false;
-        if (!*a)
-            return true;
-    }
-}
-
 // Reaches a later stage through the game's own boss and portal steps, which is what a played route does.
 static const char *advance_to_stage(const HarnessHost *host, unsigned stage, char *error)
 {
@@ -931,6 +955,436 @@ static const char *handle_load_level(const HarnessHost *host, const Args *args, 
     return NULL;
 }
 
+#ifdef COMBAT_OFFLINE
+enum { GOLD_MAX = 1 << 24, ITEM_AMOUNT_MAX = 99, XP_MAX = 1000000, DAMAGE_MAX = 99, TIMESCALE_MAX = 10, SPAWN_MAX = 20,
+       SPAWN_REACH = 30 };
+static const float SPAWN_DISTANCE = 3.5f, SPAWN_SPACING = 1.4f;
+static const char *const RARITY_NAMES[RARITY_COUNT] = {"new", "common", "uncommon", "rare", "epic", "legendary"};
+
+// For the setup commands, which a finished run refuses as well.
+static const char *require_unfinished_run(const HarnessHost *host)
+{
+    const char *refusal = require_live_run(host);
+    if (refusal)
+        return refusal;
+    return host->game->phase == COMBAT_DEFEAT || host->game->phase == COMBAT_EXITED ? "the run is over: it is not in play" : NULL;
+}
+
+static const char *require_play(const HarnessHost *host, char *error)
+{
+    const char *refusal = require_live_run(host);
+    if (refusal || host->game->phase == COMBAT_PLAY)
+        return refusal;
+    snprintf(error, ERROR_MAX, "the player is not in play (phase %d)", (int)host->game->phase);
+    return error;
+}
+
+// Reads an integer in a range and leaves value alone when the field is absent.
+static FieldStatus bounded(const Args *args, const char *key, long low, long high, long *value)
+{
+    long read;
+    const FieldStatus status = json_integer(args->text, args->length, key, &read);
+    if (status != FIELD_OK)
+        return status;
+    if (read < low || read > high)
+        return FIELD_BAD;
+    *value = read;
+    return FIELD_OK;
+}
+
+// Reads a string argument; a cut one matches no name, so it is refused as unknown.
+static FieldStatus read_name(const Args *args, const char *key, char name[STRING_ARG_MAX])
+{
+    bool truncated;
+    return json_string(args->text, args->length, key, name, STRING_ARG_MAX, &truncated);
+}
+
+static const char *unknown_name(char *error, const char *what, const char *name)
+{
+    snprintf(error, ERROR_MAX, "unknown %s '%s'", what, name);
+    return error;
+}
+
+static unsigned item_named(const char *name)
+{
+    unsigned item = 0;
+    while (item < ITEM_COUNT && !names_match(name, loot_item(item)->name))
+        ++item;
+    return item;
+}
+
+static const char *handle_gold(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    long amount = 0;
+    const FieldStatus given = bounded(args, "amount", 0, GOLD_MAX, &amount);
+    if (given == FIELD_BAD)
+        return bad_field(error, "amount", "an integer from 0 to 16777216");
+    const char *refusal = require_unfinished_run(host);
+    if (refusal)
+        return refusal;
+    const unsigned before = (unsigned)game->gold;
+    if (given == FIELD_OK) {
+        game->gold = (float)amount;
+        game->harness.assisted = true;
+    }
+    out_format(out, "{\"before\":%u,\"after\":%u,", before, (unsigned)game->gold);
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+static const char *handle_item(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    char name[STRING_ARG_MAX];
+    long amount = 0;
+    if (read_name(args, "name", name) != FIELD_OK)
+        return bad_field(error, "name", "an item name");
+    const FieldStatus given = bounded(args, "amount", 0, ITEM_AMOUNT_MAX, &amount);
+    if (given == FIELD_BAD)
+        return bad_field(error, "amount", "an integer from 0 to 99");
+    const unsigned item = item_named(name);
+    if (item == ITEM_COUNT)
+        return unknown_name(error, "item", name);
+    const char *refusal = require_unfinished_run(host);
+    if (refusal)
+        return refusal;
+    const unsigned before = game->items[item];
+    if (given == FIELD_OK) {
+        while (game->items[item] < (unsigned)amount)
+            combat_grant_item(game, item);
+        if (game->items[item] > (unsigned)amount) {
+            game->items[item] = (unsigned)amount;
+            combat_refresh_items(game, true);
+        }
+        game->harness.assisted = true;
+    }
+    out_format(out, "{\"item\":\"%s\",\"before\":%u,\"after\":%u,", loot_item(item)->name, before, game->items[item]);
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+static const char *handle_xp(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    long amount = 0;
+    if (bounded(args, "amount", 1, XP_MAX, &amount) != FIELD_OK)
+        return bad_field(error, "amount", "an integer from 1 to 1000000");
+    const char *refusal = require_play(host, error);
+    if (refusal)
+        return refusal;
+    combat_harness_gain_xp(game, (int)amount);
+    game->harness.assisted = true;
+    reset_menu(host->view);
+    out_format(out, "{\"amount\":%ld,\"level\":%u,\"menuOpen\":%s,", amount, game->level, bool_text(game->phase == COMBAT_UPGRADE));
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+static const char *set_chest_item(Combat *game, const char *name, char *error)
+{
+    const unsigned item = item_named(name);
+    if (item == ITEM_COUNT)
+        return unknown_name(error, "item", name);
+    game->offered_item = item;
+    return NULL;
+}
+
+static const char *set_level_up_offer(Combat *game, const char *name, unsigned slot, UpgradeRarity rarity, char *error)
+{
+    unsigned id = 0;
+    while (id < UPGRADE_COUNT && !names_match(name, upgrade_name((UpgradeId)id)))
+        ++id;
+    if (id == UPGRADE_COUNT)
+        return unknown_name(error, "upgrade", name);
+    if (slot >= game->offer_count)
+        return bad_field(error, "slot", "the zero-based index of an offer in the window");
+    for (unsigned i = 0; i < game->offer_count; ++i) {
+        if (i != slot && game->offers[i].id == (UpgradeId)id) {
+            snprintf(error, ERROR_MAX, "the upgrade is already in slot %u", i);
+            return error;
+        }
+    }
+    return upgrades_make_offer(&game->upgrades, &game->rng, (UpgradeId)id, rarity, &game->offers[slot]);
+}
+
+static const char *handle_set_offer(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    char name[STRING_ARG_MAX], rarity_name[STRING_ARG_MAX];
+    long slot = 0;
+    unsigned rarity = RARITY_NEW;
+    if (read_name(args, "name", name) != FIELD_OK)
+        return bad_field(error, "name", "an upgrade name, or an item name for a chest");
+    const FieldStatus slotted = bounded(args, "slot", 0, UPGRADE_OFFERS - 1, &slot);
+    if (slotted == FIELD_BAD)
+        return bad_field(error, "slot", "the zero-based index of an offer in the window");
+    const FieldStatus rated = read_name(args, "rarity", rarity_name);
+    if (rated == FIELD_OK) {
+        for (rarity = RARITY_COMMON; rarity < RARITY_COUNT && strcmp(rarity_name, RARITY_NAMES[rarity]);)
+            ++rarity;
+    }
+    if (rated == FIELD_BAD || rarity == RARITY_COUNT)
+        return bad_field(error, "rarity", "common, uncommon, rare, epic or legendary");
+    const char *refusal = require_unfinished_run(host);
+    if (refusal)
+        return refusal;
+    const char *window = open_window(game);
+    if (!window)
+        return "no window is open: open a level-up or a chest first";
+    if (game->phase == COMBAT_SHRINE)
+        return "a shrine's offers cannot be set";
+    const bool chest = game->phase == COMBAT_CHEST;
+    if (chest && (slotted == FIELD_OK || rated == FIELD_OK))
+        return "'slot' and 'rarity' apply only to a level-up";
+    refusal = chest ? set_chest_item(game, name, error) : set_level_up_offer(game, name, (unsigned)slot, (UpgradeRarity)rarity, error);
+    if (refusal)
+        return refusal;
+    game->harness.assisted = true;
+    if (chest)
+        out_format(out, "{\"window\":\"%s\",\"slot\":null,\"name\":\"%s\",\"rarity\":null,", window, loot_item(game->offered_item)->name);
+    else
+        out_format(out, "{\"window\":\"%s\",\"slot\":%ld,\"name\":\"%s\",\"rarity\":\"%s\",", window, slot,
+                   upgrade_name(game->offers[slot].id), RARITY_NAMES[game->offers[slot].rarity]);
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+static void write_nullable(Out *out, const char *key, const char *text)
+{
+    out_format(out, text ? "\"%s\":\"%s\"," : "\"%s\":null,", key, text);
+}
+
+static const char *handle_dismiss_offers(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    long choice = 0;
+    bool skip = false;
+    const FieldStatus chosen = bounded(args, "choice", 0, INT32_MAX, &choice);
+    if (chosen == FIELD_BAD)
+        return bad_field(error, "choice", "a non-negative integer");
+    if (json_bool(args->text, args->length, "skip", &skip) == FIELD_BAD)
+        return bad_field(error, "skip", "a boolean");
+    if (chosen == FIELD_OK && skip)
+        return "give at most one of 'choice' or 'skip'";
+    const char *refusal = require_unfinished_run(host);
+    if (refusal)
+        return refusal;
+    const char *window = open_window(game), *action = NULL, *reason = NULL;
+    bool closed = false;
+    if (window) {
+        if (skip && game->phase != COMBAT_UPGRADE)
+            return "'skip' applies only to a level-up";
+        if (chosen == FIELD_OK) {
+            char name[CHOICE_NAME_MAX];
+            refusal = choose_offer(host, (unsigned long)choice, name, sizeof name, error);
+            if (refusal)
+                return refusal;
+        } else if (!skip) {
+            combat_harness_close_offers(game);
+        }
+        action = chosen == FIELD_OK ? "choose" : skip ? "skip" : "close";
+        closed = !skip || combat_skip(game);
+        if (closed) {
+            game->harness.assisted = true;
+            reset_menu(host->view);
+        }
+        if (!closed)
+            reason = "no skip charge, or not enough gold for it";
+        else if (open_window(game))
+            reason = "the next level-up opened";
+    }
+    out_format(out, "{\"windowWasOpen\":%s,", bool_text(window != NULL));
+    write_nullable(out, "window", window);
+    write_nullable(out, "action", action);
+    out_format(out, "\"closed\":%s,", bool_text(closed));
+    write_nullable(out, "reason", reason);
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+static const ContentEnemy *content_enemy(const char *name)
+{
+    for (unsigned i = 0; i < CONTENT_ENEMIES_COUNT; ++i)
+        if (names_match(name, CONTENT_ENEMIES[i].id))
+            return &CONTENT_ENEMIES[i];
+    return NULL;
+}
+
+static const char *handle_spawn_enemy(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    char name[STRING_ARG_MAX];
+    double distance = SPAWN_DISTANCE, lateral = 0;
+    long count = 1;
+    if (read_name(args, "name", name) != FIELD_OK)
+        return bad_field(error, "name", "an enemy id such as Goblin");
+    if (json_number(args->text, args->length, "distance", &distance) == FIELD_BAD || distance <= 0 || distance > SPAWN_REACH)
+        return bad_field(error, "distance", "a number above 0 and at most 30");
+    if (json_number(args->text, args->length, "lateral", &lateral) == FIELD_BAD || fabs(lateral) > SPAWN_REACH)
+        return bad_field(error, "lateral", "a number from -30 to 30");
+    if (bounded(args, "count", 1, SPAWN_MAX, &count) == FIELD_BAD)
+        return bad_field(error, "count", "an integer from 1 to 20");
+    const ContentEnemy *content = content_enemy(name);
+    if (!content)
+        return unknown_name(error, "enemy", name);
+    unsigned kind = 0;
+    while (kind < COMBAT_ENEMY_KIND_COUNT &&
+           (!combat_harness_kind_id((CombatEnemyKind)kind) || strcmp(combat_harness_kind_id((CombatEnemyKind)kind), content->id)))
+        ++kind;
+    if (kind == COMBAT_ENEMY_KIND_COUNT) {
+        snprintf(error, ERROR_MAX, "cannot spawn '%s': a stage boss comes from the shrine, and the preview lacks the other kinds",
+                 content->id);
+        return error;
+    }
+    const char *refusal = require_unfinished_run(host);
+    if (refusal)
+        return refusal;
+    int slots[LISTED_MAX];
+    unsigned spawned = 0;
+    for (long i = 0; i < count; ++i) {
+        const float side = (float)lateral + (i - (count - 1) / 2.0f) * SPAWN_SPACING;
+        CombatVec offset;
+        camera_rotate_input(host->view->yaw, side, -(float)distance, &offset.x, &offset.z);
+        const CombatVec at = {game->player.x + offset.x, game->player.z + offset.z};
+        const int slot = combat_harness_spawn_enemy(game, (CombatEnemyKind)kind, at);
+        if (slot < 0)
+            continue;
+        if (spawned < LISTED_MAX)
+            slots[spawned] = slot;
+        ++spawned;
+    }
+    game->harness.assisted |= spawned > 0;
+    out_format(out, "{\"name\":\"%s\",\"requested\":%ld,\"spawned\":%u,\"enemies\":[", content->id, count, spawned);
+    for (unsigned i = 0; i < spawned && i < LISTED_MAX; ++i) {
+        const CombatVec at = game->enemies[slots[i]].position;
+        out_format(out, "%s{\"id\":%u,\"position\":[%.2f,%.2f]}", i ? "," : "", game->forest_enemy_id[slots[i]], at.x, at.z);
+    }
+    out_format(out, "],");
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+static const char *handle_damage(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    static const char *const REASONS[] = {
+        [HARNESS_HIT_LANDED] = NULL,
+        [HARNESS_HIT_INVULNERABLE] = "invulnerable",
+        [HARNESS_HIT_COOLDOWN] = "damage-cooldown",
+        [HARNESS_HIT_FLOOR] = "nonlethal-floor",
+    };
+    Combat *game = host->game;
+    long amount = 0;
+    bool nonlethal = true;
+    if (bounded(args, "amount", 1, DAMAGE_MAX, &amount) != FIELD_OK)
+        return bad_field(error, "amount", "an integer from 1 to 99");
+    if (json_bool(args->text, args->length, "nonlethal", &nonlethal) == FIELD_BAD)
+        return bad_field(error, "nonlethal", "a boolean");
+    const char *refusal = require_play(host, error);
+    if (refusal)
+        return refusal;
+    const unsigned before = game->health;
+    unsigned lost;
+    const HarnessHit hit = combat_harness_damage(game, (unsigned)amount, nonlethal, &lost);
+    game->harness.assisted |= hit == HARNESS_HIT_LANDED;
+    out_format(out, "{\"requestedDamage\":%ld,\"actualDamage\":%u,\"healthBefore\":%u,\"healthAfter\":%u,\"blocked\":%s,", amount,
+               lost, before, game->health, bool_text(hit != HARNESS_HIT_LANDED));
+    write_nullable(out, "reason", REASONS[hit]);
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+static const char *handle_timescale(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    Combat *game = host->game;
+    long value = 0;
+    if (bounded(args, "value", 1, TIMESCALE_MAX, &value) != FIELD_OK)
+        return bad_field(error, "value", "an integer from 1 to 10");
+    const char *refusal = require_unfinished_run(host);
+    if (refusal)
+        return refusal;
+    game->harness.timescale = (unsigned)value;
+    game->harness.assisted |= value > 1;
+    out_format(out, "{\"value\":%ld,", value);
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
+static const char *handle_enemies(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    const Combat *game = host->game;
+    char name[STRING_ARG_MAX];
+    long limit = LISTED_MAX;
+    const FieldStatus named = read_name(args, "name", name);
+    if (named == FIELD_BAD)
+        return bad_field(error, "name", "an enemy id such as Goblin");
+    if (bounded(args, "limit", 1, LISTED_MAX, &limit) == FIELD_BAD)
+        return bad_field(error, "limit", "an integer from 1 to 8");
+    const ContentEnemy *wanted = named == FIELD_OK ? content_enemy(name) : NULL;
+    if (named == FIELD_OK && !wanted)
+        return unknown_name(error, "enemy", name);
+    const char *refusal = require_unfinished_run(host);
+    if (refusal)
+        return refusal;
+    unsigned nearest[LISTED_MAX], total = 0, listed = 0;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!game->enemies[i].hp || (wanted && strcmp(combat_harness_enemy(game, i).id, wanted->id)))
+            continue;
+        ++total;
+        const float distance = distance_squared(game->enemies[i].position, game->player);
+        unsigned at = listed;
+        while (at > 0 && distance < distance_squared(game->enemies[nearest[at - 1]].position, game->player))
+            --at;
+        if (at >= (unsigned)limit)
+            continue;
+        listed += listed < (unsigned)limit;
+        for (unsigned j = listed - 1; j > at; --j)
+            nearest[j] = nearest[j - 1];
+        nearest[at] = i;
+    }
+    out_format(out, "{\"total\":%u,\"truncated\":%s,\"enemies\":[", total, bool_text(total > listed));
+    for (unsigned i = 0; i < listed; ++i) {
+        const CombatEnemy *enemy = &game->enemies[nearest[i]];
+        const HarnessEnemy values = combat_harness_enemy(game, nearest[i]);
+        out_format(out, "%s{\"id\":%u,\"name\":\"%s\",\"position\":[%.2f,%.2f],\"distance\":%.2f,\"hp\":%u,\"damage\":%u,\"speed\":%.2f}",
+                   i ? "," : "", game->forest_enemy_id[nearest[i]], values.id, enemy->position.x, enemy->position.z,
+                   sqrtf(distance_squared(enemy->position, game->player)), enemy->hp, values.damage, values.speed);
+    }
+    out_format(out, "],");
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+#else
+static const char *handle_offline_only(const HarnessHost *host, const Args *args, Out *out, char *error)
+{
+    (void)host;
+    (void)args;
+    (void)out;
+    (void)error;
+    return "unsupported: needs the offline build";
+}
+#endif
+
+#ifdef COMBAT_OFFLINE
+#define OFFLINE_HANDLER(handler) handler
+#else
+#define OFFLINE_HANDLER(handler) handle_offline_only
+#endif
+
+unsigned harness_scaled_time(const Combat *game, unsigned elapsed)
+{
+    return elapsed * (game->harness.timescale ? game->harness.timescale : 1);
+}
+
 static const struct {
     const char *verb;
     Handler handler;
@@ -946,6 +1400,15 @@ static const struct {
     {"interact", handle_interact},
     {"dismiss-levelup", handle_dismiss_levelup},
     {"load-level", handle_load_level},
+    {"gold", OFFLINE_HANDLER(handle_gold)},
+    {"item", OFFLINE_HANDLER(handle_item)},
+    {"xp", OFFLINE_HANDLER(handle_xp)},
+    {"set-offer", OFFLINE_HANDLER(handle_set_offer)},
+    {"dismiss-offers", OFFLINE_HANDLER(handle_dismiss_offers)},
+    {"spawn-enemy", OFFLINE_HANDLER(handle_spawn_enemy)},
+    {"damage", OFFLINE_HANDLER(handle_damage)},
+    {"timescale", OFFLINE_HANDLER(handle_timescale)},
+    {"enemies", OFFLINE_HANDLER(handle_enemies)},
 };
 
 static void write_failure(Out *out, const char *command, const char *error)

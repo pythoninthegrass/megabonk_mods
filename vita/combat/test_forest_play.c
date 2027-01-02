@@ -946,6 +946,34 @@ static void check_harness_load_leaves_the_pause(const char *home)
     CHECK(!view.paused && view.screen == SCREEN_RUN);
     CHECK(unsetenv("COMBAT_HARNESS_DIR") == 0);
 }
+
+// Plays a seeded run through the frame loop to a tick count before its first level-up and returns the frames it took.
+static unsigned scaled_run(unsigned timescale, unsigned ticks, Combat *out)
+{
+    CombatView view;
+    Combat *game = desktop_game();
+    quiet_run(&view, game);
+    combat_start_slice(game, 495261, COMBAT_CHARACTERS[COMBAT_CHARACTER_OOFIE], PROGRESS_MAP_FOREST, 0);
+    game->harness.invulnerable = true;
+    game->harness.timescale = timescale;
+    unsigned frames = 0;
+    for (; game->ticks < ticks; ++frames) {
+        CHECK(game->phase == COMBAT_PLAY && frames <= ticks);
+        CHECK(desktop_step(&view, 50000));
+    }
+    CHECK(game->ticks == ticks);
+    *out = *game;
+    out->harness.timescale = 0;
+    return frames;
+}
+
+static void check_timescale_speeds_up_the_frame_loop_only(void)
+{
+    static Combat plain, fast;
+    CHECK(scaled_run(0, 180, &plain) == 60);
+    CHECK(scaled_run(10, 180, &fast) == 6);
+    CHECK(!memcmp(&plain, &fast, sizeof plain));
+}
 #endif
 
 // Quit keeps what the stock game keeps on leaving a run: silver, counters and quests, but no run record.
@@ -1792,6 +1820,7 @@ int main(int argc, char **argv)
     check_forced_defeat_survives_an_evasion_roll();
 #ifdef COMBAT_HARNESS
     check_harness_load_leaves_the_pause(home);
+    check_timescale_speeds_up_the_frame_loop_only();
 #endif
     check_run_start_press_does_not_jump();
     check_held_stick_walks_off_a_ledge_and_lands_below();

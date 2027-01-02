@@ -385,7 +385,7 @@ The harness tools run only against a dedicated portable Vita3K profile and refus
 - A profile copied from another one keeps the source's absolute `pref-path` in `config.yml`. Point it at the copy's `fs` folder, or the emulator installs into the copy and launches from the source.
 - The queue is `fs/ux0/data/<app>/harness/` inside the profile, with `commands/`, `processing/`, `results/`, `done/` and `rejected/`. `<app>` is `megabonk-vita-offline` for the offline title (`MBVK00009`) and `megabonk-forest` for the Forest title (`MBVK00008`). The game creates the folder on its first poll; a missing folder means the installed VPK was built without the flag.
 
-The tools need `vita_mcp` revision `91bcd3d` or later.
+The tools need `vita_mcp` revision `91bcd3d` or later, and the run setup tools `fce8a3e` or later.
 
 ### Commands and PC parity
 
@@ -402,15 +402,21 @@ Every command is named and shaped as on PC unless the notes column says otherwis
 | `interact` | works | `type` is one of `shrine`, `final-arena`, `portal`, `victory-exit`, `encounter`; `force` is an error. |
 | `dismiss-levelup` | works | `choice` out of range is an error and leaves the panel open. |
 | `load-level` | works, different arguments | Takes `character`, `map` (PC `eMap`: 1, 2 or 8), `tier`, `stageIndex` and `seed` instead of a level file. It bypasses unlock checks and saves progress. |
-| `dismiss-offers`, `kill` | no Vita equivalent | Answer `unknown command`. |
+| `dismiss-offers` | works, offline build | Same arguments. `window` is `level-up`, `chest` or `shrine`. |
+| `gold`, `item` | works, offline build | `gold` has no `max` and stops at 16777216; `item` takes the display name and stops at 99. |
+| `damage` | works, offline build | Armor does not reduce it, and the result has fewer fields. |
+| `spawn-enemy` | works, offline build | Distances are world units and there is no `boss` field; stage bosses come from the shrine. |
+| `perf` `timescale` | `timescale`, offline build | An integer from 1 to 10, cleared by the next run start. |
+| none | `xp`, `set-offer`, `enemies`, offline build | Vita only. |
+| `kill` | no Vita equivalent | Answers `unknown command`. |
 | Editor commands | out of scope | Answer `unknown command`. |
 | `screenshot`, `quit`, input | not queue commands | Served by the `vita` MCP server's control-socket tools (`screenshot`, `press`, `quit`), not the queue. |
 
-The remaining PC commands (music, items, silver, gold, camera, console, profiling and the rest) are not implemented in the Vita queue and answer `unknown command`.
+The remaining PC commands (music, silver, camera, console, the rest of `perf` and others) are not implemented in the Vita queue and answer `unknown command`.
 
 ### Assisted versus played evidence
 
-Any command that changes the run marks it `assisted`: a teleport, kills, `invulnerable`, `spawns` off, an interaction, a level-up choice or a load. The mark stays until the next run start. Every `vita` MCP harness tool except `state` reports `assisted: true`, and `state` reports the game's own flag. `play_route` labels its mode in the result: `played` uses only controller input and `state`, and fails with cause `assisted` if the game's flag is not false at the end; `assisted` mode uses `load` and other commands and says so.
+Any command that changes the run marks it `assisted`: a run setup command that changed something, a teleport, kills, `invulnerable`, `spawns` off, an interaction, a level-up choice or a load. The mark stays until the next run start. Every `vita` MCP harness tool except the reads (`state`, `enemies`, and `gold` or `item` without an amount) reports `assisted: true`, and a read reports the game's own flag. `play_route` labels its mode in the result: `played` uses only controller input and `state`, and fails with cause `assisted` if the game's flag is not false at the end; `assisted` mode uses `load` and other commands and says so.
 
 The rule for evidence: a played route on normal controller input is the only evidence that a route, tier or boss fight can be completed. Harness-assisted runs are framing and regression aids, for example reaching terrain for a capture, or rechecking a fixed bug without replaying a stage. A result that shows `assisted: true`, or that came from `play_route` in assisted mode, is reported as assisted and never as a played route. See [Verifying the route](vita-offline.md#verifying-the-route) for how the offline guide applies this.
 

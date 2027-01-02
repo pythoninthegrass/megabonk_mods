@@ -68,6 +68,42 @@ def test_forest_run_pacing_summary(tmp_path):
     subprocess.run([binary], check=True)
 
 
+def test_forest_only_harness_refuses_the_offline_setup_commands(tmp_path):
+    binary = tmp_path / "test_harness_forest"
+    subprocess.run(
+        [
+            os.environ.get("CC", "cc"),
+            "-std=gnu11",
+            "-g",
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=undefined",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-DCOMBAT_FOREST_RUN",
+            "-DCOMBAT_HARNESS",
+            *(
+                str(SOURCE / f"{name}.c")
+                for name in (
+                    "test_harness_forest",
+                    "harness",
+                    "harness_json",
+                    "combat",
+                    "character",
+                    "upgrades",
+                    "forest",
+                    "consistent_random",
+                )
+            ),
+            "-lm",
+            "-o",
+            str(binary),
+        ],
+        check=True,
+    )
+    subprocess.run([binary], check=True)
+
+
 def test_forest_wireless_dagger(tmp_path):
     binary = tmp_path / "test_forest_dagger"
     subprocess.run(

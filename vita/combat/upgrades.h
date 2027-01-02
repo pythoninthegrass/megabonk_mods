@@ -88,6 +88,11 @@ UpgradeRarity upgrades_pick_rarity(float luck, float roll);
 float upgrades_scale(float value, UpgradeRarity rarity);
 float upgrades_rarity_multiplier(UpgradeRarity rarity);
 unsigned upgrades_roll(const UpgradeState *state, UpgradeRng *rng, float luck, UpgradeOffer offers[UPGRADE_OFFERS]);
+#ifdef COMBAT_HARNESS
+// Builds the offer an upgrade would get at a rarity, RARITY_NEW for the default; returns why the run cannot be offered it, or NULL.
+const char *upgrades_make_offer(const UpgradeState *state, UpgradeRng *rng, UpgradeId id, UpgradeRarity rarity,
+    UpgradeOffer *offer);
+#endif
 void upgrades_describe(const UpgradeOffer *offer, char *out, unsigned size);
 #ifdef COMBAT_OFFLINE
 void upgrades_describe_reward(const UpgradeModifier *reward, char *out, unsigned size);

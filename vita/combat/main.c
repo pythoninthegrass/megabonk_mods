@@ -677,7 +677,11 @@ static bool advance_frame(CombatView *view, uint32_t pressed, uint32_t held, Com
     const bool paused = false;
 #endif
     if (was_running && !paused && view->screen == SCREEN_RUN && game.ticks == previous_tick) {
-        accumulator += (elapsed > 100000 ? 100000 : (unsigned)elapsed) * COMBAT_HZ;
+        unsigned simulated = elapsed > 100000 ? 100000 : (unsigned)elapsed;
+#ifdef COMBAT_HARNESS
+        simulated = harness_scaled_time(&game, simulated);
+#endif
+        accumulator += simulated * COMBAT_HZ;
         while (accumulator >= TICK_UNITS && game.phase == COMBAT_PLAY) {
             accumulator -= TICK_UNITS;
 #ifdef COMBAT_OFFLINE

@@ -4,7 +4,7 @@ title: Add the PC harness setup commands to the Vita preview and vita_mcp
 status: In Progress
 assignee: []
 created_date: '2027-01-02T02:00:58Z'
-updated_date: '2027-01-02T02:01:14Z'
+updated_date: '2027-01-02T03:46:37Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -69,20 +69,74 @@ Keep one table from `CombatEnemyKind` to content id for `spawn-enemy` and `enemi
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Host tests in vita/combat/test_harness.c, written red first, cover success, refusal and bad input for gold, item, xp, set-offer, dismiss-offers, spawn-enemy, damage, timescale and enemies, and pass under ASan and UBSan
-- [ ] #2 A test shows a seeded run reaches the same state at timescale 1 and at a higher timescale after the same number of ticks
-- [ ] #3 Every result fits the 2,048-byte limit, including enemies and spawn-enemy at their largest
-- [ ] #4 Reads leave the assisted flag alone, and commands that change the run set it
-- [ ] #5 vita_mcp exposes the nine new tools and load accepts map 1, 2 and 8, with tests, and task test and task lint pass there
-- [ ] #6 Default and shipping VPKs still pass the harness leak check, and the Forest-only build answers the new commands as unsupported
-- [ ] #7 On patched Vita3K with a scratch profile, each new command is run once through vita_mcp and its result recorded here
-- [ ] #8 docs/vita-runtime.md and docs/harness.md in vita_mcp describe the commands and where they differ from the PC
+- [x] #1 Host tests in vita/combat/test_harness.c, written red first, cover success, refusal and bad input for gold, item, xp, set-offer, dismiss-offers, spawn-enemy, damage, timescale and enemies, and pass under ASan and UBSan
+- [x] #2 A test shows a seeded run reaches the same state at timescale 1 and at a higher timescale after the same number of ticks
+- [x] #3 Every result fits the 2,048-byte limit, including enemies and spawn-enemy at their largest
+- [x] #4 Reads leave the assisted flag alone, and commands that change the run set it
+- [x] #5 vita_mcp exposes the nine new tools and load accepts map 1, 2 and 8, with tests, and task test and task lint pass there
+- [x] #6 Default and shipping VPKs still pass the harness leak check, and the Forest-only build answers the new commands as unsupported
+- [x] #7 On patched Vita3K with a scratch profile, each new command is run once through vita_mcp and its result recorded here
+- [x] #8 docs/vita-runtime.md and docs/harness.md in vita_mcp describe the commands and where they differ from the PC
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Write failing host tests in vita/combat/test_harness.c for all nine commands, plus a Forest-only fixture that expects the unsupported answer, and add the new commands to the truncation test.
+2. Split the shared game rules without changing them: the offer builder in upgrades.c (pick a rarity, then fill the offer), the tail of damage_player, the enemy step speed in chase, and the spot check in combat_harness_teleport. Keep the content id in ENEMY_BASE and the encounter stats, so a new enemy kind is added in one place.
+3. Add the handlers in harness.c and the combat_harness_* functions. Share the choice code between dismiss-levelup and dismiss-offers.
+4. Scale the time advance_frame adds to the accumulator, with a host test and a harness-only test through desktop_step.
+5. In vita_mcp, on its own branch: failing tests, then builders, tools and the load map fix, then docs.
+6. Update docs/vita-runtime.md and docs/development.md.
+7. Run the fixtures, all desktop and Vita builds, the leak check, task check, and one Vita3K pass over every command on a scratch profile.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Results (2027-01-01)
+
+Host checks: the offline harness fixture passes under ASan and UBSan, and a second fixture checks the Forest-only `unsupported` answers. A desktop build with the harness on runs `timescale` through the frame loop: 180 ticks take 60 frames or 6, with the same state. Removing the scaling makes that test fail. `task check` passes. The Forest, combat, profile and offline desktop builds and the offline and Forest VPKs build, and the default VPKs pass the harness leak check.
+
+Vita3K (patched, fresh scratch profile without saves, through the real `vita_mcp` tools):
+
+| Command | Result |
+| --- | --- |
+| `load` | maps 2, 8 and 1 all load |
+| `timescale` | 60 ticks per second at 1, 603 at 10 |
+| `gold` | 21 to 500 |
+| `item` | Beer 0 to 2 |
+| `xp` | opens the level-up menu |
+| `set-offer` | Shotgun in slot 2, visible in the menu; a locked Luck Tome is refused |
+| `dismiss-offers` | closes the menu; `skip` without a charge answers `closed` false with a reason |
+| `spawn-enemy` | 3 `GoblinStrong` placed 1.4 apart; the stage boss `Ent1` is refused |
+| `enemies` | `GoblinStrong` at 15 HP, 25 damage, speed 7.31 |
+| `damage` | blocked while invulnerable, then 135 to 125 |
+
+That VPK was built before one late change, which rewords the `set-offer` error for an upgrade already in another slot. The host fixture covers the new text.
+
+Behavior to know:
+
+- `damage` skips armor, shield and evasion; the PC command applies armor.
+- A skip without a charge is a successful result with `closed` false.
+- `enemies` names bosses and encounter enemies by content id too (`Ent1`, `GhostKing`, `GhostGrave1`).
+- Setting `timescale` to 1, a blocked hit and a spawn that places nothing do not mark the run assisted.
+
+`vita_mcp` work is commit `fce8a3e` on its branch `feat/harness-setup-commands` (277 tests and lint pass). It has to be pushed to its main before agent sessions see the new tools.
+
+The KF1 tests need the local KF1 export, so a new worktree needs a copy of `.tools/kf1` before `task check` passes.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+The offline preview harness has the nine setup commands (`gold`, `item`, `xp`, `set-offer`, `dismiss-offers`, `spawn-enemy`, `damage`, `timescale`, `enemies`), and `vita_mcp` has matching tools plus `load` for maps 1, 2 and 8. Forest-only builds answer them as unsupported, shipping VPKs contain no harness strings, and the save format is unchanged. Awaiting review; neither repository is merged or pushed.
+<!-- SECTION:FINAL_SUMMARY:END -->
