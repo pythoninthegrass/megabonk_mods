@@ -1,10 +1,10 @@
 ---
 id: TASK-094.03
 title: Apply PC Tier 1 enemy scaling to the Vita preview's Forest run
-status: In Progress
+status: Done
 assignee: []
 created_date: '2027-01-02T01:55:35Z'
-updated_date: '2027-01-02T07:21:02Z'
+updated_date: '2027-01-02T07:27:39Z'
 labels:
   - ps-vita
   - vita-delivery
