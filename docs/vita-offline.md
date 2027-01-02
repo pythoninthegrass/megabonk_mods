@@ -364,7 +364,7 @@ Ordinary enemies are bought with credits, as on the PC. `vita/combat/spawning.c`
 
 The preview has no Difficulty, EnemyAmountMultiplier or EliteSpawnIncrease stat, so these stay at the PC defaults of 0, 1 and 1 (`PlayerStatsNew.GetBaseValue` 0x445920). Forest Stage 1 has minibosses at 3:00 and 8:00, a Goblin swarm at 4:00 and a GoblinStrong swarm at 7:00, so its new kinds arrive at 1:00, 2:00, 5:00, 6:00 and 9:00.
 
-The pool is every kind whose `maps` flags include the map and whose `minStage` is at most the stage index, less the start card. The Forest pool, with Goblin as the start card, comes from the generated catalog constants:
+The pool is every kind whose `maps` flags include the map and whose `minStage` is at most the stage index, less the start card. The Forest pool, with Goblin as the start card, comes from the generated catalog constants. These are base stats; [Forest Tier 1 scales them](#forest-tier-1-enemy-scaling):
 
 | Enemy | Cost | From (s) | HP | Damage | Speed |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -385,7 +385,7 @@ The 40-credit minibosses are in the pool but never affordable, so only their eve
 #### Differences from the PC spawner
 
 - The live limit is 240, the preview's enemy capacity. The PC allows 550 (0x419D60).
-- Elites are marked and cost double, but have normal stats and no distinct look. The PC's swarm enemies also have 1.3 times the health and 1.2 times the speed, which the preview leaves out.
+- Elites are marked and cost double, but have no distinct look. Outside [Forest Tier 1](#forest-tier-1-enemy-scaling) they also have normal stats, and timed-swarm enemies lack the PC's 1.3 times the health and 1.2 times the speed.
 - The Desert pool holds only Mummy, the start card, and Scorpion, so Scorpion always arrives at 1:00. ArmoredSkeletonDusty, CactusShooter, MummyAncient, MummyTank, ScorpionMedium, SkeletonDusty, Tumblebone and Wisp are missing, and so are the Desert's timed swarms. Desert enemies keep the preview's own movement speed.
 - A third PC summoner (`SpecialSkeletonSummoner`) places one GoldenSkeleton or XpSkeleton every 100 s on every map. The preview has neither.
 - Enemies appear by the preview's own placement rule. Where the PC places them has not been compared.
@@ -393,7 +393,7 @@ The 40-credit minibosses are in the pool but never affordable, so only their eve
 
 #### Comparison with a PC run
 
-Both games played Forest Tier 1 Stage 1 from 0:00 to 10:00 with an idle, harness-protected player, so both runs are assisted. The PC run was a harness-loaded custom Forest level with Tony McZoom (`load levels/example-forest.mblevel.json --seed 1`) on the pinned build; its timer and kill count come from the HUD and its alive count from the mod's performance log. `query-objects Enemy` also returns dead enemies waiting in the object pool, so it cannot count live ones. The preview ran in patched Vita3K (scratch profile, `COMBAT_HARNESS=ON` build, Sir Oofie, graybox, seed 1, timescale 4).
+Both games played Forest Tier 1 Stage 1 from 0:00 to 10:00 with an idle, harness-protected player, so both runs are assisted. The PC run was a harness-loaded custom Forest level with Tony McZoom (`load levels/example-forest.mblevel.json --seed 1`) on the pinned build; its timer and kill count come from the HUD and its alive count from the mod's performance log. `query-objects Enemy` also returns dead enemies waiting in the object pool, so it cannot count live ones. The preview ran in patched Vita3K (scratch profile, `COMBAT_HARNESS=ON` build, Sir Oofie, graybox, seed 1, timescale 4), before enemies had the [Tier 1 scaling](#forest-tier-1-enemy-scaling), so its live counts are those of a crowd with base health.
 
 Live counts depend mostly on how fast the player kills: the idle PC player killed slowly and the crowd grew past the target count and close to the PC's 550 limit, while the Sword kept the preview's crowd small. The total spawned (kills plus alive) is the better check. The replay column runs the preview's spawning code on the host with the PC run's drawn kinds, alive counts and 550 limit, as the mean of 60 seeds.
 
@@ -420,6 +420,75 @@ The replay stays within 4% of the PC. Both runs opened with Goblins only and had
 | 9:00 | ArmoredSkeleton | BoomerSpider |
 
 The Vita run had no burst outside the swarms and no stall: enemies were alive in each of its 150 samples, at most 5.2 stage seconds apart, and the count peaked at 57. A player who kills as slowly as the PC's would reach the preview's 240 limit during the first swarm. The PC also showed the special skeletons, an XpSkeleton by 1:43 and a GoldenSkeleton by 3:30.
+
+### Forest Tier 1 enemy scaling
+
+Enemies, minibosses and the stage boss of a Forest Tier 1 run use the PC's Tier 1 numbers. `vita/combat/scaling.c` holds the rules. Forest Tiers 2 and 3, Desert, Graveyard, and the Forest-only, combat, profile and benchmark builds keep their earlier stats.
+
+The formulas were read from native code of the pinned build (Steam build 21750826, Windows RVAs) at Difficulty 0 and stage index 0, which is all a Tier 1 run has in the preview. `t` is the run time in minutes, `MyTime.difficultyTimer`: it counts unpaused play and a boss kill does not move it. `s` is the time in the final swarm in minutes, `MyTime.finalSwarmTimer`, and 0 before it.
+
+| Stat | Value | Native source |
+| --- | --- | --- |
+| Health, fixed at spawn | `base * 0.8 * (1 + 0.1t + (4^s - 1))` | `EnemyStats.GetHp` 0x41B5E0, `RunConfig.GetEnemyHp` 0x481230, `CombatScaling.GetHpMultiplierAddition` 0x46F6B0 |
+| Damage, read at each hit | `base * 0.75 * (1 + 0.028t + (2^s - 1))` | `EnemyStats.GetDamage` 0x41B290, tier factor 0x4811C0, time term 0x46F320 |
+| Speed, refreshed while the enemy lives | `base * 0.85 * (1 + 0.025t + min(0.5 * (4^s - 1), 20))` | `EnemyStats.GetSpeed` 0x41BC50, tier factor 0x4812A0, time term 0x46FAB0 |
+| Speed cap | 90 units a second. After 12 minutes of final swarm it rises by 6 a minute, up to 250. | `GetMaxSpeed` 0x41BA70, `EnemyStats` static constructor 0x41BFE0 |
+| Elite | Health times 10, damage times 1.5 | `GetHp`, `GetDamage` |
+| Timeline miniboss | Health times 3 for the first event and 9 for the second (then 20 and 40) | `Enemy.InitEnemy` 0x4ADB20, `SetSummonerMiniboss` 0x4B02B0 |
+| Boss Curse | Health of the stage boss and minibosses times `1 + 0.16 * curses` | `EnemyManager.SpawnBoss` 0x41A200 |
+| Timed and final swarm | Health times 1.3. Speed times 1.2, after the cap. | `SwarmSummoner` 0x489AB0, `SpendCredits` 0x4895F0, `Enemy.GetSpeed` 0x4AD770 |
+| Stage boss | No factor of its own at stage index 0. The 2.5 and 5 belong to stage indexes 1 and 2. | `GetHp` |
+
+The rates are set in the `CombatScaling` static constructor (0x4700F0). The preview rounds health up to a whole point. The PC keeps the fraction, but whole-point hits need the same number of hits either way.
+
+The Tier 1 stage boss also walks at its own PC speed (7.0 before scaling) rather than the graybox enemy speed, and the final swarm's ghosts at theirs.
+
+#### Scaling compared with the PC
+
+A harness-loaded custom Forest level (`load levels/example-forest.mblevel.json --map 1 --tier 0 --seed 1`, Tony McZoom) ran on the pinned build with a throwaway profile. The player was protected, the clock was sped up and single enemies were spawned by command, so these runs are assisted.
+
+One run from 0:02 to 11:02 recorded the maximum health and spawn time of 1,398 enemies:
+
+| Group | Largest difference from the formula |
+| --- | --- |
+| Plain enemies, 595 of 600 | 0.01% |
+| Elites | 0.0025% |
+| Timed-swarm enemies | 0.0002% |
+| Final-swarm enemies, to 1:02 into it | 0.18% |
+| Minibosses at 3:00 (780.0) and 8:00 (3,240.2) | 0.01% |
+
+The other five plain enemies are the GoldenSkeleton and XpSkeleton, whose health is 30 plus the player's level.
+
+Health and speed of single enemies were read a few seconds after the spawn, so the check is whether the run time each value implies fits the HUD clock at the reading:
+
+| Enemy | HUD clock | Health, implied spawn | Speed, implied reading |
+| --- | --- | --- | --- |
+| GoblinTank | 8:23 | 58.726, 8:21 | 5.139, 8:22 |
+| Stage boss | 3:13 | 8,795.6, 2:13 | 6.411, 3:06 |
+| Stage boss | 8:45 | 13,420.1, 8:38 | 7.251, 8:45 |
+
+The first stage boss reading ran on a sped-up clock, which explains its longer gap.
+
+Contact damage was taken from the player's health, which the harness reads as an integer, so a hit shows as the formula rounded up:
+
+| Enemy | HUD clock | PC | Formula |
+| --- | --- | ---: | ---: |
+| GoblinTank | 0:22 | 23 | 22.7 |
+| GoblinTank | 9:16 | 29 | 28.3 |
+| Stage boss | 0:30 | 31 | 30.4 |
+| Stage boss | 9:29 | 38 | 38.0 |
+
+Not read live: Goblin contact damage (no Goblin landed a hit), elite damage, the Boss Curse factor, the 90 speed cap and its rise, and the third and fourth miniboss factors, which a Tier 1 run does not reach. These rest on the native code alone.
+
+#### Scaling in Vita3K
+
+A `COMBAT_HARNESS=ON` build in patched Vita3K (scratch profile, graybox, Sir Oofie, seed 1, timescale 4) played Forest Tier 1 through the stage boss. The run was assisted: the harness made the player invulnerable, moved it in circles to collect XP, took the first upgrade of every level-up, placed two GoblinTanks and summoned the boss. Ordinary weapon hits did all the damage.
+
+- GoblinTank: 22.8 damage and speed 4.30 at 0:22, then 49 health, 25.7 damage and speed 4.79 at 5:03.
+- The boss spawned at 5:33 with 11,202 health, 34.7 damage and speed 6.79. It died at 10:53, 52 seconds into the final swarm, when it dealt more than 61.
+- The run reached level 38 with Sword 12 and Firestaff 8, and left its gold, chests and altars unused.
+
+With no upgrades taken, the same boss still had about 7,800 health two minutes into the final swarm. The protected player means neither run shows whether a real player survives the fight. Nothing was tuned for it.
 
 ### Graveyard enemy pool
 
@@ -473,9 +542,9 @@ Health and damage for these fights are in PC units, covered next.
 
 ### Health and damage units
 
-The preview counts health, shield and damage in PC points. Enemies and bosses spawn with their `EnemyData` health and hit for their `EnemyData` damage, and the weapons deal their catalog damage, so nothing converts between scales at run time. A character starts at full health (Sir Oofie 150, Fox 100, CL4NK 40) with an empty shield.
+The preview counts health, shield and damage in PC points. Outside [Forest Tier 1](#forest-tier-1-enemy-scaling), enemies and bosses spawn with their `EnemyData` health and hit for their `EnemyData` damage. The weapons deal their catalog damage, so nothing converts between scales at run time. A character starts at full health (Sir Oofie 150, Fox 100, CL4NK 40) with an empty shield.
 
-Forest and Desert ordinary enemies come from their [pools](#ordinary-enemy-spawning), Graveyard its own [enemy pool](#graveyard-enemy-pool), and the final swarm the ghost kinds at their base health. The Graveyard overtime ghost is `GhostInvincible` (`EEnemy` 48, which the pinned build's crypt overtime spawns), whose table damage is 2,147,483,647: a touch kills unless evasion or a shield stops it.
+Forest and Desert ordinary enemies come from their [pools](#ordinary-enemy-spawning), Graveyard its own [enemy pool](#graveyard-enemy-pool), and the final swarm the ghost kinds, at their base health outside Forest Tier 1. The Graveyard overtime ghost is `GhostInvincible` (`EEnemy` 48, which the pinned build's crypt overtime spawns), whose table damage is 2,147,483,647: a touch kills unless evasion or a shield stops it.
 
 Contact damage follows the pinned build's cadence. The timers count 60 Hz ticks, and they stop with the run while a menu is open.
 
@@ -489,7 +558,7 @@ The block is longer in play than its constant because the PC restores the collis
 
 The pinned build also pushes the player away on each damaging hit, which the preview does not do, so a crowd stays on the preview's player longer. Forest-only, combat, profile and benchmark builds keep one contact hit a second for the whole player.
 
-A run in patched Vita3K (scratch profile, `COMBAT_HARNESS=ON` build, graybox) left Sir Oofie standing on the Forest start while the goblins closed in: health first fell by two hits 15 ticks apart, and the run ended in defeat at tick 895. The cadence has not been run on a physical console.
+Before the Tier 1 scaling, a run in patched Vita3K (scratch profile, `COMBAT_HARNESS=ON` build, graybox) left Sir Oofie standing on the Forest start while the goblins closed in: health first fell by two hits 15 ticks apart, and the run ended in defeat at tick 895. The cadence has not been run on a physical console.
 
 ### Defensive stats
 
@@ -779,7 +848,7 @@ The other shrines pay when Square is pressed beside one, and each pays once. Eac
 | Moai | all | 2.8 or 3.5 (Graveyard 4.7 or 5.6) | One of two items | Applied |
 | Balance | Graveyard | 4.7 or 5.6 | One of two Rare trades: one stat doubled, another halved | Applied |
 | Cursed | all | 0 or 2.8 (Graveyard 0 or 4.7) | One more stage boss | Forest and Desert only |
-| Challenge | all | 2.8 or 3.5 (Graveyard 4.7 or 5.6) | A free chest after a wave of enemies, half of the time elites | Missing: elite stats and the shrine's own credit-card summoner |
+| Challenge | all | 2.8 or 3.5 (Graveyard 4.7 or 5.6) | A free chest after a wave of enemies, half of the time elites | Missing: the challenge health factors (7, or 15 for elites) and the shrine's own credit-card summoner |
 | Greed | all | 8 (Graveyard 12) | 5% Difficulty, and gold of a tenth of the chest price or at least 25 | Missing: Difficulty |
 
 Where two figures are given, the first is after more than two finished runs and the second is up to then, when the Cursed shrine is not in the draw. Shady Guy is one of the prefabs too and takes the same share as each of these; it is not a shrine and the preview does not have it. A draw of a shrine the preview cannot place leaves nothing, so the others keep their stock numbers.
@@ -793,8 +862,8 @@ Shrines sit at random reachable spots by the charge shrines' placement rule, and
 
 ### Not scaled
 
-- Enemy health and damage take no tier, stage, elapsed-time or Difficulty multiplier, and bosses take no boss or final-boss multiplier.
-- The Forest Stage 1 and Stage 2 bosses walk at the graybox enemy speed, not their PC speed.
+- Only [Forest Tier 1](#forest-tier-1-enemy-scaling) scales enemies. In Forest Tiers 2 and 3, Desert and Graveyard, enemy health, damage and speed take no tier, stage, elapsed-time or Difficulty multiplier, and bosses take no boss or final-boss multiplier.
+- In Forest Tiers 2 and 3 the Stage 1 and Stage 2 bosses walk at the graybox enemy speed, not their PC speed.
 - Of the items, only the [35 a fresh save can use](#items) are applied. Passives of characters the preview cannot play are absent. Overheal, damage reduction and Aegis are absent.
 - Knockback resistance takes no time or Difficulty addition.
 - Contact timing is the preview's, as above.
