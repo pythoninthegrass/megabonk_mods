@@ -50,7 +50,7 @@ The catalog does not provide these, so they stay in the C sources:
 
 - Starting weapon per character, player base stats, rarity multipliers, level and slot limits, and the 1.75 purchase multiplier.
 - The speed modifiers of the four grave ghosts, which come from the PC scene.
-- The Graveyard crypt, lamp and lava values, the 1.5 credit budget, and the quest claim silver.
+- The Graveyard crypt, lamp and lava values, the summoner constants in [ordinary enemy spawning](#ordinary-enemy-spawning), and the quest claim silver.
 - Graybox tuning such as the preview's Stage 1 and Stage 2 boss health, sizes and ranges.
 - The pot counts, reward odds and luck gain, the Luck Tome drop chance and the Chaos Tome's 1.4 multiplier.
 - The XP curve constants, the crit tiers, the knockback constants and each weapon's `WeaponAttack.projectileSizeMultiplier`, which the export does not hold.
@@ -89,11 +89,11 @@ The preview differs from the PC in these ways:
 
 Left and right browse Sir Oofie, Fox and CL4NK. Up and down browse tiers. Tier 1 and the two starters are available on a fresh profile. A locked tier or unowned character cannot start a run, and the screen says what an unowned character still needs.
 
-L and R (Q and R on the desktop build) switch between the Forest, Desert and Graveyard maps. Desert is a graybox of [the stock heightmap terrain](#the-desert-terrain-in-the-preview) with a Mummy and Scorpion pool and a sand palette, which each map takes from `map_palette`. It opens once the Desert quest is complete, and Desert Tier 2 and Tier 3 each need the previous Desert tier cleared. A locked map, tier or character cannot start a run, and the screen marks the selection `locked`. Graveyard opens once the Graveyard quest is complete. Builds made with `COMBAT_HARNESS=ON` are development builds: every map and tier is selectable and starts without an unlock, and CL4NK starts without being owned; level-up offers still hold only [owned content](#unlocks). A Desert clear saves its own tier flag and does not set a Forest flag or the CL4NK quest; a defeat before the boss saves no flag. The HUD prefixes the stage counter with `D` on Desert runs, and the end screen names the map.
+L and R (Q and R on the desktop build) switch between the Forest, Desert and Graveyard maps. Desert is a graybox of [the stock heightmap terrain](#the-desert-terrain-in-the-preview) with a Mummy and Scorpion [pool](#ordinary-enemy-spawning) and a sand palette, which each map takes from `map_palette`. It opens once the Desert quest is complete, and Desert Tier 2 and Tier 3 each need the previous Desert tier cleared. A locked map, tier or character cannot start a run, and the screen marks the selection `locked`. Graveyard opens once the Graveyard quest is complete. Builds made with `COMBAT_HARNESS=ON` are development builds: every map and tier is selectable and starts without an unlock, and CL4NK starts without being owned; level-up offers still hold only [owned content](#unlocks). A Desert clear saves its own tier flag and does not set a Forest flag or the CL4NK quest; a defeat before the boss saves no flag. The HUD prefixes the stage counter with `D` on Desert runs, and the end screen names the map.
 
 Desert Tier 2, Stage 1 holds a five-step grave chain, and Graveyard holds four coffins. Each encounter needs Square (E) beside it, and only one grave or coffin fight runs at a time. The pinned build's scene objects are the reference: four `InteractableDesertGrave` ghosts (Ghost, GhostGreater, GhostPurple, GhostRed) chained by `nextShrine` to an `InteractableSkeletonKingStatue` whose enemy carries Calcium's Dad's stats. The preview runs them in that order, and a spawn-time check found them present for a non-Calcium character, so the chain does not depend on the character. The statue's death handler calls the achievement unlock, and the preview sets `grave_boss_defeated` there, which completes the Graveyard quest. The achievement name in that call is `a_graveyard`, read from the pinned build's string-literal table through the call's literal slot (measured), so the Graveyard unlock is a statue kill with no character check.
 
-Graveyard is one 16-minute stage. Ghosts spawn first, then ordinary cards are drawn every 60 s from the [Graveyard enemy pool](#graveyard-enemy-pool). Four timed swarms spawn alongside the ordinary stream on the outdoor map. The preview starts in a Normal crypt. Follow the corridor through three graybox rooms to the green door and press Square (E) to leave. Outside, each of the four coffins starts a fight. The first through fourth fights use GhostGrave1 through GhostGrave4 in activation order. Each defeated miniboss grants one key. The outdoor DungeonDoor refuses entry until all four are held. In the boss crypt, pass the floor marker to start the hidden timer, then take the green exit to the Ghost King room. Stand by the four lamps to remove the boss's shields. The victory exit opens immediately when the boss dies. The kill writes `GRAVEYARD_CLEAR` and leaving records a completed run. A defeat before the kill saves no clear.
+Graveyard is one 16-minute stage. Ghosts spawn first, then a new kind is drawn every 60 s from the [Graveyard enemy pool](#graveyard-enemy-pool) and [bought with credits](#ordinary-enemy-spawning). Four timed swarms spawn alongside the ordinary stream on the outdoor map. The preview starts in a Normal crypt. Follow the corridor through three graybox rooms to the green door and press Square (E) to leave. Outside, each of the four coffins starts a fight. The first through fourth fights use GhostGrave1 through GhostGrave4 in activation order. Each defeated miniboss grants one key. The outdoor DungeonDoor refuses entry until all four are held. In the boss crypt, pass the floor marker to start the hidden timer, then take the green exit to the Ghost King room. Stand by the four lamps to remove the boss's shields. The victory exit opens immediately when the boss dies. The kill writes `GRAVEYARD_CLEAR` and leaving records a completed run. A defeat before the kill saves no clear.
 
 The stock route, read from native code on the pinned build (measured unless marked): the stage generator builds a Normal crypt dungeon at map generation and starts the run inside it, and leaving it through an `InteractableCryptLeave` returns to the map and shows the key objective. The four coffin keys (`EItem` 81) are counted by `InteractableCrypt`; with at least four, interacting with the `DungeonDoor` starts a timed boss-type dungeon, and leaving that dungeon through its `InteractableCryptLeave` activates the `GraveyardBossRoom` and teleports the player into it. The boss room spawns `GhostKingData` through `EnemyManager.SpawnBoss` once its spawn time passes. Its four `BossLamp` objects each add one to a lit count when a player charges them and take one away when one goes out on its own; the boss's armor is 0.99, 0.95, 0.80, 0.60 and 0.0 for 0 to 4 lit lamps, and the shield display shows the unlit count. Damage from a named source other than the lamps sets `hasUsedDamageOtherThanLamps`. The boss spawns 3.0 s after the room activates (`spawnBossAtTime` is the clock plus 3.0, measured; live, the boss was present between 3.0 and 3.6 s after the leave interaction returned). A boss death calls `BossFightOver` (measured): it kills every remaining enemy, opens the leave door at once, starts the room's light fade 0.25 s after the kill (4.0 s long) and opens the metal gate 3.0 s after the kill (`openGateDelay`). `bossDeadGracePeriod` (10.0) is set in the constructor and read nowhere in the class, so it has no effect.
 
@@ -266,7 +266,7 @@ A run raises an event when something that can complete a quest happens, and `que
 | `a_gamerGoggles` | A stage boss dies | Health at 10% or less |
 | `a_heroSword` | A stage boss dies | No items held and no charge shrine completed this run; the preview has no powerup pickups |
 | `a_bossBuster` | Any stage boss dies | 30 seconds or less since it was summoned |
-| `a_tacticalGlasses` | A timeline miniboss dies | 25 seconds or less since it spawned; the preview spawns these on Desert and Graveyard only |
+| `a_tacticalGlasses` | A timeline miniboss dies | 25 seconds or less since it spawned; the preview spawns these on every map |
 | `a_aura` | Each second | More than 2 minutes since the last damage in this run |
 | `a_ghost`, `a_bob`, `a_soulHarvester` | Each second | Final swarm lasted 1, 2 or 6 minutes |
 | `a_suckyMagnet` | A charge shrine completes | As many completed this run as have spawned this run |
@@ -342,11 +342,90 @@ The pinned build writes completions when the game next pauses (stat counters at 
 
 `task vita:offline:desktop` exercises the pause panel, quitting, the menu gates, boss and portal events, the quest and unlock screens (claim, purchase, shop refund and a failed save), the silver wait across runs and menus, and reloading progression beside a seeded Forest-only save. It runs `test_desktop --sprite` with the SDL dummy video and software renderer. That mode renders an embedded 2x2 fixture through `MEGABONK_SPRITE` on a raised Forest cell and checks each texel quadrant and the graybox fallback. Runs seed from the clock and any hit on the player can be evaded, so the fixture sets `defense_rng` to a state that rolls 0.999 before each step that must kill the player. The manifest fixture renders distinct synthetic PNGs for each mapped slot and checks graybox rendering when a slot is absent or its file is missing, corrupt, or fully transparent. `uv run pytest tests/test_vita_offline_play.py` checks the preview weapons, Stage 2 carry-over and, in `test_unlocks.c`, the price and state of each category, one-time claims and tome offers. Its `test_shop.c` checks every shop price, gate, cap and refund, the charge counts, the silver rate, persistence across a reload and loading records written before the shop existed. `test_offline_levelup.c` checks the [level-up action](#level-up-actions) prices, charges, rerolls, skips, banishes and an emptied pool, and `task vita:offline:desktop` presses the buttons with the controller mapping. A controller run in patched Vita3K on a scratch profile with a written save bought Silver Gain, Refresh, Weapon Slots and Tome Slots, refunded Refresh, and after a relaunch showed the same levels and silver, refunded and rebought a weapon slot and started a run. A controller run in patched Vita3K on a scratch profile, starting from a written save with `a_clank` completed and 12 silver, claimed the quest, bought CL4NK, and after a relaunch still showed both and started a CL4NK run. `uv run pytest tests/test_vita_offline_save.py` checks the [save record](#the-save-record): round trip across a relaunch, migration from `MFR1` and `MFR2` bytes, truncated, corrupt and interrupted writes, and records from a newer format. Fox's Firestaff starting weapon still comes from the catalog's wiki table and has not been confirmed against the shipped player. Additional maps, characters, quests, full item and weapon interactions, and audio remain open.
 
+### Ordinary enemy spawning
+
+Ordinary enemies are bought with credits, as on the PC. `vita/combat/spawning.c` holds the rules; Forest-only, combat, profile and benchmark builds and the title screen keep the older steady spawn. Everything in the table was read from native code of the pinned build (Steam build 21750826, Windows RVAs). `t` is the stage clock in seconds and `stage` the zero-based stage index.
+
+| Rule | Value | Native source |
+| --- | --- | --- |
+| Multiplier | `m = 1 + 0.7 * Difficulty + 0.4 * stage`. The tier is not part of it. | `BaseSummoner.GetMultiplier` 0x46CD20, `CombatScaling.GetStageMultiplier` 0x46FF00 |
+| Credits per second | `EnemyAmountMultiplier * (1 + 0.5 * t / 60) * m`, times 0.25 while the summoner's own live enemies are at or above the target | `GetBaseCreditsPerSecond` 0x486210 and its uncapped form 0x486180 |
+| Target count | `round((5 + 200 * min(t / 600, 1)) * EnemyAmountMultiplier * m)`, half to even. 600 is `MapData.stageDuration` on every map, whatever the stage's own length. | `GetNumTargetEnemies` 0x4862E0 |
+| Payment | One lump each second, none while the live limit is reached. A stage starts with 0 credits, so it opens without enemies. | `BaseSummoner.Tick` 0x46D990 |
+| Summon interval | `2 * clamp(1 - 0.5 * Difficulty, 0.1, 2)` seconds | `StageSummoner` 0x4864B0 |
+| Spending | Buys cards until the credits are 0 or nothing is affordable, at most 200 a cycle and 500 a second. Credits are spent even when no place is found. | `BaseSummoner.SpendCredits` 0x46D740 |
+| Cards | Each active kind has a normal card (weight 1) and an elite card (twice the cost, weight 0.04 times `EliteSpawnIncrease`). One is drawn by weight among the affordable cards. | `GenerateCards` 0x46C7D0, `EnemyCard` 0x470C90, `GetRandomCard` 0x46CDD0 |
+| Free elites | Any spawn turns elite with chance 0.006, except a kind that cannot be elite (Ghostham) | `Enemy.InitEnemy` 0x4ADB20, `EnemyStats.GetEliteChance` 0x41B440 |
+| New kind | Every 60 s, one kind is drawn evenly from the pool and leaves it. It must cost no more than two seconds of credits and its time gate must be strictly under `t`. A draw that falls on a miniboss or swarm is lost. | `AddEnemyToPoolAndPickNewCard` 0x485DB0, `SummonerController.TickTimeline` 0x4883F0, `TryAddNewEnemyCard` 0x488A60 |
+| Wave | A newly drawn kind is the only one bought for 30 s | `TryAddNewEnemyCard` 0x488A60 |
+| Miniboss event | Ordinary summoning runs at a quarter of its pace for 20 s | `SummonerController.EventMiniboss` 0x487240 |
+| Timed swarm | Ordinary summoning stops for the event's length. The swarm spends every 0.5 s and earns `(240 + 65 * stage) * cost * 0.05 * m` a second, until one second before the event ends. That is 12 Goblins a second on Stage 1. | `EventSwarm` 0x4878D0, `SwarmSummoner` 0x4895E0, 0x489420 |
+| Stage boss | Its death stops all summoners | `SummonerController.OnBossDied` |
+
+The preview has no Difficulty, EnemyAmountMultiplier or EliteSpawnIncrease stat, so these stay at the PC defaults of 0, 1 and 1 (`PlayerStatsNew.GetBaseValue` 0x445920). Forest Stage 1 has minibosses at 3:00 and 8:00, a Goblin swarm at 4:00 and a GoblinStrong swarm at 7:00, so its new kinds arrive at 1:00, 2:00, 5:00, 6:00 and 9:00.
+
+The pool is every kind whose `maps` flags include the map and whose `minStage` is at most the stage index, less the start card. The Forest pool, with Goblin as the start card, comes from the generated catalog constants:
+
+| Enemy | Cost | From (s) | HP | Damage | Speed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Goblin, start card | 1 | 0 | 7 | 15 | 5 |
+| GoblinStrong | 1.25 | 0 | 15 | 25 | 5.5 |
+| Slime | 0.75 | 0 | 6 | 8 | 6.5 |
+| Bee | 1 | 0 | 10 | 15 | 6.5 |
+| BoomerSpider | 1.5 | 0 | 18 | 30 | 6 |
+| Ghoul | 1 | 0 | 9 | 12 | 9 |
+| Skeleton | 1 | 0 | 20 | 20 | 5.5 |
+| ArmoredSkeleton | 1.5 | 90 | 30 | 25 | 4 |
+| Golem | 1.5 | 90 | 20 | 20 | 5 |
+| GoblinTank | 2 | 180 | 40 | 30 | 5 |
+| MinibossGolem, MinibossPig | 40 | 0 | 250 | 40 | 6 |
+
+The 40-credit minibosses are in the pool but never affordable, so only their events spawn them.
+
+#### Differences from the PC spawner
+
+- The live limit is 240, the preview's enemy capacity. The PC allows 550 (0x419D60).
+- Elites are marked and cost double, but have normal stats and no distinct look. The PC's swarm enemies also have 1.3 times the health and 1.2 times the speed, which the preview leaves out.
+- The Desert pool holds only Mummy, the start card, and Scorpion, so Scorpion always arrives at 1:00. ArmoredSkeletonDusty, CactusShooter, MummyAncient, MummyTank, ScorpionMedium, SkeletonDusty, Tumblebone and Wisp are missing, and so are the Desert's timed swarms. Desert enemies keep the preview's own movement speed.
+- A third PC summoner (`SpecialSkeletonSummoner`) places one GoldenSkeleton or XpSkeleton every 100 s on every map. The preview has neither.
+- Enemies appear by the preview's own placement rule. Where the PC places them has not been compared.
+- The new kinds only walk to the player and deal contact damage. MinibossGolem lacks `StoneAttackClose` and `StoneAttackContinous`; MinibossPig lacks `SphereSlam`, `PigMudSplash` and `PigMudSplashPredictive`. The ordinary Forest kinds have no entry in `EnemyData.specialAttacks`. Whether BoomerSpider explodes through other code has not been checked. The Bee flies on the PC and walks here.
+
+#### Comparison with a PC run
+
+Both games played Forest Tier 1 Stage 1 from 0:00 to 10:00 with an idle, harness-protected player, so both runs are assisted. The PC run was a harness-loaded custom Forest level with Tony McZoom (`load levels/example-forest.mblevel.json --seed 1`) on the pinned build; its timer and kill count come from the HUD and its alive count from the mod's performance log. `query-objects Enemy` also returns dead enemies waiting in the object pool, so it cannot count live ones. The preview ran in patched Vita3K (scratch profile, `COMBAT_HARNESS=ON` build, Sir Oofie, graybox, seed 1, timescale 4).
+
+Live counts depend mostly on how fast the player kills: the idle PC player killed slowly and the crowd grew past the target count and close to the PC's 550 limit, while the Sword kept the preview's crowd small. The total spawned (kills plus alive) is the better check. The replay column runs the preview's spawning code on the host with the PC run's drawn kinds, alive counts and 550 limit, as the mean of 60 seeds.
+
+| Stage clock | PC alive | PC spawned | Replay spawned | Vita alive |
+| --- | ---: | ---: | ---: | ---: |
+| 1:00 | 8 | not recorded | | 5 |
+| 2:00 | 13 | not recorded | | 9 |
+| 3:02 | 45 | 265 | 274 | 12 |
+| 4:30, end of the Goblin swarm | 298 | 688 | 704 | 45 |
+| 5:30 | 308 | 778 | 804 | 18 |
+| 6:30 | 309 | 823 | 845 | 16 |
+| 7:30, end of the GoblinStrong swarm | 533 | 1,177 | 1,201 | 57 |
+| 9:00 | 443 | 1,284 | 1,315 | 29 |
+| 9:58 | 335 | 1,513 | 1,479 | 18 |
+
+The replay stays within 4% of the PC. Both runs opened with Goblins only and had a miniboss at 3:00 and 8:00, a Goblin swarm at 4:00 and a GoblinStrong swarm at 7:00. New kinds arrived at the same five times:
+
+| Draw | PC | Vita |
+| --- | --- | --- |
+| 1:00 | BoomerSpider | Skeleton |
+| 2:00 | Ghoul | ArmoredSkeleton |
+| 5:00 | Skeleton | Slime |
+| 6:00 | GoblinTank | GoblinTank |
+| 9:00 | ArmoredSkeleton | BoomerSpider |
+
+The Vita run had no burst outside the swarms and no stall: enemies were alive in each of its 150 samples, at most 5.2 stage seconds apart, and the count peaked at 57. A player who kills as slowly as the PC's would reach the preview's 240 limit during the first swarm. The PC also showed the special skeletons, an XpSkeleton by 1:43 and a GoldenSkeleton by 3:30.
+
 ### Graveyard enemy pool
 
 A harness custom-level run and a stock menu-started Graveyard Tier 1 run use the same pool, and neither is Ghost only. Measured live on the pinned build (Steam build 21750826, offline, original DLL): both runs read `MapController.currentStage` as `StageGraveyard` with `startEnemies` [16] (Ghost), `checkNewEnemyInterval` 60 and `stageTime` 960, in the crypt and after leaving it, and the harness load only picks `mapData.stages[stageIndex]` without touching the timeline or the pool. The stock run was started through the game's own character and map screens (Graveyard Tier 1 on a profile that already had it unlocked; the run reports no loaded custom level), then the first crypt was left with `interact --type InteractableCryptLeave --force`. `kill-enemies` names every enemy `Enemy1(Clone)`; the kind is `Enemy.enemyData.enemyName`, read with `query-objects Enemy --fields enemyData --depth 2`.
 
-The pool rule (measured from native code, `StageSummoner` constructor 0x486830, `AddEnemyToPoolAndPickNewCard` 0x485DB0, `SummonerController.TryAddNewEnemyCard` 0x488A60): the summoner's pool is every `EnemyData` whose `maps` flags include the current map and whose `minStage` is at most the stage index, plus the timeline's `startEnemies`. Each 60 s card draw keeps the pool entries whose `creditCost` fits the summoner's credit budget and whose `canSpawnAfterTime` is below the stage clock, and picks one at random. The comparison clock is the same float `TickTimeline` compares with `stageTime`, so `canSpawnAfterTime` is in seconds of stage time. How the credit budget is computed was not read; cost 1 entries were always eligible in the samples.
+The pool rule (measured from native code, `StageSummoner` constructor 0x486830, `AddEnemyToPoolAndPickNewCard` 0x485DB0, `SummonerController.TryAddNewEnemyCard` 0x488A60): the summoner's pool is every `EnemyData` whose `maps` flags include the current map and whose `minStage` is at most the stage index, plus the timeline's `startEnemies`. Each 60 s card draw keeps the pool entries whose `creditCost` fits the summoner's credit budget and whose `canSpawnAfterTime` is below the stage clock, and picks one at random. The comparison clock is the same float `TickTimeline` compares with `stageTime`, so `canSpawnAfterTime` is in seconds of stage time. The budget and the full draw rule are in [ordinary enemy spawning](#ordinary-enemy-spawning).
 
 | Enemy (EEnemy) | `maps` | `creditCost` | `canSpawnAfterTime` (s) | `hp` | `speed` |
 | --- | --- | --- | --- | --- | --- |
@@ -361,17 +440,17 @@ The pool rule (measured from native code, `StageSummoner` constructor 0x486830, 
 | GhostRed (39) | 8 | 1.5 | 720 | 100 | 10 |
 | Miniboss_Ghostham (49), Miniboss_SkeletonKing (50) | 8 | 40 | 0 | 320 | 6.5 and 8 |
 
-`maps` 9 is Forest and Graveyard together. All values are live `EnemyData` reads (measured). `SkeletonGold` and `SkeletonXp` have `maps` 0 and `minStage` -1, so they are not in the pool; they appeared once each (a Gold in the harness run, an Xp in the stock run) from another summoner path that was not read.
+`maps` 9 is Forest and Graveyard together. All values are live `EnemyData` reads (measured). `SkeletonGold` and `SkeletonXp` have `maps` 0 and `minStage` -1, so they are not in the pool; they appeared once each (a Gold in the harness run, an Xp in the stock run) from the [special skeleton summoner](#ordinary-enemy-spawning).
 
 Observed kinds (live `Enemy.enemyData`, 14 to 16 s apart; the run clock is anchored by HUD frames, and clock times between anchors are estimated by interpolation, with level-up pauses making the rate uneven). Stock run: Ghost only from the start to about 1:20 on the run clock (up to 14 alive), Zombie joined at about 1:30 (Ghost 6, Zombie 8), then Ghost and Zombie mixed, SkeletonArmored from about 2:20 (after its 90 s gate), and by 3:18 the live set was Ghost 18, SkeletonArmored 13, Zombie 8. Harness run: Ghost only for the first samples, then Head (11 of 13 alive) in place of Zombie. The random first draw therefore differs between runs; the drawn kinds are from the table either way. The earlier report of zombies and skeletons with no ghost was not reproduced: Ghost was present in every sample of both runs until the pool had drawn other kinds, and it stayed present in the stock run through minute 3. Evidence is in the ignored `.tools/evidence/graveyard-pool/`.
 
 The timeline's events, read live from the stock run's `StageData` (matching the recorded copy, whose JSON stored only the list type name): miniboss events at minutes 3, 7, 10 and 13 draw from `minibosses` [50, 49] (Calcium's Dad, Ghostham); swarm events last 30 s each and carry one kind, Ghost at minute 4, GreaterGhost at 8, GhostPurple at 11 and GhostRed at 14.
 
-The Vita preview starts with the Ghost card and draws one eligible ordinary card at each 60-second mark until the stage ends. It uses a separate seeded random stream for the draws. Drawn kinds remain active, and a repeat draw leaves the roster as it was. Ordinary spawns rotate through the active kinds at the preview's existing pace. The budget is approximated as a fixed 1.5 credits. It admits every measured cost-1 and cost-1.5 entry once its time gate opens and excludes cost-40 minibosses. The PC budget formula, higher-tier pool behavior, and the source of special SkeletonGold and SkeletonXp spawns remain unknown.
+The Vita preview starts with the Ghost card and follows the [shared spawn rules](#ordinary-enemy-spawning) outdoors. The Normal crypt earns no credits on the PC; the preview keeps 20 opening enemies there and adds one a second up to 60 alive, rotating through the kinds drawn so far.
 
 Ordinary and timed swarm enemies use the table's health, damage and movement speed. Movement divides shipped speed by 2.9 PC units per world unit and 60 ticks per second. The five ordinary enemy sizes use the [fixed-camera Graveyard height measurements](#actor-scale). All five accept local sprite overrides under `enemy.zombie`, `enemy.head`, `enemy.skeleton`, `enemy.ghoul`, and `enemy.skeleton_armored` and have distinct graybox appearances when art is absent.
 
-Each of the four timed swarms adds up to one enemy per second for 30 seconds alongside ordinary spawns, subject to the preview's shared 60-enemy cap. The coffin fights, scripted minibosses and end-of-stage swarm have separate rules.
+Each of the four timed swarms adds one enemy per second for 30 seconds alongside ordinary spawns. The PC pauses ordinary spawning and buys the swarm with credits, as the preview does on Forest. The coffin fights, scripted minibosses and end-of-stage swarm have separate rules.
 
 ### Desert and Graveyard encounter stats
 
@@ -396,7 +475,7 @@ Health and damage for these fights are in PC units, covered next.
 
 The preview counts health, shield and damage in PC points. Enemies and bosses spawn with their `EnemyData` health and hit for their `EnemyData` damage, and the weapons deal their catalog damage, so nothing converts between scales at run time. A character starts at full health (Sir Oofie 150, Fox 100, CL4NK 40) with an empty shield.
 
-Forest ordinary enemies are Goblins (7 HP, 15 damage), with every fourth a GoblinStrong (15 HP, 25 damage). Desert uses Mummies and Scorpions, Graveyard its own [enemy pool](#graveyard-enemy-pool), and the final swarm the ghost kinds at their base health. The Graveyard overtime ghost is `GhostInvincible` (`EEnemy` 48, which the pinned build's crypt overtime spawns), whose table damage is 2,147,483,647: a touch kills unless evasion or a shield stops it.
+Forest and Desert ordinary enemies come from their [pools](#ordinary-enemy-spawning), Graveyard its own [enemy pool](#graveyard-enemy-pool), and the final swarm the ghost kinds at their base health. The Graveyard overtime ghost is `GhostInvincible` (`EEnemy` 48, which the pinned build's crypt overtime spawns), whose table damage is 2,147,483,647: a touch kills unless evasion or a shield stops it.
 
 Contact damage follows the pinned build's cadence. The timers count 60 Hz ticks, and they stop with the run while a menu is open.
 
@@ -700,7 +779,7 @@ The other shrines pay when Square is pressed beside one, and each pays once. Eac
 | Moai | all | 2.8 or 3.5 (Graveyard 4.7 or 5.6) | One of two items | Applied |
 | Balance | Graveyard | 4.7 or 5.6 | One of two Rare trades: one stat doubled, another halved | Applied |
 | Cursed | all | 0 or 2.8 (Graveyard 0 or 4.7) | One more stage boss | Forest and Desert only |
-| Challenge | all | 2.8 or 3.5 (Graveyard 4.7 or 5.6) | A free chest after a wave of enemies, half of the time elites | Missing: elite enemies and the credit-card summoner |
+| Challenge | all | 2.8 or 3.5 (Graveyard 4.7 or 5.6) | A free chest after a wave of enemies, half of the time elites | Missing: elite stats and the shrine's own credit-card summoner |
 | Greed | all | 8 (Graveyard 12) | 5% Difficulty, and gold of a tenth of the chest price or at least 25 | Missing: Difficulty |
 
 Where two figures are given, the first is after more than two finished runs and the second is up to then, when the Cursed shrine is not in the draw. Shady Guy is one of the prefabs too and takes the same share as each of these; it is not a shrine and the preview does not have it. A draw of a shrine the preview cannot place leaves nothing, so the others keep their stock numbers.
@@ -736,6 +815,9 @@ The preview's arena is a generated graybox layout and its boss appears at the po
 
 | Stage | Stage clock | Stage pool |
 | --- | --- | --- |
+| Forest 1 | 3:00, 8:00 | Stone Golem, Pig |
+| Forest 2 | 2:00, 7:00 | Stone Golem, Pig |
+| Forest 3 | 1:30, 5:00 | Stone Golem, Pig |
 | Desert 1 | 3:00, 8:00 | Sand Golem, miniboss Scorpion |
 | Desert 2 | 2:00, 7:00 | Sand Golem, miniboss Scorpion |
 | Desert 3 | 1:30, 5:00 | Sand Golem, miniboss Scorpion |
@@ -935,7 +1017,13 @@ The fixed-view readings put Zombie and Skeleton taller than in the earlier two-e
 | Scorpion (scale 0.85) | about 1.0 tall; width from the mesh, 0.79 (a frame at unmatched depth showed it wider, 1.7, in another pose) | height estimated, width from the mesh | 1.0 tall, 0.79 wide |
 | Ghost (scale 1.0) | 0.58 tall and 1.15 long in the spawn pose; 0.79 tall and 1.27 long in flight (bounding box, matched depth, screen-edge stretch about 1.15 not removed) | measured | 0.68 tall, 1.25 long |
 | Greater, Purple, Red ghost (scales 1.15, 1.3, 1.5) | 0.65 and 0.78 tall at spawn for the first two, a flight frame crops the Red one; lengths in step with the scale | Greater and Purple measured at spawn, Red scaled from the family | 0.78, 0.88, 1.02 tall; 1.4, 1.6, 1.9 long |
-| Stone Golem and Sand Golem (scale 1.2) | 3.3 (Forest) and 3.6 (Desert) | measured | not in the preview |
+| Stone Golem and Sand Golem (scale 1.2) | 3.3 (Forest) and 3.6 (Desert) | measured | Stone Golem 2.74; the Sand Golem keeps the size of the plain enemy |
+| Slime | 0.67 | measured | 0.67 |
+| Bee | 0.75, wings included | estimated, the wings blur the outline | 0.75 |
+| BoomerSpider | 0.86 | measured | 0.86 |
+| Golem | 1.5 | measured | 1.5 |
+| GoblinTank | 1.84 | measured | 1.84 |
+| Pig (`MinibossPig`) | 2.5 | measured | 2.08 |
 | Calcium's Dad (`Miniboss_SkeletonKing`, scale 4) | 4.5 | measured | 3.74 |
 | Ghostham (scale 1.3) | 3.0 | measured | 2.5 |
 | Scorpion miniboss (scale 1.1) | 5.3 with the tail raised, carapace about 2.7 | measured | reuses the preview Scorpion sprite |
@@ -1032,9 +1120,10 @@ The preview keeps only the sprites the current map and character can draw. It re
 | Resident for | Slots |
 | --- | --- |
 | Every map | `enemy.boss`, the four ghosts, `drop.xp`, `projectile.dagger`, `portal.normal`, `portal.final` |
-| Forest only | `enemy.normal`, `deco.tree` |
+| Forest only | `enemy.normal`, `enemy.slime`, `enemy.bee`, `enemy.boomer_spider`, `enemy.golem`, `enemy.goblin_tank`, `enemy.miniboss_golem`, `enemy.miniboss_pig`, `deco.tree` |
+| Forest and Graveyard | `enemy.skeleton`, `enemy.ghoul`, `enemy.skeleton_armored` |
 | Desert only | `enemy.mummy`, `enemy.scorpion`, `surface.desert`, the five `deco.desert_*` slots; `enemy.skeleton_king` is shared with Graveyard |
-| Graveyard only | `enemy.zombie`, `enemy.head`, `enemy.skeleton`, `enemy.ghoul`, `enemy.skeleton_armored`, `enemy.ghostham` |
+| Graveyard only | `enemy.zombie`, `enemy.head`, `enemy.ghostham` |
 | Loadout | the character and, for characters with weapon art, its weapon |
 
 Stage portals and the final arena stay on the same map, so nothing is reloaded. A new run with another character or map releases what no longer applies and loads the rest. The title screen uses the Forest set with Tony. A harness `spawn-enemy` of a kind from another map draws it in graybox. Each swap logs `sprite: N of M resident` with the texture bytes, plus one `sprite: graybox for <slot>` line per missing slot once any sprite has loaded.
@@ -1141,7 +1230,7 @@ TODO: the emulator defect behind the crash is unidentified. Overrunning the comm
    ```
 
 3. **Vita hardware:** Close the title. In molecularShell or VitaShell, create `megabonk` under `ux0:data/` and `art` inside it. Copy the staged contents over the shell's FTP connection or through VitaShell USB storage if it exposes `ux0:`.
-4. Verify that the manifest is directly at `ux0:data/megabonk/art/asset_manifest.json`, and start the title. To see the character, boss, and default ghost sprites in Forest Tier 1, select a character with staged art, summon and defeat Lil Bark at the boss shrine, then survive the grace period until the final swarm. The regular enemies before the swarm use `enemy.normal`.
+4. Verify that the manifest is directly at `ux0:data/megabonk/art/asset_manifest.json`, and start the title. To see the character, boss, and default ghost sprites in Forest Tier 1, select a character with staged art, summon and defeat Lil Bark at the boss shrine, then survive the grace period until the final swarm. Goblins use `enemy.normal`; the other Forest kinds have their own slots.
 
 If the art directory or manifest is absent, or the loader cannot read a `slots` array, the preview runs in graybox. A missing slot, missing or undecodable PNG, fully transparent texture, or failed upload falls back to graybox geometry or HUD text for that slot. Other usable sprites still draw. The boss shrine, weapon attack effects, upgrade and tome text, counters, clock, and interaction prompts keep their existing presentation. Weapon icons are for the HUD.
 
