@@ -35,6 +35,7 @@ def run_fixture(tmp_path, name, *defines):
                     "pots",
                     "spawning",
                     "scaling",
+                    "targeting",
                     "character",
                     "upgrades",
                     "forest",
@@ -182,6 +183,10 @@ def test_offline_ordinary_enemies_are_bought_from_the_pinned_credit_economy(tmp_
     run_fixture(tmp_path, "test_offline_spawning", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined")
 
 
+def test_offline_weapons_pick_targets_with_the_pinned_rule(tmp_path):
+    run_fixture(tmp_path, "test_offline_targeting", "-fsanitize=address,undefined")
+
+
 def test_offline_forest_tier_one_enemies_scale_like_the_pinned_build(tmp_path):
     run_fixture(
         tmp_path,
@@ -251,6 +256,7 @@ def test_harness_commands_run_the_game_rules_and_reject_bad_input_under_sanitize
                     "pots",
                     "spawning",
                     "scaling",
+                    "targeting",
                     "forest_progress",
                 )
             ),
