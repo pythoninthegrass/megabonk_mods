@@ -57,6 +57,25 @@ static void offer_rewards(Combat *game, const CombatShrine *shrine)
     open_reward(game, REWARD_CHARGE, SHRINE_OFFERS);
 }
 
+// CheckSpecialTomes: a random offer value times 1.4, then the level's rarity. The list is the shrines' less Jump Height.
+void shrines_chaos(Combat *game, UpgradeRarity rarity)
+{
+    const UpgradeModifier *stats[POOL_SIZE];
+    unsigned count = 0;
+    for (unsigned i = 0; i < POOL_SIZE; ++i)
+        if (POOL[i].stat != STAT_JUMP_HEIGHT)
+            stats[count++] = &POOL[i];
+    const UpgradeModifier *stat = stats[upgrades_rng_below(&game->shrine_rng, count)];
+    const float luck = upgrades_stat(&game->upgrades, game->character, STAT_LUCK);
+    const UpgradeRarity offered = upgrades_pick_rarity(luck, upgrades_rng_unit(&game->shrine_rng));
+    const float offer = roundf(stat->value * upgrades_rarity_multiplier(offered) * 1000) / 1000;
+    const float value = roundf(offer * 1.4f * upgrades_rarity_multiplier(rarity) * 1000) / 1000;
+    if (stat->type == MODIFY_FLAT)
+        game->upgrades.shrine_flat[stat->stat] += value;
+    else
+        game->upgrades.shrine_addition[stat->stat] += value;
+}
+
 // GetRandomItemsMoai with no Moai luck set: two different items, each rolled at half the player's luck.
 static void offer_items(Combat *game)
 {
@@ -184,6 +203,7 @@ void shrines_tick(Combat *game)
     if (game->phase != COMBAT_PLAY || game->crypt.area != CRYPT_OUTDOOR)
         return;
     combat_place_altars(game);
+    pots_place(game);
     for (unsigned i = 0; i < game->shrine_count; ++i) {
         CombatShrine *shrine = &game->shrines[i];
         if (!shrine->completed) {

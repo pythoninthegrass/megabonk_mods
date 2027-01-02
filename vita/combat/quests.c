@@ -180,6 +180,16 @@ static bool always(const Combat *game)
     return true;
 }
 
+static bool axe_at_ten(const Combat *game)
+{
+    return game->upgrades.level[UPGRADE_AXE] >= 10;
+}
+
+static bool twenty_pots(const Combat *game)
+{
+    return game->pots_broken >= 20;
+}
+
 // Each quest is checked only when the event that can complete it was raised.
 static const struct {
     const char *id;
@@ -216,6 +226,9 @@ static const struct {
     {"a_blackHole", QUEST_EVENT_BUILD, black_hole},
     {"a_megachad", QUEST_EVENT_BUILD, megachad},
     {"a_chonkplate", QUEST_EVENT_BUILD, chonkplate},
+    {"a_durationTome", QUEST_EVENT_BUILD, axe_at_ten},
+    {"a_xpTome", QUEST_EVENT_POT_BROKEN, twenty_pots},
+    {"a_luckTome", QUEST_EVENT_LUCK_PICKUP, always},
 };
 
 static const char *const STAT_NAMES[RUN_STAT_COUNT] = {

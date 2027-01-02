@@ -21,6 +21,8 @@ static void start(ProgressMap map)
 {
     combat_start_slice(&game, 495261, &COMBAT_SIR_OOFIE, map, 0);
     clear_enemies();
+    // No pot answers a press meant for a chest.
+    game.pot_count = 0;
 }
 
 static void kill_one(void)

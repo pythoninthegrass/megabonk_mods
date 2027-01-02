@@ -770,8 +770,14 @@ static void claim_quests_and_buy_clank(CombatView *view)
     CHECK(view->unlock_tab == UNLOCK_TAB_WEAPONS && view->list_row == 0);
     tap(view, SDLK_RIGHT);
     CHECK(view->unlock_tab == UNLOCK_TAB_TOMES);
-    // The last of the fourteen tomes and the footer both fit in the frame.
+    // Fourteen tomes and the footer fit in the frame.
     CHECK(lettered(72, 406, 300, 421) && lettered(72, 464, 400, 482));
+    // The list turns the page, so the cursor bar of the last tome stays on the panel.
+    const unsigned bar = pixel(57, 135);
+    for (unsigned i = 0; i < unlock_count(UNLOCK_TAB_TOMES); ++i)
+        tap(view, SDLK_DOWN);
+    const unsigned last = unlock_count(UNLOCK_TAB_TOMES) - 1;
+    CHECK(view->list_row == last && pixel(57, 135 + (int)(last % UNLOCK_PAGE_ROWS) * 21) == bar);
     tap(view, SDLK_LEFT);
     tap(view, SDLK_LEFT);
     for (unsigned i = 0; i < 4; ++i)
@@ -1669,7 +1675,7 @@ int main(int argc, char **argv)
     tap(&purchased, SDLK_RETURN);
     CHECK(purchased.screen == SCREEN_RUN && game->character == &COMBAT_CL4NK && game->tier == 1);
     CHECK(game->upgrades.locked == (UINT32_C(1) << UPGRADE_TOME_XP | UINT32_C(1) << UPGRADE_REVOLVER |
-                                       UINT32_C(1) << UPGRADE_AXE));
+                                       UINT32_C(1) << UPGRADE_AXE | (uint32_t)0xff << UPGRADE_TOME_ARMOR));
     CHECK(game->upgrades.weapon_slots == 2 && game->weapon_count == 1);
     CHECK(!game->portal_open && !(purchased.progress.unlocks & UNLOCK_DESERT));
     game->player = game->spawner;

@@ -230,6 +230,7 @@ static void initialize(Combat *game)
     game->loot_rng.state = seed ^ 0x6c8e9cf5u;
     game->proc_rng.state = seed ^ 0x9e3779b9u;
     game->shrine_rng.state = seed ^ 0x85ebca6bu;
+    game->pot_rng.state = seed ^ 0x165667b1u;
     game->shield_ready_tick = SHIELD_DELAY_TICKS;
 #endif
 }
@@ -1018,6 +1019,7 @@ static void start_forest_map_with(Combat *game, uint32_t seed, unsigned initial_
 #ifdef COMBAT_OFFLINE
     place_chests(game);
     combat_place_shrines(game);
+    pots_place(game);
 #endif
     for (unsigned i = 0; i < initial_enemies; ++i)
         spawn(game);
@@ -1302,6 +1304,9 @@ static void enter_next_stage(Combat *game)
     ++game->stage;
     game->chest_count = 0;
     game->chests_placed = false;
+    game->pot_count = 0;
+    game->pots_placed = false;
+    game->luck_drop_active = false;
     game->shrine_count = 0;
     game->shrines_placed = false;
     game->altar_count = game->boss_curses = 0;
@@ -1337,6 +1342,9 @@ static void enter_final_arena(Combat *game)
     game->fight_active = false;
     game->chest_count = 0;
     game->chests_placed = false;
+    game->pot_count = 0;
+    game->pots_placed = false;
+    game->luck_drop_active = false;
     game->shrine_count = 0;
     game->shrines_placed = false;
     game->altar_count = game->boss_curses = 0;
@@ -1461,6 +1469,17 @@ static bool chest_spot_is_clear(const Combat *game, CombatVec at)
     return true;
 }
 
+bool combat_open_spot(const Combat *game, UpgradeRng *rng, CombatVec *at)
+{
+    int16_t reach[FOREST_CELLS];
+    if (!game->desert_active)
+        forest_routes(&game->forest, game->forest.start, reach);
+    for (unsigned attempt = 0; attempt < 50; ++attempt)
+        if (random_spot(game, rng, reach, at) && chest_spot_is_clear(game, *at))
+            return true;
+    return false;
+}
+
 // SpawnChests: 46 a stage times the map's multiplier, each free with 5%, at random spots on the preview's own map.
 static void place_chests(Combat *game)
 {
@@ -1562,7 +1581,7 @@ bool combat_within_reach(const Combat *game, CombatVec at, float radius)
     return length_squared(away) + rise * rise <= reach * reach;
 }
 
-static bool in_press_reach(const Combat *game, CombatVec at)
+bool combat_in_press_reach(const Combat *game, CombatVec at)
 {
     return length_squared(subtract(at, game->player)) <= 2.5f * 2.5f &&
            fabsf(surface_at(game, at) - game->player_height) <= 2;
@@ -1573,7 +1592,7 @@ int combat_nearby_altar(const Combat *game)
     if (game->phase != COMBAT_PLAY || game->crypt.area != CRYPT_OUTDOOR)
         return -1;
     for (unsigned i = 0; i < game->altar_count; ++i)
-        if (!game->altars[i].used && in_press_reach(game, game->altars[i].position))
+        if (!game->altars[i].used && combat_in_press_reach(game, game->altars[i].position))
             return (int)i;
     return -1;
 }
@@ -1583,7 +1602,7 @@ int combat_nearby_chest(const Combat *game)
     if (game->phase != COMBAT_PLAY || game->crypt.area != CRYPT_OUTDOOR)
         return -1;
     for (unsigned i = 0; i < game->chest_count; ++i) {
-        if (!game->chests[i].opened && in_press_reach(game, game->chests[i].position))
+        if (!game->chests[i].opened && combat_in_press_reach(game, game->chests[i].position))
             return (int)i;
     }
     return -1;
@@ -1715,7 +1734,7 @@ static void drop_xp(Combat *game, CombatVec position)
 #endif
 }
 
-static void gain_xp(Combat *game, int amount)
+void combat_gain_xp(Combat *game, int amount)
 {
 #ifdef COMBAT_OFFLINE
     amount += game->xp_banked;
@@ -1748,7 +1767,7 @@ static void collect_xp(Combat *game)
         CombatDrop *drop = &game->drops[i];
         if (drop->active && length_squared(subtract(drop->position, game->player)) < game->pickup_radius_squared) {
             drop->active = false;
-            gain_xp(game, 1);
+            combat_gain_xp(game, 1);
             open_menu_if_due(game);
             if (game->phase != COMBAT_PLAY)
                 return;
@@ -1775,7 +1794,7 @@ void combat_collect_all_xp(Combat *game)
             ++amount;
         }
     }
-    gain_xp(game, amount);
+    combat_gain_xp(game, amount);
     open_menu_if_due(game);
 }
 
@@ -1833,6 +1852,7 @@ void combat_hit_enemy(Combat *game, unsigned target, unsigned damage)
     game->gold += upgrades_stat(&game->upgrades, game->character, STAT_GOLD);
     count_kill(game, enemy->kind, source, weapon);
     triggers_killed(game, target);
+    pots_killed(game, enemy->position);
     game->statuses[target] = (CombatStatus){0};
     if (game->fight_active && target == game->fight_slot)
         finish_encounter(game);
@@ -2909,7 +2929,7 @@ bool combat_interact(Combat *game)
     }
     if (game->phase == COMBAT_PLAY && interact_encounter(game))
         return true;
-    if (shrines_press(game) || open_chest(game))
+    if (shrines_press(game) || open_chest(game) || pots_press(game) || pots_take_luck_drop(game))
         return true;
 #endif
     if (!combat_can_interact(game))
@@ -2979,6 +2999,10 @@ bool combat_choose(Combat *game, unsigned choice)
     if (game->phase != COMBAT_UPGRADE || choice >= game->offer_count)
         return false;
     upgrades_apply(&game->upgrades, &game->offers[choice]);
+#ifdef COMBAT_OFFLINE
+    if (game->offers[choice].id == UPGRADE_TOME_CHAOS)
+        shrines_chaos(game, game->offers[choice].rarity);
+#endif
     finish_level_up(game);
     return true;
 }

@@ -52,6 +52,7 @@ The catalog does not provide these, so they stay in the C sources:
 - The speed modifiers of the four grave ghosts, which come from the PC scene.
 - The Graveyard crypt, lamp and lava values, the 1.5 credit budget, and the quest claim silver.
 - Graybox tuning such as the preview's Stage 1 and Stage 2 boss health, sizes and ranges.
+- The pot counts, reward odds and luck gain, the Luck Tome drop chance and the Chaos Tome's 1.4 multiplier.
 - The XP curve constants, the crit tiers, the knockback constants and each weapon's `WeaponAttack.projectileSizeMultiplier`, which the export does not hold.
 - The attack prefabs' values: the Sword's and Axe's radius, the Axe's 0.25 s hit cooldown and 0.3 s travel time, the Shotgun's 35 degree, 20 unit cone and the `spawnOffset` of the Bone, Bow and Shotgun.
 
@@ -186,7 +187,7 @@ The list holds the [quests the preview records](#quests), ready-to-claim first, 
 
 #### Unlocks
 
-Left and right pick Characters, Weapons, Tomes or the [Shop](#shop), up and down choose, and Cross (Enter) buys. The first three tabs work as follows. Each row is locked, priced or owned, and a locked row names its quest. The lists hold only content the preview implements. The rules are the pinned build's: content with no quest is owned from the start; gated content is locked until its quest is completed (`MyAchievements.IsUnlocked` reads the completed set, so claiming is not required to buy); the price is the serialized price times 1.75, rounded half to even (`UnlockableBase.GetPrice`); buying needs that much silver (`ProgressionSaveFile.PurchaseUnlockable`). These come from native code, not from a played PC run.
+Left and right pick Characters, Weapons, Tomes or the [Shop](#shop), up and down choose, and Cross (Enter) buys. The first three tabs work as follows, and a list longer than 14 rows turns to a further page as the cursor passes its end. Each row is locked, priced or owned, and a locked row names its quest. The lists hold only content the preview implements. The rules are the pinned build's: content with no quest is owned from the start; gated content is locked until its quest is completed (`MyAchievements.IsUnlocked` reads the completed set, so claiming is not required to buy); the price is the serialized price times 1.75, rounded half to even (`UnlockableBase.GetPrice`); buying needs that much silver (`ProgressionSaveFile.PurchaseUnlockable`). These come from native code, not from a played PC run.
 
 | Gated content | Quest | Price |
 | --- | --- | --- |
@@ -194,8 +195,16 @@ Left and right pick Characters, Weapons, Tomes or the [Shop](#shop), up and down
 | Revolver | `a_revolver` | 9 |
 | Axe | `a_axe` | 9 |
 | XP Tome | `a_xpTome` | 12 |
+| Armor Tome | `a_armorTome` | 9 |
+| Attraction Tome | `a_attractionTome` | 9 |
+| Blood Tome | `a_bloodTome` | 9 |
+| Chaos Tome | `a_chaosTome` | 35 |
+| Duration Tome | `a_durationTome` | 9 |
+| Luck Tome | `a_luckTome` | 10 |
+| Quantity Tome | `a_quantityTome` | 9 |
+| Thorns Tome | `a_thornsTome` | 9 |
 
-A run offers a new tome only if it is owned. The preview cannot complete `a_xpTome`, which needs pots, so the XP Tome stays locked and `a_echoShard`, which needs it at level 8, cannot be completed either. A run offers an unowned weapon only if it is owned: the Sword, Firestaff, Bone and Bow from the start, and the Revolver and Axe once bought. The Wireless Dagger and Shotgun are [offered despite their PC locks](#weapons) and have no row. CL4NK brings the Revolver regardless. Toggling owned content off is not implemented.
+A run offers a new [tome](#gated-tomes) only if it is owned. The preview cannot complete `a_thornsTome`, which needs the Aegis, so the Thorns Tome stays locked. A run offers an unowned weapon only if it is owned: the Sword, Firestaff, Bone and Bow from the start, and the Revolver and Axe once bought. The Wireless Dagger and Shotgun are [offered despite their PC locks](#weapons) and have no row. CL4NK brings the Revolver regardless. Toggling owned content off is not implemented.
 
 #### Shop
 
@@ -233,7 +242,7 @@ A kill pays one silver when the silver timer has passed, and sets the next time 
 
 The timer runs on unpaused time and is not reset by a new stage or run, so the wait left when a run ends still applies to the next one. Menus count toward it; the pause panel and level-up, chest and shrine menus do not. It is not saved, so the first kill after the app starts always pays.
 
-Differences from the PC: the stock silver flies to the player and is banked in the save when picked up, about a second after the kill, while the preview counts it at the kill and banks the total when the run ends or quits. Pots, tumbleweeds and the challenge bonuses are absent.
+Differences from the PC: the stock silver flies to the player and is banked in the save when picked up, about a second after the kill, while the preview counts it at the kill and banks the total when the run ends or quits. Silver from pots, tumbleweeds and the challenge bonuses is absent.
 
 ### Quests
 
@@ -245,7 +254,7 @@ A run raises an event when something that can complete a quest happens, and `que
 | `a_desert` | A portal leads to the next stage | Forest, arriving at the second stage, as CL4NK | Desert opens |
 | `a_graveyard` | The grave chain's statue boss dies | Desert Tier 2 | Graveyard opens |
 
-`a_revolver` and `a_xpTome` gate [content to buy](#unlocks). The rest only record completion and pay silver on a claim, because the preview does not yet gate content on them:
+`a_revolver`, `a_axe` and the [tome quests](#gated-tomes) gate [content to buy](#unlocks). The rest only record completion and pay silver on a claim, because the preview does not yet gate content on them:
 
 | Quest | Event | Condition |
 | --- | --- | --- |
@@ -263,6 +272,8 @@ A run raises an event when something that can complete a quest happens, and `que
 | `a_suckyMagnet` | A charge shrine completes | As many completed this run as have spawned this run |
 | `a_chaosTome` | A charge shrine completes | Third stage, and as many charges without leaving the zone this run as shrines spawned this run |
 | `a_scythe` | The crypt boss dies | Graveyard |
+| `a_xpTome` | A [pot](#pots) breaks | 20 pots broken this run |
+| `a_luckTome` | The [Luck Tome drop](#pots) is used | Always |
 
 Tome and health quests are checked whenever a level or item changes the build:
 
@@ -274,6 +285,7 @@ Tome and health quests are checked whenever a level or item changes the build:
 | `a_leechingCrystal`, `a_echoShard` | Regen or XP tome at level 8 |
 | `a_sniperRifle`, `a_blackHole` | Precision or Knockback tome at level 10 |
 | `a_chonkplate` | Maximum health 500 or more |
+| `a_durationTome` | Axe at level 10 |
 
 Counter quests read stat totals kept across runs, named as the pinned build's `TrackStats` names them:
 
@@ -304,17 +316,17 @@ Seven quests complete from the number of completed quests, their own included: `
 
 The run holds its counts in memory and adds them to the saved totals when a level-up, chest or shrine menu opens, when the run is paused, when the run ends and when the harness restarts a run. Closing the app drops the counts since the last of those points. Only stats that a quest reads are kept.
 
-The general quests are the catalog quests other than the character skin and hat quests. The preview records 60 of 117. The other 57 need something it does not have, and are never completed:
+The general quests are the catalog quests other than the character skin and hat quests. The preview records 63 of 117. The other 54 need something it does not have, and are never completed:
 
 | Missing | Count | Quests |
 | --- | --- | --- |
 | Challenge mode | 7 | `a_anvil`, `a_challenges1` to `a_challenges4`, `a_spaceman`, `a_tony` |
 | A playable character | 7 | `a_demonicSoul`, `a_bloodyCleaver`, `a_wizardsHat`, `a_quinsMask`, `a_spaceNoodle`, `a_gasMask`, `a_eagleClaw` |
-| A weapon (for `a_lightningOrb`, any lightning damage; Glove Lightning's hit has the Neutral element) | 11 | `a_thornsTome`, `a_iceCrystal`, `a_grandmasTonic`, `a_joesDagger`, `a_mines`, `a_sluttyCannon`, `a_birdo`, `a_durationTome`, `a_wirelessDaggers`, `a_demonicBlood`, `a_lightningOrb` |
+| A weapon (for `a_lightningOrb`, any lightning damage; Glove Lightning's hit has the Neutral element) | 10 | `a_thornsTome`, `a_iceCrystal`, `a_grandmasTonic`, `a_joesDagger`, `a_mines`, `a_sluttyCannon`, `a_birdo`, `a_wirelessDaggers`, `a_demonicBlood`, `a_lightningOrb` |
 | A tome | 6 | `a_athena`, `a_cursedGloves`, `a_corruptedSword`, `a_bloodMagic`, `a_dice`, `a_shatteredKnowledge` |
 | An item or the microwave | 3 | `a_kevin`, `a_noelle`, `a_poisonGloves` |
-| Pots, pumpkins or crypt chests | 4 | `a_goldenSneakers`, `a_xpTome`, `a_potSteel`, `a_pumpkin` |
-| Hidden objects, NPCs, quest pickups or tumbleweeds | 10 | `a_bananarang`, `a_bandit`, `a_bush`, `a_monke`, `a_snek`, `a_oldMask`, `a_katana`, `a_shotgun`, `a_boombox`, `a_luckTome` |
+| Silver pots, pumpkins or crypt chests | 3 | `a_goldenSneakers`, `a_potSteel`, `a_pumpkin` |
+| Hidden objects, NPCs, quest pickups or tumbleweeds | 9 | `a_bananarang`, `a_bandit`, `a_bush`, `a_monke`, `a_snek`, `a_oldMask`, `a_katana`, `a_shotgun`, `a_boombox` |
 | An enemy | 3 | `a_dragonsBreath`, `a_cactus`, `a_roberto` |
 | Other systems | 4 | `a_wallHugger`, `a_tornado`, `a_skuleg`, `a_bobsLantern` |
 | The unlock shop | 1 | `a_toggler` |
@@ -468,7 +480,7 @@ These formulas also come from the pinned build. A weapon stat is `(weapon base +
 | Crit chance | Player (base 0.01) plus weapon (for example Revolver 0.05). Each whole 100% is a tier and the remainder is a roll for one more. Tier 0 is no crit, tier 1 multiplies by 2 and tier `n` above that by `(n / 2)^2 + n + 1`. | `WeaponUtility`, `DamageUtility.GetCritDamageMultiplier` |
 | Crit damage | A critical hit is `damage * (player crit damage (base 1) + weapon crit damage) * tier multiplier`. Each enemy hit rolls on its own. | `WeaponUtility.GetDamageContainer` |
 | Size | Weapon times player, capped at `maxSizeMultiplier` when that is above 1 (Wireless Dagger 3.5, Revolver 4). The Sword's reach and radius scale by it. A projectile's hit radius scales by `1 + (size - 1) * projectileSizeMultiplier`, which is 0.15 for the Firestaff and 1 for the others. | `WeaponUtility`, `ProjectileBase.Set`, `WeaponAttack.GetSize` |
-| Duration | Weapon times player, capped at the weapon's `maxDuration`. It sets how long a projectile lives. Of the preview's upgrades only the Axe's raises it. | `WeaponUtility`, `ProjectileBase.Set` |
+| Duration | Weapon times player, capped at the weapon's `maxDuration`. It sets how long a projectile lives. The Axe's upgrades, the Duration Tome, the Chaos Tome and the shrines raise it. | `WeaponUtility`, `ProjectileBase.Set` |
 | Projectiles | Weapon count plus the player's, truncated, at least 1. | `WeaponUtility` |
 | Knockback strength | Weapon times player, less the enemy's `knockbackResistance`, at most 5, or 2.25 for bosses and minibosses. | `EnemyStats.GetKnockbackResistance`, `EnemyMovementRb.Knockback` |
 | Knockback motion | Each unit of strength adds 10 PC units a second, away from the player for the Sword, Axe and Shotgun and along the flight for a projectile. The velocity lerps to zero at 2.5 a second and stops at 1 unit a second. A boss or miniboss takes another push only while its knockback speed squared is at most its speed squared plus 2.25 squared. | `EnemyMovementRb.Init`, `Knockback`, `MyFixedUpdate` |
@@ -493,7 +505,7 @@ Each playable character's passive sets one flat player stat to its per-level val
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | XP to the next | 7 | 16 | 22 | 29 | 34 | 67 | 93 | 135 | 205 | 348 | 724 |
 
-Each enemy drops 1 XP, its `EnemyData` value. Surplus XP carries over, and as on the PC (`EncounterWindows.OnLevelUp`) each level gained opens its own upgrade menu before the run resumes. A kill while all 240 drop slots are taken banks its XP, which is paid with the next pickup or boss collect-all. Banked and uncollected XP are lost on a stage change. Collected XP is multiplied by the XP gain stat, clamped to 0 through 10, and the fraction carries to the next pickup (`PlayerXp.AddXp`); the XP Tome is the only source of it in the preview.
+Each enemy drops 1 XP, its `EnemyData` value. Surplus XP carries over, and as on the PC (`EncounterWindows.OnLevelUp`) each level gained opens its own upgrade menu before the run resumes. A kill while all 240 drop slots are taken banks its XP, which is paid with the next pickup or boss collect-all. Banked and uncollected XP are lost on a stage change. Collected XP is multiplied by the XP gain stat, clamped to 0 through 10, and the fraction carries to the next pickup (`PlayerXp.AddXp`); the XP Tome, the Time Bracelet, the shrines and the Chaos Tome raise it.
 
 At the preview's spawn pace a run gains few levels. In the host build, with a player who stands still, cannot die, receives every drop and takes the offer that does the most damage, a 600 s stage gives 573 to 619 kills and reaches level 13 or 14.
 
@@ -515,6 +527,44 @@ Controller bindings: the pinned build has no dedicated action for the three butt
 The PC also has refresh and skip on the Moai and banish in the chest window; both are pending here ([Moai](#pressed-shrines), [chests](#gold-and-chests)). The stat shrines have none of the three on either.
 
 A controller run in patched Vita3K (scratch profile with a written save holding two levels each of Refresh, Skip and Banish, `COMBAT_HARNESS=ON` build, graybox, invulnerable) rerolled for free, was refused banishing the held Sword, banished the Agility Tome, skipped a level, paid 5 gold for a second reroll and was refused a third with no charge left. It did not draw enough later offers to show that a banished entry stays away; the host fixtures check that. The actions have not been run on a physical console.
+
+### Gated tomes
+
+The values are the pinned build's `TomeData` modifiers, read from the generated tables. Rarity scales them as it does the other tomes. Stat cards for Armor, Evasion, Lifesteal, crit and Luck read as percentages.
+
+| Tome | Stat, per Common level | Quest condition |
+| --- | --- | --- |
+| Armor | Armor +12% | 5000 kills as Sir Oofie |
+| Attraction | Pickup Range, +0.75 Addition | 8 magnet shrines used |
+| Blood | Lifesteal +10% | 12500 kills |
+| Chaos | One random stat | Third stage, as many charges without leaving the zone as shrines spawned |
+| Duration | Duration, +0.15 Addition | Axe at level 10 |
+| Luck | Luck +8% | The Luck Tome drop is used |
+| Quantity | +1 projectile | 5000 projectiles fired |
+| Thorns | Thorns +15 | 250 Aegis blocks |
+| XP | XP Gain, as before | 20 pots broken in one run |
+
+Chaos takes its stat when the level is chosen, not when it is offered (`TomeUtility.CheckSpecialTomes`). It draws one [charge shrine](#charge-shrines) offer, leaving out Jump Height, multiplies it by 1.4 and by the level's rarity, and adds it permanently. The preview draws from 22 of the PC's 27 stats, for the same reason as its shrines.
+
+There is no Cursed Tome: its stat is Difficulty, which the preview does not have. Its quest, `a_cursedTome`, is still recorded.
+
+### Pots
+
+Forest and Desert stages place 40 small pots and 15 big ones (`RandomObjectPlacer.GenerateInteractables`, `MapData.randomObjects`). Graveyard's own list has silver pots and pumpkins instead, and the preview places nothing there or in the final-boss arena. Square beside a pot breaks it, and it pays one of three things (`InteractablePot.Interact`):
+
+| Chance | Reward | Big pot |
+| --- | --- | --- |
+| 45% | XP: 7.5% of the XP to the next level, rounded, plus 3, paid as at most 10 equal orbs | Doubled before the split |
+| 45% | Gold: three tenths of the next chest's price, at most 1000, times the gold gain stat | Doubled |
+| 10% | Health: 33% of maximum | Same |
+
+Every pot also adds permanent luck of `(stage * 0.5 + 0.5) * 0.005`, the stage counted from 0, and half as much again for a big pot.
+
+Until `a_luckTome` is completed, each kill has a 0.01% chance, once a run, to drop the quest object (`EffectManager.TrySpawnLuckQuest`). Using it completes the quest. The preview leaves it behind when the stage changes.
+
+Where the preview differs: pots sit at random spots on the preview's own maps by the chests' placement rule, XP and health are paid at once instead of dropped, and there are no silver pots or pumpkins. The harness `state` reply reports `pots`, `brokenPots` and `nextPot`, and `interact` with a `type` of `pot` breaks one in reach.
+
+A run in patched Vita3K on a scratch profile with a written save (`a_quantityTome` completed, 20 silver; later six reroll charges added), a `COMBAT_HARNESS=ON` build, graybox and invulnerability, bought the Quantity Tome, broke 53 pots with harness teleports and interactions, which completed `a_xpTome`, and was offered and took the Quantity Tome. It has not been run on a physical console.
 
 ### Gold and chests
 
@@ -600,7 +650,7 @@ The remaining 52 catalog items need an unlock or are not in the normal pool, so 
 
 - Stat or rule changes: Anvil, Battery, Boss Buster, Brass Knuckles, Chonkplate (needs overheal), Forbidden Juice, Gamer Goggles, Gas Mask (needs overheal and poison), Idle Juice, Key, Leeching Crystal, Pot, Tactical Glasses, Turbo Skates, Turbo Socks and Wizard's Hat.
 - Triggered: Bloody Cleaver, Bob (Dead), Bob's Lantern, Cactus, Cursed Doll, Demon Blade, Demonic Blood, Demonic Soul, Dragonfire, Eagle Claw, Echo Shard, Energy Core, Ghost, Glove Poison, Golden Sneakers, Grandma's Secret Tonic, Holy Book, Ice Crystal, Joe's Dagger, Kevin, Lightning Orb, Quin's Mask, Shattered Knowledge, Slutty Cannon, Snek, Soul Harvester, Speed Boi, Sucky Magnet and Toxic Barrel.
-- Unsatisfiable: Skuleg and Glove Curse (Difficulty), Old Mask (elite spawn chance), Pumpkin (pots), and the Cage Key, Crypt Key and Golden Ring, which have no effect of their own.
+- Unsatisfiable: Skuleg and Glove Curse (Difficulty), Old Mask (elite spawn chance), Pumpkin (pumpkins), and the Cage Key, Crypt Key and Golden Ring, which have no effect of their own.
 
 ### Charge shrines
 

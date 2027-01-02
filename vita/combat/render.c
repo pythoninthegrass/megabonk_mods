@@ -1230,6 +1230,20 @@ static void draw_chests(Scene *scene, const Combat *game)
     }
 }
 
+// A brown jar, taller when big; the Luck Tome's drop is a green cube.
+static void draw_pots(Scene *scene, const Combat *game)
+{
+    if (game->crypt.area != CRYPT_OUTDOOR)
+        return;
+    for (unsigned i = 0; i < game->pot_count; ++i) {
+        const CombatPot *pot = &game->pots[i];
+        if (!pot->broken)
+            box(scene, pot->position, 0, pot->big ? 0.45f : 0.28f, pot->big ? 0.8f : 0.45f, pot->big ? 0.45f : 0.28f, 0xff3a6aa8);
+    }
+    if (game->luck_drop_active)
+        box(scene, game->luck_drop, 0.4f, 0.4f, 0.4f, 0.4f, 0xff50e070);
+}
+
 // A pillar over its zone; a spent shrine is left as a stump, green if it heals.
 static void draw_shrines(Scene *scene, const Combat *game)
 {
@@ -1453,6 +1467,7 @@ static bool draw_world(const Combat *game, const CombatView *view)
 #ifdef COMBAT_OFFLINE
     if (!game->benchmark) {
         draw_chests(&scene, game);
+        draw_pots(&scene, game);
         draw_altars(&scene, game);
         draw_shrines(&scene, game);
     }
@@ -1689,9 +1704,14 @@ static void draw_unlocks(const CombatView *view)
         return;
     }
     const UnlockTab tab = (UnlockTab)view->unlock_tab;
-    for (unsigned i = 0; i < unlock_count(tab); ++i) {
+    const unsigned count = unlock_count(tab);
+    const unsigned first = view->list_row - view->list_row % UNLOCK_PAGE_ROWS;
+    if (count > UNLOCK_PAGE_ROWS)
+        vita2d_pgf_draw_textf(font, 720, 114, paper, 0.80f, "Page %u / %u", first / UNLOCK_PAGE_ROWS + 1,
+                              (count + UNLOCK_PAGE_ROWS - 1) / UNLOCK_PAGE_ROWS);
+    for (unsigned i = first; i < first + UNLOCK_PAGE_ROWS && i < count; ++i) {
         const UnlockRow row = unlock_row(&view->progress, tab, i);
-        const int y = 144 + (int)i * 21;
+        const int y = 144 + (int)(i - first) * 21;
         const unsigned color = i == view->list_row ? accent : paper;
         if (i == view->list_row)
             vita2d_draw_rectangle(56, y - 14, 4, 18, accent);
@@ -1967,6 +1987,11 @@ static void draw_ui(const Combat *game, const CombatView *view)
             draw_charge(game);
         static const char *const ALTAR_PROMPTS[ALTAR_KINDS] = {
             ACTION ": Magnet shrine", ACTION ": Moai shrine", ACTION ": Balance shrine", ACTION ": Cursed shrine"};
+        // A press pays the first of these in reach, so the prompt is set from the last.
+        if (combat_near_luck_drop(game))
+            prompt = ACTION ": Take the Luck Tome";
+        if (combat_nearby_pot(game) >= 0)
+            prompt = ACTION ": Break pot";
         const int altar = combat_nearby_altar(game);
         if (altar >= 0)
             prompt = ALTAR_PROMPTS[game->altars[altar].kind];
