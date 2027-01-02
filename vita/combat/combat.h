@@ -89,7 +89,8 @@ typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBA
     COMBAT_ENEMY_OVERTIME_GHOST, COMBAT_ENEMY_MINIBOSS_GOLEM_SAND, COMBAT_ENEMY_MINIBOSS_SCORPION,
     COMBAT_ENEMY_GOBLIN_STRONG, COMBAT_ENEMY_KIND_COUNT } CombatEnemyKind;
 typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } CombatEnemy;
-typedef struct { CombatVec position; bool active; } CombatDrop;
+// extra is the XP beyond the one point a kill drop carries; a flying drop is a pot's orb, closing at speed.
+typedef struct { CombatVec position; bool active, flying; uint16_t extra; float speed; } CombatDrop;
 #ifdef COMBAT_OFFLINE
 enum { CRYPT_ROOMS = 3, CRYPT_LAMPS = 4, CRYPT_LAMP_CHARGE_TICKS = 3 * COMBAT_HZ };
 typedef enum { CRYPT_OUTDOOR, CRYPT_NORMAL, CRYPT_TIMED, CRYPT_BOSS_ROOM } CryptArea;
@@ -127,7 +128,8 @@ typedef struct {
 } CombatShrine;
 // RandomObjectSpawner's 55 pots a stage.
 enum { POT_CAPACITY = 55 };
-typedef struct { CombatVec position; bool big, broken; } CombatPot;
+// health_at is the tick from which a broken pot's health pickup can be taken, or 0.
+typedef struct { CombatVec position; bool big, broken; uint32_t health_at; } CombatPot;
 // A Balance trade doubles stat and halves lowered; a Moai offers item.
 typedef struct { UpgradeStat stat; UpgradeModify type; UpgradeRarity rarity; float value; UpgradeStat lowered; unsigned item; } CombatShrineOffer;
 // The shrines paid by a press.

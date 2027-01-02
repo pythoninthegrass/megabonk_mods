@@ -41,10 +41,25 @@ static void pot_at_player(bool big)
     game.pots[0] = (CombatPot){.position = game.player, .big = big};
 }
 
-// 45% XP, 45% gold and 10% a health drop of 33% of the ceiling; every pot adds luck.
+typedef enum { PAID_XP, PAID_GOLD, PAID_HEALTH } Payout;
+
+static unsigned flying_orbs(unsigned *value)
+{
+    unsigned count = 0, total = 0;
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
+        if (game.drops[i].active && game.drops[i].flying) {
+            ++count;
+            total += 1 + game.drops[i].extra;
+        }
+    if (value)
+        *value = total;
+    return count;
+}
+
+// 45% XP, 45% gold and 10% a health drop; every pot adds luck.
 static void breaking_pays_one_of_three_and_adds_luck(void)
 {
-    unsigned xp = 0, gold = 0, health = 0;
+    unsigned paid[3] = {0};
     for (uint32_t seed = 1; seed <= 2000; ++seed) {
         const bool big = seed & 1;
         start(PROGRESS_MAP_FOREST);
@@ -54,26 +69,93 @@ static void breaking_pays_one_of_three_and_adds_luck(void)
         game.health = 10;
         const float luck = upgrades_stat(&game.upgrades, game.character, STAT_LUCK);
         const float before_gold = game.gold;
-        const int before_xp = game.xp;
-        const unsigned level = game.level;
         assert(combat_nearby_pot(&game) == 0 && combat_interact(&game));
         assert(game.pots[0].broken && game.pots_broken == 1);
         const float gained = upgrades_stat(&game.upgrades, game.character, STAT_LUCK) - luck;
         // 0.005 * (stage * 0.5 + 0.5), half as much again when big.
         assert(fabsf(gained - (big ? 0.00375f : 0.0025f)) < 1e-5f);
-        if (game.health != 10) {
-            assert(game.health == 43);
-            ++health;
-        } else if (game.gold != before_gold) {
-            ++gold;
-        } else {
-            assert(game.xp != before_xp || game.level != level);
-            ++xp;
+        // XP and health leave the pot as drops.
+        assert(game.xp == 0 && game.health == 10);
+        if (flying_orbs(NULL))
+            ++paid[PAID_XP];
+        else if (game.gold != before_gold)
+            ++paid[PAID_GOLD];
+        else {
+            assert(game.pots[0].health_at);
+            ++paid[PAID_HEALTH];
         }
         // A broken pot is gone.
         assert(combat_nearby_pot(&game) < 0);
     }
-    assert(xp > 820 && xp < 980 && gold > 820 && gold < 980 && health > 150 && health < 250);
+    assert(paid[PAID_XP] > 820 && paid[PAID_XP] < 980 && paid[PAID_GOLD] > 820 && paid[PAID_GOLD] < 980);
+    assert(paid[PAID_HEALTH] > 150 && paid[PAID_HEALTH] < 250);
+}
+
+// Breaks a pot two world units away, inside the reach to break it, with a roll that pays what is asked for.
+static void break_for(Payout wanted, bool big)
+{
+    for (uint32_t seed = 1;; ++seed) {
+        start(PROGRESS_MAP_FOREST);
+        game.pot_rng.state = seed * 2654435761u;
+        pot_at_player(big);
+        game.pots[0].position.x += 2;
+        game.max_health = 100;
+        game.health = 10;
+        const float gold = game.gold;
+        assert(combat_interact(&game));
+        const Payout paid = flying_orbs(NULL) ? PAID_XP : game.gold != gold ? PAID_GOLD : PAID_HEALTH;
+        if (paid == wanted)
+            return;
+    }
+}
+
+static void pickup_ticks(unsigned ticks)
+{
+    for (unsigned i = 0; i < ticks; ++i) {
+        ++game.ticks;
+        combat_collect_pickups(&game);
+    }
+}
+
+// SpawnStuff throws at most ten XP orbs, which follow the player whatever the pickup range.
+static void xp_orbs_fly_from_the_pot_to_the_player(void)
+{
+    break_for(PAID_XP, false);
+    unsigned total;
+    const unsigned orbs = flying_orbs(&total);
+    // Level 1 costs 7 XP: round(7 * 0.075) + 3 = 4.
+    assert(orbs == 4 && total == 4 && game.xp == 0);
+    game.pickup_radius_squared = 0;
+    const float start_x = game.drops[0].position.x;
+    pickup_ticks(1);
+    // Pickup.StartFollowingPlayer starts at -20, so an orb first hops away.
+    assert(game.drops[0].position.x > start_x);
+    pickup_ticks(COMBAT_HZ);
+    assert(!flying_orbs(NULL) && game.xp == 4);
+
+    break_for(PAID_XP, true);
+    assert(flying_orbs(&total) == 8 && total == 8);
+    // A boss's collect-all takes orbs in flight at their full value.
+    combat_collect_all_xp(&game);
+    assert(!flying_orbs(NULL) && game.xp + (game.level > 1 ? 7 : 0) == 8);
+}
+
+// The health orb lands after 1.57 s; the pickup is ready 0.2 s later and taken within 4 PC units.
+static void health_lands_by_the_pot_and_is_walked_over(void)
+{
+    break_for(PAID_HEALTH, false);
+    pickup_ticks(3 * COMBAT_HZ);
+    assert(game.health == 10 && game.pots[0].health_at);
+
+    break_for(PAID_HEALTH, false);
+    game.player = game.pots[0].position;
+    pickup_ticks(COMBAT_HZ);
+    assert(game.health == 10);
+    pickup_ticks(COMBAT_HZ);
+    assert(game.health == 43 && !game.pots[0].health_at);
+    game.health = 10;
+    pickup_ticks(1);
+    assert(game.health == 10);
 }
 
 static bool done(ForestProgress *progress, const char *id)
@@ -155,6 +237,8 @@ int main(void)
 {
     forest_and_desert_place_forty_small_and_fifteen_big();
     breaking_pays_one_of_three_and_adds_luck();
+    xp_orbs_fly_from_the_pot_to_the_player();
+    health_lands_by_the_pot_and_is_walked_over();
     twenty_pots_in_a_run_complete_the_xp_tome_quest();
     a_kill_can_drop_the_luck_tome_quest();
     a_stage_change_leaves_the_luck_drop_behind();

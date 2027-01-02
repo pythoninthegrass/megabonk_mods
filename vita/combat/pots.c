@@ -8,6 +8,10 @@ static const unsigned SMALL_POTS = 40, BIG_POTS = 15;
 static const float XP_ODDS = 0.45f, GOLD_ODDS = 0.9f, HEALTH_SHARE = 0.33f, LUCK_PER_POT = 0.005f;
 // a_luckTome's targetValueFloat, 0.01 percent a kill.
 static const float LUCK_DROP_CHANCE = 0.0001f;
+// The health orb's 1.57 s flight (impulse 15, gravity 19.62) and the pickup's 0.2 s delay.
+static const unsigned HEALTH_READY_TICKS = (unsigned)(1.77f * COMBAT_HZ);
+// Pickup.OnTriggerStay takes a health pickup within 4 PC units, whatever the pickup range.
+static const float HEALTH_PICKUP_RADIUS = 4;
 
 void pots_place(Combat *game)
 {
@@ -32,14 +36,16 @@ int combat_nearby_pot(const Combat *game)
     return -1;
 }
 
-static void pay(Combat *game, bool big)
+static void pay(Combat *game, CombatPot *pot)
 {
+    const bool big = pot->big;
     const float roll = upgrades_rng_unit(&game->pot_rng);
     if (roll <= XP_ODDS) {
         const long base = lrintf(combat_xp_to_next(game) * 0.075f);
         const long total = (base + 3) * (big ? 2 : 1);
         const long orbs = total < 10 ? total : 10;
-        combat_gain_xp(game, (int)(orbs * lrintf((float)total / orbs)));
+        for (long i = 0; i < orbs; ++i)
+            combat_drop_orb(game, pot->position, (unsigned)lrintf((float)total / orbs));
     } else if (roll <= GOLD_ODDS) {
         // GetPotMoney: three tenths of the next chest's price.
         const float price = loot_chest_price(game->chests_bought,
@@ -47,7 +53,7 @@ static void pay(Combat *game, bool big)
         const long money = lrintf(fminf(price * 0.3f, 1000) * (big ? 2 : 1));
         game->gold += money * upgrades_stat(&game->upgrades, game->character, STAT_GOLD);
     } else {
-        combat_heal(game, game->max_health * HEALTH_SHARE);
+        pot->health_at = game->ticks + HEALTH_READY_TICKS;
     }
 }
 
@@ -62,8 +68,21 @@ bool pots_press(Combat *game)
     game->quest_events |= QUEST_EVENT_POT_BROKEN;
     // The stage counts from 0, and a final arena has no pots.
     game->upgrades.shrine_flat[STAT_LUCK] += LUCK_PER_POT * (0.5f * game->stage + 0.5f) * (pot->big ? 1.5f : 1);
-    pay(game, pot->big);
+    pay(game, pot);
     return true;
+}
+
+// PlayerHealth.OnPickup heals a third of maximum health, truncated.
+void pots_collect_health(Combat *game)
+{
+    for (unsigned i = 0; i < game->pot_count; ++i) {
+        CombatPot *pot = &game->pots[i];
+        if (pot->health_at && game->ticks >= pot->health_at &&
+            combat_within_reach(game, pot->position, HEALTH_PICKUP_RADIUS)) {
+            pot->health_at = 0;
+            combat_heal(game, (unsigned)(game->max_health * HEALTH_SHARE));
+        }
+    }
 }
 
 void pots_killed(Combat *game, CombatVec at)

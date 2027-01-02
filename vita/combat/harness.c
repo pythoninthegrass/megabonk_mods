@@ -180,6 +180,14 @@ static void write_pots(Out *out, const Combat *game)
         out_format(out, "[%.2f,%.2f],", game->pots[next].position.x, game->pots[next].position.z);
     else
         out_format(out, "null,");
+    out_format(out, "\"healthPickups\":[");
+    const char *comma = "";
+    for (unsigned i = 0; i < game->pot_count; ++i)
+        if (game->pots[i].health_at) {
+            out_format(out, "%s[%.2f,%.2f]", comma, game->pots[i].position.x, game->pots[i].position.z);
+            comma = ",";
+        }
+    out_format(out, "],");
 }
 
 static void write_loot(Out *out, const Combat *game)

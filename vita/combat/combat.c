@@ -1725,7 +1725,7 @@ static void drop_xp(Combat *game, CombatVec position)
 {
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (!game->drops[i].active) {
-            game->drops[i] = (CombatDrop){position, true};
+            game->drops[i] = (CombatDrop){.position = position, .active = true};
             return;
         }
     }
@@ -1761,13 +1761,54 @@ void combat_gain_xp(Combat *game, int amount)
 #endif
 }
 
-static void collect_xp(Combat *game)
+#ifdef COMBAT_OFFLINE
+void combat_drop_orb(Combat *game, CombatVec position, unsigned value)
 {
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
+        if (!game->drops[i].active) {
+            // Pickup.StartFollowingPlayer starts an orb moving away.
+            game->drops[i] = (CombatDrop){position, true, true, (uint16_t)(value - 1), -20};
+            return;
+        }
+    }
+    game->xp_banked += (int)value;
+}
+
+// Pickup.Update eases an orb's speed to 50 PC units a second; FixedUpdate collects it within half a unit.
+static bool orb_arrived(Combat *game, CombatDrop *orb)
+{
+    const CombatVec gap = subtract(game->player, orb->position);
+    const float distance = sqrtf(length_squared(gap));
+    const float step = orb->speed / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
+    if (distance - step < 0.5f / COMBAT_PC_UNITS_PER_WORLD_UNIT)
+        return true;
+    orb->position.x += gap.x / distance * step;
+    orb->position.z += gap.z / distance * step;
+    if (orb->speed < 49)
+        orb->speed += (50 - orb->speed) * 2.5f / COMBAT_HZ;
+    return false;
+}
+#endif
+
+void combat_collect_pickups(Combat *game)
+{
+#ifdef COMBAT_OFFLINE
+    pots_collect_health(game);
+#endif
+    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         CombatDrop *drop = &game->drops[i];
-        if (drop->active && length_squared(subtract(drop->position, game->player)) < game->pickup_radius_squared) {
+        if (!drop->active)
+            continue;
+#ifdef COMBAT_OFFLINE
+        const bool collected = drop->flying ? orb_arrived(game, drop)
+                                            : length_squared(subtract(drop->position, game->player)) <
+                                                  game->pickup_radius_squared;
+#else
+        const bool collected = length_squared(subtract(drop->position, game->player)) < game->pickup_radius_squared;
+#endif
+        if (collected) {
             drop->active = false;
-            combat_gain_xp(game, 1);
+            combat_gain_xp(game, 1 + drop->extra);
             open_menu_if_due(game);
             if (game->phase != COMBAT_PLAY)
                 return;
@@ -1791,7 +1832,7 @@ void combat_collect_all_xp(Combat *game)
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->drops[i].active) {
             game->drops[i].active = false;
-            ++amount;
+            amount += 1 + game->drops[i].extra;
         }
     }
     combat_gain_xp(game, amount);
@@ -2831,7 +2872,7 @@ void combat_tick(Combat *game, CombatInput input)
         --game->hit_cooldown;
 #endif
     if (!game->benchmark) {
-        collect_xp(game);
+        combat_collect_pickups(game);
         if (game->phase != COMBAT_PLAY)
             return;
 #ifdef COMBAT_OFFLINE

@@ -548,7 +548,7 @@ static void dismiss_levelup_picks_an_offer_or_reports_no_dialog(void)
     assert_ok("{\"command\":\"dismiss-levelup\"}", "\"dialogWasOpen\":false,\"chosen\":null");
     assert(!game.harness.assisted);
     for (unsigned i = 0; i < combat_xp_to_next(&game); ++i)
-        game.drops[i] = (CombatDrop){game.player, true};
+        game.drops[i] = (CombatDrop){.position = game.player, .active = true};
     tick(1);
     assert(game.phase == COMBAT_UPGRADE && game.offer_count > 1);
     assert_error("{\"command\":\"dismiss-levelup\",\"choice\":9}", "out of range");
@@ -707,6 +707,10 @@ static void pots_are_reported_and_broken(void)
     assert_ok("{\"command\":\"interact\",\"type\":\"pot\"}", "\"interacted\":true");
     assert(game.pots_broken == 1 && game.harness.assisted);
     assert_ok("{\"command\":\"state\"}", "\"brokenPots\":1");
+    game.pots[0].health_at = 0;
+    assert_ok("{\"command\":\"state\"}", "\"healthPickups\":[]");
+    game.pots[0].health_at = 1;
+    assert_ok("{\"command\":\"state\"}", "\"healthPickups\":[[");
 }
 
 static void shrines_are_reported_charged_and_chosen(void)

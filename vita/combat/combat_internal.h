@@ -9,6 +9,8 @@ void combat_knock(Combat *game, unsigned slot, CombatVec direction, float knockb
 unsigned combat_item_damage(Combat *game, float base, float proc_coefficient);
 void combat_refresh_items(Combat *game, bool sample);
 void combat_collect_all_xp(Combat *game);
+void combat_collect_pickups(Combat *game);
+void combat_drop_orb(Combat *game, CombatVec position, unsigned value);
 void combat_heal(Combat *game, float amount);
 void combat_gain_xp(Combat *game, int amount);
 // A random reachable spot clear of the start, the portal and the encounters.
@@ -45,6 +47,7 @@ bool shrines_press(Combat *game);
 void shrines_chaos(Combat *game, UpgradeRarity rarity);
 void pots_place(Combat *game);
 bool pots_press(Combat *game);
+void pots_collect_health(Combat *game);
 void pots_killed(Combat *game, CombatVec at);
 bool pots_take_luck_drop(Combat *game);
 

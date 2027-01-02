@@ -554,17 +554,19 @@ Forest and Desert stages place 40 small pots and 15 big ones (`RandomObjectPlace
 
 | Chance | Reward | Big pot |
 | --- | --- | --- |
-| 45% | XP: 7.5% of the XP to the next level, rounded, plus 3, paid as at most 10 equal orbs | Doubled before the split |
+| 45% | XP: 7.5% of the XP to the next level, rounded, plus 3, thrown as at most 10 equal orbs | Doubled before the split |
 | 45% | Gold: three tenths of the next chest's price, at most 1000, times the gold gain stat | Doubled |
-| 10% | Health: 33% of maximum | Same |
+| 10% | Health: a pickup that heals 33% of maximum, truncated | Same |
+
+XP orbs fly to the player whatever the pickup range: they start at 20 PC units a second away, ease to 50 toward the player at 2.5 a second and are collected within half a unit (`Pickup.StartFollowingPlayer`, `Update`, `FixedUpdate`). The health drop is thrown up as an orb that lands about 1.57 s later (mass 1, impulse 15, gravity 19.62) and leaves a pickup ready 0.2 s after that (`PickupOrb`). The pickup is taken within 4 PC units, even at full health, and does not grow with the pickup range (`Pickup.OnTriggerStay`). Both are lost at a stage change. Gold is credited at once, as on the PC.
 
 Every pot also adds permanent luck of `(stage * 0.5 + 0.5) * 0.005`, the stage counted from 0, and half as much again for a big pot.
 
 Until `a_luckTome` is completed, each kill has a 0.01% chance, once a run, to drop the quest object (`EffectManager.TrySpawnLuckQuest`). Using it completes the quest. The preview leaves it behind when the stage changes.
 
-Where the preview differs: pots sit at random spots on the preview's own maps by the chests' placement rule, XP and health are paid at once instead of dropped, and there are no silver pots or pumpkins. The harness `state` reply reports `pots`, `brokenPots` and `nextPot`, and `interact` with a `type` of `pot` breaks one in reach.
+Where the preview differs: pots sit at random spots on the preview's own maps by the chests' placement rule, the health pickup lands at the pot without the orb's sideways drift or its flight being drawn, XP orbs fly flat, and there are no silver pots or pumpkins. The harness `state` reply reports `pots`, `brokenPots`, `nextPot` and `healthPickups`, and `interact` with a `type` of `pot` breaks one in reach.
 
-A run in patched Vita3K on a scratch profile with a written save (`a_quantityTome` completed, 20 silver; later six reroll charges added), a `COMBAT_HARNESS=ON` build, graybox and invulnerability, bought the Quantity Tome, broke 53 pots with harness teleports and interactions, which completed `a_xpTome`, and was offered and took the Quantity Tome. It has not been run on a physical console.
+A run in patched Vita3K on a scratch profile with a written save (`a_quantityTome` completed, 20 silver; later six reroll charges added), a `COMBAT_HARNESS=ON` build, graybox and invulnerability, bought the Quantity Tome, broke 53 pots with harness teleports and interactions, which completed `a_xpTome`, and was offered and took the Quantity Tome. A later run of the same kind showed an XP orb by the player and a health pickup at its pot, which was taken on walking up to it. It has not been run on a physical console.
 
 ### Gold and chests
 

@@ -186,7 +186,7 @@ static void check_manifest(const char *directory)
     check_world_color(game, &view, target, 1.6f, fallback ? front_shade(0xffc84bd8) : sprite_color(6));
     game->enemies[0].hp = 0;
 
-    game->drops[0] = (CombatDrop){target, true};
+    game->drops[0] = (CombatDrop){.position = target, .active = true};
     CHECK(render_frame(game, &view));
     check_world_color(game, &view, target, 0.25f, fallback ? front_shade(0xfff0e243) : sprite_color(11));
     check_world_color(game, &view, (CombatVec){14, 0}, 2.5f, sprite_color(15));
@@ -1214,7 +1214,7 @@ static void check_quest_save_points(const char *save, Combat *game)
             tap(&view, SDLK_RETURN);
         } else {
             game->xp = 1000;
-            game->drops[0] = (CombatDrop){game->player, true};
+            game->drops[0] = (CombatDrop){.position = game->player, .active = true};
             CHECK(desktop_step(&view, 17000));
             CHECK(game->phase == COMBAT_UPGRADE);
         }

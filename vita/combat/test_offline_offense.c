@@ -51,7 +51,7 @@ static void choose(Combat *game, UpgradeId id, UpgradeStat stat, UpgradeModify t
 static void drop_at_player(Combat *game, unsigned count)
 {
     for (unsigned i = 0; i < count; ++i)
-        game->drops[i] = (CombatDrop){game->player, true};
+        game->drops[i] = (CombatDrop){.position = game->player, .active = true};
 }
 
 // XpUtility.Init: table[1] = 7, then RoundToInt of a running float sum of powf(i, 1.065) * 1.065 * 5 + 5.
@@ -100,7 +100,7 @@ static void a_collect_all_grants_several_levels_in_a_row(void)
     const unsigned boss = find_slot(&game, COMBAT_ENEMY_BOSS);
     assert(boss < COMBAT_CAPACITY);
     for (unsigned i = 0; i < 50; ++i)
-        game.drops[i] = (CombatDrop){{game.player.x + 30, game.player.z}, true};
+        game.drops[i] = (CombatDrop){.position = {game.player.x + 30, game.player.z}, .active = true};
     defeat_slot(&game, boss);
     // 50 XP pays levels 1, 2 and 3 (45 in total) before the run resumes.
     for (unsigned level = 1; level <= 3; ++level) {
@@ -122,7 +122,7 @@ static void xp_is_banked_while_the_drop_array_is_full(void)
 {
     Combat game = start(&COMBAT_SIR_OOFIE);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
-        game.drops[i] = (CombatDrop){{game.player.x + 30, game.player.z}, true};
+        game.drops[i] = (CombatDrop){.position = {game.player.x + 30, game.player.z}, .active = true};
     stand(&game, COMBAT_ENEMY_NORMAL, 0.5f);
     game.enemies[0].hp = 1;
     attack(&game);

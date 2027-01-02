@@ -40,7 +40,7 @@ static void take_tome(UpgradeId id, UpgradeStat stat, float amount)
 static void collect(unsigned xp)
 {
     for (unsigned i = 0; i < xp; ++i)
-        game.drops[i] = (CombatDrop){game.player, true};
+        game.drops[i] = (CombatDrop){.position = game.player, .active = true};
     combat_tick(&game, (CombatInput){0});
 }
 

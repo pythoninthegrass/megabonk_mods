@@ -1240,6 +1240,9 @@ static void draw_pots(Scene *scene, const Combat *game)
         if (!pot->broken)
             box(scene, pot->position, 0, pot->big ? 0.45f : 0.28f, pot->big ? 0.8f : 0.45f, pot->big ? 0.45f : 0.28f, 0xff3a6aa8);
     }
+    for (unsigned i = 0; i < game->pot_count; ++i)
+        if (game->pots[i].health_at && game->ticks >= game->pots[i].health_at)
+            box(scene, game->pots[i].position, 0.1f, 0.22f, 0.3f, 0.22f, 0xffb070ff);
     if (game->luck_drop_active)
         box(scene, game->luck_drop, 0.4f, 0.4f, 0.4f, 0.4f, 0xff50e070);
 }
