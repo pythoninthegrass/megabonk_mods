@@ -177,7 +177,7 @@ static void tick_summoner(Combat *game, CreditSummoner *summoner, float pace, bo
     }
     if (summoner->spend >= (swarm ? SWARM_SPEND_TICKS : SPEND_TICKS)) {
         if (swarm)
-            spend_credits(game, summoner, 1u << economy->swarm_kind, 0);
+            spend_credits(game, summoner, 1u << economy->swarm_kind, SPAWN_SWARM);
         else
             spend_credits(game, summoner, game->ticks < economy->wave_until ? economy->wave : economy->active,
                           SPAWN_ORDINARY);

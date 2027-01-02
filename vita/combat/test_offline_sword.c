@@ -44,8 +44,9 @@ static void sword_aims_at_the_nearest_enemy_whatever_the_input(void)
 static void sword_ties_go_to_the_lowest_slot(void)
 {
     Combat game = sword_game();
-    place(&game, 3, 1.0f, 0, 30);
-    place(&game, 2, -1.0f, 0, 30);
+    // In contact, so neither walks and the distances stay equal.
+    place(&game, 3, 0.5f, 0, 30);
+    place(&game, 2, -0.5f, 0, 30);
     combat_tick(&game, (CombatInput){0});
     assert(game.aim.x == -1 && game.aim.z == 0);
 }

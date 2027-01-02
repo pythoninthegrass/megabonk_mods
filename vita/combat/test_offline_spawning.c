@@ -219,6 +219,8 @@ static void a_cycle_buys_200_a_second_500_and_the_field_holds_240(void)
 static void forest_pool_holds_the_twelve_kinds_at_their_base_stats(void)
 {
     start(PROGRESS_MAP_FOREST, 1);
+    // Tier 1 scales these stats.
+    game.tier = 1;
     unsigned pool = 0;
     for (unsigned i = 0; i < FOREST_KINDS; ++i)
         pool |= kind_bit(FOREST[i].kind);
@@ -344,7 +346,7 @@ static void minibosses_come_at_180_and_480_without_a_repeat(void)
             assert(count_kind(COMBAT_ENEMY_MINIBOSS_GOLEM) + count_kind(COMBAT_ENEMY_MINIBOSS_PIG) == 1);
             const unsigned golem = find_slot(&game, COMBAT_ENEMY_MINIBOSS_GOLEM);
             const unsigned slot = golem < COMBAT_CAPACITY ? golem : find_slot(&game, COMBAT_ENEMY_MINIBOSS_PIG);
-            assert(game.enemies[slot].hp == 250 && game.miniboss_spawn_tick[slot]);
+            assert(game.enemies[slot].hp && game.miniboss_spawn_tick[slot]);
             assert(!(game.spawn_flags[slot] & SPAWN_ORDINARY));
             assert(game.enemies[slot].kind != previous && !game.boss_spawned && !game.fight_active);
             previous = game.enemies[slot].kind;

@@ -37,7 +37,7 @@ static void tier_one_boss_opens_no_portal(void)
     assert(game.tier == 0 && game.stage == 0);
     game.player = game.spawner;
     assert(combat_interact(&game));
-    assert(game.enemies[find_boss(&game)].hp == CONTENT_ENEMY_Ent1_HP);
+    assert(game.enemies[find_boss(&game)].hp == 7200);
     combat_start_forest_tier(&game, 495261, &COMBAT_SIR_OOFIE, 0);
     kill_boss(&game);
     assert(!game.portal_open && !combat_exit(&game) && game.stage == 0);

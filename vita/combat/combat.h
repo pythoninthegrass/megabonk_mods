@@ -95,7 +95,7 @@ typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } Combat
 typedef struct { CombatVec position; bool active, flying; uint16_t extra; float speed; } CombatDrop;
 #ifdef COMBAT_OFFLINE
 // What a slot's enemy came from, and whether it is an elite.
-enum { SPAWN_ORDINARY = 1, SPAWN_ELITE = 2 };
+enum { SPAWN_ORDINARY = 1, SPAWN_ELITE = 2, SPAWN_SWARM = 4, SPAWN_MINIBOSS = 8, SPAWN_BOSS = 16 };
 // One summoner's credits, the ticks toward its next income and purchase, and the enemies it bought this second.
 typedef struct { float credits, give, spend; unsigned spawned; } CreditSummoner;
 // A stage's ordinary spawning. Kinds are bits; the until fields are stage ticks.
@@ -352,7 +352,7 @@ bool combat_harness_teleport(Combat *game, CombatVec position);
 #ifdef COMBAT_OFFLINE
 typedef enum { HARNESS_HIT_LANDED, HARNESS_HIT_INVULNERABLE, HARNESS_HIT_COOLDOWN, HARNESS_HIT_FLOOR } HarnessHit;
 // What the tick uses for one enemy: its content id, contact damage and speed in PC units a second.
-typedef struct { const char *id; unsigned damage; float speed; } HarnessEnemy;
+typedef struct { const char *id; float damage, speed; } HarnessEnemy;
 // The content id of a kind, or NULL for the stage boss, whose id depends on the stage.
 const char *combat_harness_kind_id(CombatEnemyKind kind);
 HarnessEnemy combat_harness_enemy(const Combat *game, unsigned slot);
