@@ -4,7 +4,7 @@ title: Add the gated tomes and pots to the Vita preview
 status: Done
 assignee: []
 created_date: '2027-01-02T00:07:58Z'
-updated_date: '2027-01-02T01:00:08Z'
+updated_date: '2027-01-02T01:48:55Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -85,6 +85,8 @@ Remaining findings: a pot is broken by pressing interact. GetPotMoney 0x469BA0 i
 Maintainer decisions: Thorns is added and stays locked until the Aegis exists; there is no Cursed Tome until Difficulty exists, and its quest still records.
 
 Verification: task check, the offline, Forest, combat and combat-profile desktop builds and the offline VPK pass. A patched Vita3K run on a scratch profile (harness build, graybox, invulnerable) bought the Quantity Tome, broke 53 pots through harness teleports, completing a_xpTome, and was offered and took the Quantity Tome. Not run on a physical console.
+
+Pot XP and health are dropped, as the maintainer asked. XP: up to 10 orbs that start at -20 PC units a second, ease to 50 toward the player and collect within 0.5 units, whatever the pickup range (Pickup.StartFollowingPlayer 0x4D7680, Update 0x4D7800, FixedUpdate 0x4D70B0). Health: a thrown orb (PickupOrb: mass 1, impulse 15, gravity 19.62, about 1.57 s) leaves a pickup ready 0.2 s later, taken within 4 PC units, even at full health (Pickup.OnTriggerStay 0x4D7240), healing int(max x 0.33). Gold stays immediate (MoneyUtility.SpawnMoney). A patched Vita3K run showed an XP orb and a health pickup that was taken on walking up.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
