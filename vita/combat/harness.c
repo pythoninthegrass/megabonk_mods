@@ -170,6 +170,26 @@ static void write_shrines(Out *out, const Combat *game)
     out_format(out, "],");
 }
 
+static void write_pots(Out *out, const Combat *game)
+{
+    out_format(out, "\"pots\":%u,\"brokenPots\":%u,\"nextPot\":", game->pot_count, game->pots_broken);
+    unsigned next = 0;
+    while (next < game->pot_count && game->pots[next].broken)
+        ++next;
+    if (next < game->pot_count)
+        out_format(out, "[%.2f,%.2f],", game->pots[next].position.x, game->pots[next].position.z);
+    else
+        out_format(out, "null,");
+    out_format(out, "\"healthPickups\":[");
+    const char *comma = "";
+    for (unsigned i = 0; i < game->pot_count; ++i)
+        if (game->pots[i].health_at) {
+            out_format(out, "%s[%.2f,%.2f]", comma, game->pots[i].position.x, game->pots[i].position.z);
+            comma = ",";
+        }
+    out_format(out, "],");
+}
+
 static void write_loot(Out *out, const Combat *game)
 {
     out_format(out, "\"gold\":%u,\"chests\":%u,\"nextChest\":", (unsigned)game->gold, game->chest_count);
@@ -243,6 +263,7 @@ static void write_state(Out *out, const Combat *game, const CombatView *view)
     write_loot(out, game);
     write_shrines(out, game);
     write_altars(out, game);
+    write_pots(out, game);
 #endif
     write_encounter(out, game);
     write_enemy_counts(out, game);
@@ -615,6 +636,25 @@ static const char *interact_altar(const HarnessHost *host, unsigned kind, Out *o
     return NULL;
 }
 
+static const char *interact_pot(const HarnessHost *host, Out *out)
+{
+    Combat *game = host->game;
+    bool interacted = false;
+    if (combat_nearby_pot(game) >= 0) {
+        const unsigned before = game->pots_broken;
+        host->interact(host->view);
+        interacted = game->pots_broken != before;
+        game->harness.assisted |= interacted;
+    }
+    out_format(out, "{\"interacted\":%s,", bool_text(interacted));
+    if (!interacted)
+        out_format(out, "\"reason\":\"no pot in reach\",");
+    out_format(out, "\"name\":\"pot\",\"type\":\"pot\",");
+    write_assisted(out, game);
+    out_format(out, "}");
+    return NULL;
+}
+
 static const char *interact_chest(const HarnessHost *host, Out *out)
 {
     Combat *game = host->game;
@@ -658,6 +698,8 @@ static const char *handle_interact(const HarnessHost *host, const Args *args, Ou
 #ifdef COMBAT_OFFLINE
     if (*type && contains_ignoring_case("chest", type))
         return interact_chest(host, out);
+    if (*type && contains_ignoring_case("pot", type))
+        return interact_pot(host, out);
     if (*type && altar_named(type) < ALTAR_KINDS)
         return interact_altar(host, altar_named(type), out);
     if (*type && contains_ignoring_case("encounter", type))

@@ -30,7 +30,8 @@ enum { COMBAT_COFFINS = 4, COMBAT_GRAVE_STEPS = 5 };
 enum {
     QUEST_EVENT_STAGE_BOSS = 1, QUEST_EVENT_STAGE_ENTERED = 2, QUEST_EVENT_GRAVE_BOSS = 4, QUEST_EVENT_GHOST_BOSS = 8,
     QUEST_EVENT_BOSS_KILLED = 16, QUEST_EVENT_MINIBOSS_KILLED = 32, QUEST_EVENT_TIMER = 64,
-    QUEST_EVENT_SHRINE_CHARGED = 128, QUEST_EVENT_BUILD = 256,
+    QUEST_EVENT_SHRINE_CHARGED = 128, QUEST_EVENT_BUILD = 256, QUEST_EVENT_POT_BROKEN = 512,
+    QUEST_EVENT_LUCK_PICKUP = 1024,
 };
 // What the run adds to the saved stat counters at the next save point.
 typedef enum {
@@ -88,7 +89,8 @@ typedef enum { COMBAT_ENEMY_NORMAL, COMBAT_ENEMY_BOSS, COMBAT_ENEMY_GHOST, COMBA
     COMBAT_ENEMY_OVERTIME_GHOST, COMBAT_ENEMY_MINIBOSS_GOLEM_SAND, COMBAT_ENEMY_MINIBOSS_SCORPION,
     COMBAT_ENEMY_GOBLIN_STRONG, COMBAT_ENEMY_KIND_COUNT } CombatEnemyKind;
 typedef struct { CombatVec position; unsigned hp; CombatEnemyKind kind; } CombatEnemy;
-typedef struct { CombatVec position; bool active; } CombatDrop;
+// extra is the XP beyond the one point a kill drop carries; a flying drop is a pot's orb, closing at speed.
+typedef struct { CombatVec position; bool active, flying; uint16_t extra; float speed; } CombatDrop;
 #ifdef COMBAT_OFFLINE
 enum { CRYPT_ROOMS = 3, CRYPT_LAMPS = 4, CRYPT_LAMP_CHARGE_TICKS = 3 * COMBAT_HZ };
 typedef enum { CRYPT_OUTDOOR, CRYPT_NORMAL, CRYPT_TIMED, CRYPT_BOSS_ROOM } CryptArea;
@@ -124,6 +126,10 @@ typedef struct {
     bool interrupted;
     unsigned charge_ticks, reward_wait, heal_wait;
 } CombatShrine;
+// RandomObjectSpawner's 55 pots a stage.
+enum { POT_CAPACITY = 55 };
+// health_at is the tick from which a broken pot's health pickup can be taken, or 0.
+typedef struct { CombatVec position; bool big, broken; uint32_t health_at; } CombatPot;
 // A Balance trade doubles stat and halves lowered; a Moai offers item.
 typedef struct { UpgradeStat stat; UpgradeModify type; UpgradeRarity rarity; float value; UpgradeStat lowered; unsigned item; } CombatShrineOffer;
 // The shrines paid by a press.
@@ -210,6 +216,13 @@ typedef struct {
     unsigned chest_count, chests_bought, offered_item, items[ITEM_COUNT], air_jumps;
     LootState loot;
     bool chests_placed;
+    CombatPot pots[POT_CAPACITY];
+    unsigned pot_count, pots_broken;
+    bool pots_placed;
+    UpgradeRng pot_rng;
+    // The Luck Tome's quest drop, at most one a run and none once its quest is done.
+    CombatVec luck_drop;
+    bool luck_tome_done, luck_drop_spawned, luck_drop_active;
     // XP from kills while every drop slot was taken, paid with the next pickup.
     int xp_banked;
     // PC units a second.
@@ -282,6 +295,9 @@ float combat_silver_rate(const Combat *game);
 bool combat_can_interact(const Combat *game);
 bool combat_interact(Combat *game);
 #ifdef COMBAT_OFFLINE
+// The unbroken pot in reach, or -1, and whether the Luck Tome's drop is.
+int combat_nearby_pot(const Combat *game);
+bool combat_near_luck_drop(const Combat *game);
 // The closed chest in reach, or -1.
 int combat_nearby_chest(const Combat *game);
 int combat_chest_price(const Combat *game, unsigned chest);

@@ -244,6 +244,8 @@ static void an_emptied_pool_levels_without_a_menu(void)
         assert(game.offer_count >= 1 && game.offer_count <= UPGRADE_OFFERS);
         if (game.offer_count < smallest)
             smallest = game.offer_count;
+        // The price doubles past any purse with this many tomes.
+        game.actions_used[ACTION_BANISH] = 0;
         assert(combat_banish(&game, 0));
     }
     assert(smallest == 1);

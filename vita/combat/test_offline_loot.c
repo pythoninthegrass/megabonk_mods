@@ -21,6 +21,8 @@ static void start(ProgressMap map)
 {
     combat_start_slice(&game, 495261, &COMBAT_SIR_OOFIE, map, 0);
     clear_enemies();
+    // No pot answers a press meant for a chest.
+    game.pot_count = 0;
 }
 
 static void kill_one(void)
@@ -38,7 +40,7 @@ static void take_tome(UpgradeId id, UpgradeStat stat, float amount)
 static void collect(unsigned xp)
 {
     for (unsigned i = 0; i < xp; ++i)
-        game.drops[i] = (CombatDrop){game.player, true};
+        game.drops[i] = (CombatDrop){.position = game.player, .active = true};
     combat_tick(&game, (CombatInput){0});
 }
 

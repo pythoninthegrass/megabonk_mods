@@ -26,7 +26,7 @@ static float stat(const Combat *game, UpgradeStat which)
 static void collect(Combat *game, unsigned xp)
 {
     for (unsigned i = 0; i < xp; ++i)
-        game->drops[i] = (CombatDrop){game->player, true};
+        game->drops[i] = (CombatDrop){.position = game->player, .active = true};
     combat_tick(game, (CombatInput){0});
 }
 
@@ -36,7 +36,7 @@ static void collect_all(Combat *game, unsigned xp)
     game->player = game->spawner;
     assert(combat_interact(game));
     for (unsigned i = 0; i < xp; ++i)
-        game->drops[i] = (CombatDrop){{game->player.x + 30, game->player.z}, true};
+        game->drops[i] = (CombatDrop){.position = {game->player.x + 30, game->player.z}, .active = true};
     defeat_slot(game, find_slot(game, COMBAT_ENEMY_BOSS));
 }
 

@@ -24,7 +24,8 @@ typedef enum {
     UPGRADE_TOME_SILVER, UPGRADE_TOME_SIZE,
 #ifdef COMBAT_OFFLINE
     UPGRADE_SWORD, UPGRADE_FIRESTAFF, UPGRADE_REVOLVER, UPGRADE_AXE, UPGRADE_BONE, UPGRADE_BOW, UPGRADE_SHOTGUN,
-    UPGRADE_TOME_XP,
+    UPGRADE_TOME_XP, UPGRADE_TOME_ARMOR, UPGRADE_TOME_ATTRACTION, UPGRADE_TOME_BLOOD, UPGRADE_TOME_CHAOS,
+    UPGRADE_TOME_DURATION, UPGRADE_TOME_LUCK, UPGRADE_TOME_QUANTITY, UPGRADE_TOME_THORNS,
 #endif
     UPGRADE_COUNT
 } UpgradeId;
@@ -68,7 +69,13 @@ typedef struct {
 
 typedef struct { uint32_t state; } UpgradeRng;
 
+#ifdef COMBAT_OFFLINE
+// UpgradeState.locked holds a bit per upgrade.
+_Static_assert(UPGRADE_COUNT <= 32, "widen the locked mask");
+#endif
 const char *upgrade_name(UpgradeId id);
+// One Common level of a tome.
+UpgradeModifier upgrades_tome_modifier(UpgradeId id);
 bool upgrade_is_tome(UpgradeId id);
 // The weapon an upgrade levels, or -1 for a tome.
 int upgrade_weapon(UpgradeId id);

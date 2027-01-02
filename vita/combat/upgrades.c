@@ -45,6 +45,15 @@ static const TomeEntry TOMES[UPGRADE_COUNT] = {
         CATALOG_OR(CONTENT_TOME_Size_MODIFIER, {STAT_SIZE, MODIFY_ADDITION, 0.1f})},
 #ifdef COMBAT_OFFLINE
     [UPGRADE_TOME_XP] = {"XP Tome", CONTENT_TOME_Xp_MODIFIER},
+    [UPGRADE_TOME_ARMOR] = {"Armor Tome", CONTENT_TOME_Armor_MODIFIER},
+    [UPGRADE_TOME_ATTRACTION] = {"Attraction Tome", CONTENT_TOME_Attraction_MODIFIER},
+    [UPGRADE_TOME_BLOOD] = {"Blood Tome", CONTENT_TOME_Blood_MODIFIER},
+    // Its catalog modifier adds nothing; shrines_chaos rolls the stat.
+    [UPGRADE_TOME_CHAOS] = {"Chaos Tome", CONTENT_TOME_Chaos_MODIFIER},
+    [UPGRADE_TOME_DURATION] = {"Duration Tome", CONTENT_TOME_Duration_MODIFIER},
+    [UPGRADE_TOME_LUCK] = {"Luck Tome", CONTENT_TOME_Luck_MODIFIER},
+    [UPGRADE_TOME_QUANTITY] = {"Quantity Tome", CONTENT_TOME_Quantity_MODIFIER},
+    [UPGRADE_TOME_THORNS] = {"Thorns Tome", CONTENT_TOME_Thorns_MODIFIER},
 #endif
 };
 
@@ -103,6 +112,22 @@ static bool offered(UpgradeStat stat)
     return true;
 #else
     return stat != STAT_CRIT_CHANCE && stat != STAT_CRIT_DAMAGE;
+#endif
+}
+
+UpgradeModifier upgrades_tome_modifier(UpgradeId id)
+{
+    return TOMES[id].tome;
+}
+
+// Chaos has no fixed stat to show.
+static bool random_tome(UpgradeId id)
+{
+#ifdef COMBAT_OFFLINE
+    return id == UPGRADE_TOME_CHAOS;
+#else
+    (void)id;
+    return false;
 #endif
 }
 
@@ -238,14 +263,14 @@ static void build_offer(const UpgradeState *state, UpgradeRng *rng, float luck, 
         if (!upgrade_is_tome(id))
             return;
         offer->modifiers[0] = TOMES[id].tome;
-        offer->modifier_count = 1;
+        offer->modifier_count = !random_tome(id);
         return;
     }
     offer->rarity = upgrades_pick_rarity(luck, upgrades_rng_unit(rng));
     if (upgrade_is_tome(id)) {
         offer->modifiers[0] = TOMES[id].tome;
         offer->modifiers[0].value = upgrades_scale(offer->modifiers[0].value, offer->rarity);
-        offer->modifier_count = 1;
+        offer->modifier_count = !random_tome(id);
         return;
     }
     const WeaponEntry *entry = weapon_entry(id);
@@ -294,6 +319,15 @@ unsigned upgrades_roll(const UpgradeState *state, UpgradeRng *rng, float luck, U
     return count;
 }
 
+#ifdef COMBAT_OFFLINE
+// These flat stats are fractions.
+static bool fraction(UpgradeStat stat)
+{
+    return stat == STAT_ARMOR || stat == STAT_EVASION || stat == STAT_LIFESTEAL || stat == STAT_CRIT_CHANCE ||
+        stat == STAT_CRIT_DAMAGE || stat == STAT_LUCK;
+}
+#endif
+
 const char *upgrades_stat_label(UpgradeStat stat)
 {
     switch (stat) {
@@ -333,11 +367,13 @@ void upgrades_describe(const UpgradeOffer *offer, char *out, unsigned size)
         out[0] = 0;
     if (!offer->modifier_count && upgrade_weapon(offer->id) >= 0)
         snprintf(out, size, "New weapon");
+    else if (random_tome(offer->id))
+        snprintf(out, size, "A random stat");
     for (unsigned i = 0; i < offer->modifier_count && used + 1 < size; ++i) {
         const UpgradeModifier *modifier = &offer->modifiers[i];
         bool percent = modifier->type != MODIFY_FLAT;
 #ifdef COMBAT_OFFLINE
-        percent |= modifier->stat == STAT_CRIT_CHANCE || modifier->stat == STAT_CRIT_DAMAGE;
+        percent |= fraction(modifier->stat);
 #endif
         const int written = snprintf(out + used, size - used, "%s+%g%s %s", i ? ", " : "",
                                      percent ? modifier->value * 100 : modifier->value, percent ? "%" : "",
@@ -352,9 +388,7 @@ void upgrades_describe(const UpgradeOffer *offer, char *out, unsigned size)
 void upgrades_describe_reward(const UpgradeModifier *reward, char *out, unsigned size)
 {
     const UpgradeStat stat = reward->stat;
-    // These flat stats are fractions.
-    const bool percent = reward->type != MODIFY_FLAT || stat == STAT_ARMOR || stat == STAT_EVASION ||
-        stat == STAT_LIFESTEAL || stat == STAT_CRIT_CHANCE || stat == STAT_LUCK;
+    const bool percent = reward->type != MODIFY_FLAT || fraction(stat);
     snprintf(out, size, "+%g%s %s", percent ? reward->value * 100 : reward->value, percent ? "%" : "", upgrades_stat_label(stat));
 }
 #endif

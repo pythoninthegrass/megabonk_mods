@@ -150,7 +150,7 @@ static void boss_opens_portal(void)
     game.player = (CombatVec){0, -5};
     game.aim = (CombatVec){0, -1};
     game.cooldown = 0;
-    game.drops[5] = (CombatDrop){{3, 3}, true};
+    game.drops[5] = (CombatDrop){.position = {3, 3}, .active = true};
     combat_tick(&game, (CombatInput){0});
     assert(!game.drops[5].active && game.xp == 1);
     assert(game.enemies[boss].hp == 0 && game.boss_defeated && game.portal_open);

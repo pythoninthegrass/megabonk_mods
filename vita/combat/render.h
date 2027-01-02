@@ -24,7 +24,7 @@ typedef enum {
 } CombatScreen;
 
 #ifdef COMBAT_OFFLINE
-enum { QUEST_PAGE_ROWS = 6 };
+enum { QUEST_PAGE_ROWS = 6, UNLOCK_PAGE_ROWS = 14 };
 // The unlock screen's shop tab follows the content categories.
 enum { SHOP_TAB = UNLOCK_TAB_COUNT, UNLOCK_SCREEN_TABS };
 #endif

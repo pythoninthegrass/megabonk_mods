@@ -125,6 +125,7 @@ static void start_forest_run_seeded(const CombatView *view, uint32_t seed)
 #ifdef COMBAT_OFFLINE
     combat_start_slice(&game, seed, COMBAT_CHARACTERS[view->character], view->map, view->tier);
     game.past_runs = view->progress.runs;
+    game.luck_tome_done = forest_progress_value(&view->progress, PROGRESS_QUEST, "a_luckTome") & PROGRESS_QUEST_DONE;
     game.upgrades.locked = unlock_locked_upgrades(&view->progress);
     game.upgrades.weapon_slots = unlock_weapon_slots(&view->progress);
     game.upgrades.tome_slots = shop_tome_slots(&view->progress);

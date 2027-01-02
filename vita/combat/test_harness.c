@@ -548,7 +548,7 @@ static void dismiss_levelup_picks_an_offer_or_reports_no_dialog(void)
     assert_ok("{\"command\":\"dismiss-levelup\"}", "\"dialogWasOpen\":false,\"chosen\":null");
     assert(!game.harness.assisted);
     for (unsigned i = 0; i < combat_xp_to_next(&game); ++i)
-        game.drops[i] = (CombatDrop){game.player, true};
+        game.drops[i] = (CombatDrop){.position = game.player, .active = true};
     tick(1);
     assert(game.phase == COMBAT_UPGRADE && game.offer_count > 1);
     assert_error("{\"command\":\"dismiss-levelup\",\"choice\":9}", "out of range");
@@ -694,6 +694,25 @@ static void chests_are_reported_opened_and_taken(void)
     assert_ok("{\"command\":\"state\"}", expected);
 }
 
+static void pots_are_reported_and_broken(void)
+{
+    begin(COMBAT_CHARACTER_OOFIE, 0);
+    clear_enemies();
+    assert_ok("{\"command\":\"state\"}", "\"pots\":55,\"brokenPots\":0,\"nextPot\":[");
+    assert_ok("{\"command\":\"interact\",\"type\":\"pot\"}", "\"interacted\":false");
+    assert(!game.harness.assisted);
+    game.chest_count = game.altar_count = game.shrine_count = 0;
+    game.player = game.pots[0].position;
+    game.player_height = forest_surface(&game.forest, game.player.x, game.player.z);
+    assert_ok("{\"command\":\"interact\",\"type\":\"pot\"}", "\"interacted\":true");
+    assert(game.pots_broken == 1 && game.harness.assisted);
+    assert_ok("{\"command\":\"state\"}", "\"brokenPots\":1");
+    game.pots[0].health_at = 0;
+    assert_ok("{\"command\":\"state\"}", "\"healthPickups\":[]");
+    game.pots[0].health_at = 1;
+    assert_ok("{\"command\":\"state\"}", "\"healthPickups\":[[");
+}
+
 static void shrines_are_reported_charged_and_chosen(void)
 {
     begin(COMBAT_CHARACTER_OOFIE, 0);
@@ -814,6 +833,7 @@ int main(int argc, char **argv)
     interact_starts_an_encounter_when_the_player_stands_at_it();
     load_level_refuses_what_the_preview_lacks();
     chests_are_reported_opened_and_taken();
+    pots_are_reported_and_broken();
     pressed_shrines_are_reported_used_and_chosen();
     shrines_are_reported_charged_and_chosen();
     survives_every_truncation_of_every_command();

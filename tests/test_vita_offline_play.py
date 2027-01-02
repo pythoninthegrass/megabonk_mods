@@ -32,6 +32,7 @@ def run_fixture(tmp_path, name, *defines):
                     "loot",
                     "triggers",
                     "shrines",
+                    "pots",
                     "character",
                     "upgrades",
                     "forest",
@@ -131,6 +132,14 @@ def test_offline_pressed_shrines_pay_as_on_the_pinned_build(tmp_path):
     run_fixture(tmp_path, "test_offline_altars")
 
 
+def test_offline_gated_tomes_change_stats_and_are_bought_as_on_the_pinned_build(tmp_path):
+    run_fixture(tmp_path, "test_offline_tomes")
+
+
+def test_offline_pots_pay_and_complete_tome_quests_as_on_the_pinned_build(tmp_path):
+    run_fixture(tmp_path, "test_offline_pots")
+
+
 def test_offline_triggered_items_fire_on_the_pinned_triggers(tmp_path):
     run_fixture(tmp_path, "test_offline_triggers")
 
@@ -221,6 +230,7 @@ def test_harness_commands_run_the_game_rules_and_reject_bad_input_under_sanitize
                     "loot",
                     "triggers",
                     "shrines",
+                    "pots",
                     "forest_progress",
                 )
             ),

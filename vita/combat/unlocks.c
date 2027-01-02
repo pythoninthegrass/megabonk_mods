@@ -26,7 +26,11 @@ static const struct {
     {"ProjectileSpeed", UPGRADE_TOME_PROJECTILE_SPEED},
     {"Regeneration", UPGRADE_TOME_REGEN},    {"Shield", UPGRADE_TOME_SHIELD},
     {"Silver", UPGRADE_TOME_SILVER},         {"Size", UPGRADE_TOME_SIZE},
-    {"Xp", UPGRADE_TOME_XP},
+    {"Xp", UPGRADE_TOME_XP},                 {"Armor", UPGRADE_TOME_ARMOR},
+    {"Attraction", UPGRADE_TOME_ATTRACTION}, {"Blood", UPGRADE_TOME_BLOOD},
+    {"Chaos", UPGRADE_TOME_CHAOS},           {"Duration", UPGRADE_TOME_DURATION},
+    {"Luck", UPGRADE_TOME_LUCK},             {"Quantity", UPGRADE_TOME_QUANTITY},
+    {"Thorns", UPGRADE_TOME_THORNS},
 };
 
 // What a catalog entry says about buying it.

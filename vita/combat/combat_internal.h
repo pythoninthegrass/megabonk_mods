@@ -9,7 +9,13 @@ void combat_knock(Combat *game, unsigned slot, CombatVec direction, float knockb
 unsigned combat_item_damage(Combat *game, float base, float proc_coefficient);
 void combat_refresh_items(Combat *game, bool sample);
 void combat_collect_all_xp(Combat *game);
+void combat_collect_pickups(Combat *game);
+void combat_drop_orb(Combat *game, CombatVec position, unsigned value);
 void combat_heal(Combat *game, float amount);
+void combat_gain_xp(Combat *game, int amount);
+// A random reachable spot clear of the start, the portal and the encounters.
+bool combat_open_spot(const Combat *game, UpgradeRng *rng, CombatVec *at);
+bool combat_in_press_reach(const Combat *game, CombatVec at);
 
 // The items' hooks, in the order PlayerHealth.Damage raises them.
 void triggers_acquired(Combat *game, unsigned item);
@@ -37,5 +43,12 @@ void shrines_choose(Combat *game, unsigned choice);
 // The pressed shrines' spawn, and the press that pays the one in reach.
 void combat_place_altars(Combat *game);
 bool shrines_press(Combat *game);
+// Adds one Chaos Tome stat at a level of the given rarity.
+void shrines_chaos(Combat *game, UpgradeRarity rarity);
+void pots_place(Combat *game);
+bool pots_press(Combat *game);
+void pots_collect_health(Combat *game);
+void pots_killed(Combat *game, CombatVec at);
+bool pots_take_luck_drop(Combat *game);
 
 #endif

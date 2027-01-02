@@ -8,6 +8,9 @@
 
 static ForestProgress progress, loaded;
 
+// The gated tomes after the XP Tome, Armor through Thorns.
+#define GATED_TOMES ((uint32_t)0xff << UPGRADE_TOME_ARMOR)
+
 static void reset(void)
 {
     memset(&progress, 0, sizeof progress);
@@ -39,12 +42,15 @@ static void a_fresh_save_owns_only_the_content_without_a_quest(void)
     reset();
     assert(unlock_count(UNLOCK_TAB_CHARACTERS) == 3);
     assert(unlock_count(UNLOCK_TAB_WEAPONS) == 6);
-    assert(unlock_count(UNLOCK_TAB_TOMES) == 14);
+    assert(unlock_count(UNLOCK_TAB_TOMES) == 22);
     for (unsigned tab = 0; tab < UNLOCK_TAB_COUNT; ++tab)
         for (unsigned i = 0; i < unlock_count((UnlockTab)tab); ++i) {
             const UnlockRow found = unlock_row(&progress, (UnlockTab)tab, i);
-            const bool gated = !strcmp(found.name, "CL4NK") || !strcmp(found.name, "Revolver") ||
-                               !strcmp(found.name, "Axe") || !strcmp(found.name, "XP Tome");
+            static const char *const GATED[] = {"CL4NK", "Revolver", "Axe", "XP Tome", "Armor Tome",
+                "Attraction Tome", "Blood Tome", "Chaos Tome", "Duration Tome", "Luck Tome", "Quantity Tome", "Thorns Tome"};
+            bool gated = false;
+            for (unsigned g = 0; g < sizeof GATED / sizeof *GATED; ++g)
+                gated |= !strcmp(found.name, GATED[g]);
             assert(found.state == (gated ? CONTENT_LOCKED : CONTENT_OWNED));
             assert(gated == (found.requirement != NULL));
         }
@@ -94,7 +100,7 @@ static unsigned listed(const char *quest)
 static void the_list_holds_the_recorded_quests_with_filled_text(void)
 {
     reset();
-    assert(quest_count() == 60);
+    assert(quest_count() == 63);
     for (unsigned i = 0; i < quest_count(); ++i) {
         const QuestRow quest = quest_row(&progress, i);
         assert(quest.state == QUEST_OPEN && *quest.description && *quest.reward);
@@ -129,9 +135,10 @@ static void claimable_quests_lead_and_claimed_ones_trail(void)
     complete("a_xpTome");
     complete("a_battery");
     assert(quest_claim(&progress, "a_battery"));
-    assert(!strcmp(quest_row(&progress, 0).id, "a_revolver"));
+    assert(!strcmp(quest_row(&progress, 0).id, "a_xpTome") && !strcmp(quest_row(&progress, 1).id, "a_revolver"));
     assert(quest_row(&progress, 0).state == QUEST_CLAIMABLE);
-    assert(quest_row(&progress, 1).state == QUEST_OPEN);
+    assert(quest_row(&progress, 1).state == QUEST_CLAIMABLE);
+    assert(quest_row(&progress, 2).state == QUEST_OPEN);
     const QuestRow last = quest_row(&progress, quest_count() - 1);
     assert(!strcmp(last.id, "a_battery") && last.state == QUEST_CLAIMED);
 }
@@ -140,8 +147,7 @@ static void offers_hold_a_tome_only_once_it_is_bought(void)
 {
     reset();
     assert(unlock_locked_upgrades(&progress) ==
-           (UINT32_C(1) << UPGRADE_TOME_XP | UINT32_C(1) << UPGRADE_REVOLVER |
-            UINT32_C(1) << UPGRADE_AXE));
+           (UINT32_C(1) << UPGRADE_TOME_XP | UINT32_C(1) << UPGRADE_REVOLVER | UINT32_C(1) << UPGRADE_AXE | GATED_TOMES));
     UpgradeState state;
     upgrades_init(&state);
     state.level[UPGRADE_WIRELESS_DAGGER] = 0;
@@ -158,7 +164,7 @@ static void offers_hold_a_tome_only_once_it_is_bought(void)
     progress.silver = 12;
     assert(unlock_locked_upgrades(&progress));
     assert(unlock_buy(&progress, UNLOCK_TAB_TOMES, find(UNLOCK_TAB_TOMES, "XP Tome")));
-    assert(unlock_locked_upgrades(&progress) == (UINT32_C(1) << UPGRADE_REVOLVER | UINT32_C(1) << UPGRADE_AXE));
+    assert(unlock_locked_upgrades(&progress) == (UINT32_C(1) << UPGRADE_REVOLVER | UINT32_C(1) << UPGRADE_AXE | GATED_TOMES));
 }
 
 static void claims_and_purchases_survive_a_reload(void)
