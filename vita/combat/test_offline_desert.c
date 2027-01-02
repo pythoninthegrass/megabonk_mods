@@ -45,25 +45,22 @@ static void desert_tier_one_loads_with_a_mummy_pool_and_the_desert_clock(void)
     combat_start_slice(&game, 495261, &COMBAT_SIR_OOFIE, PROGRESS_MAP_DESERT, 0);
     assert(game.map == PROGRESS_MAP_DESERT && game.tier == 0 && game.stage == 0);
     assert(combat_stage_ticks(&game) == 600 * COMBAT_HZ);
+    while (game.ticks < 2 * COMBAT_HZ)
+        combat_tick(&game, (CombatInput){0});
     assert(game.live > 0);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
         if (game.enemies[i].hp)
             assert(game.enemies[i].kind == COMBAT_ENEMY_MUMMY);
 }
 
-static void desert_scorpions_join_the_pool_at_each_stages_scorpion_swarm(void)
+static void desert_scorpions_are_drawn_like_any_card(void)
 {
-    static const unsigned SWARM_SECONDS[] = {7 * 60, 6 * 60, 4 * 60};
-    for (unsigned stage = 0; stage < 3; ++stage) {
-        for (unsigned index = 0; index < 8; ++index)
-            assert(combat_desert_pool_kind(stage, SWARM_SECONDS[stage] - 1, index) == COMBAT_ENEMY_MUMMY);
-        bool scorpion = false;
-        for (unsigned index = 0; index < 8; ++index) {
-            const CombatEnemyKind kind = combat_desert_pool_kind(stage, SWARM_SECONDS[stage], index);
-            assert(kind == COMBAT_ENEMY_MUMMY || kind == COMBAT_ENEMY_SCORPION);
-            scorpion |= kind == COMBAT_ENEMY_SCORPION;
-        }
-        assert(scorpion);
+    Combat game = {0};
+    combat_start_slice(&game, 495261, &COMBAT_SIR_OOFIE, PROGRESS_MAP_DESERT, 0);
+    for (unsigned second = 1; second <= 60; ++second) {
+        game.ticks = second * COMBAT_HZ - 1;
+        combat_tick(&game, (CombatInput){0});
+        assert(!(game.spawning.active & 1u << COMBAT_ENEMY_SCORPION) == (second < 60));
     }
 }
 
@@ -142,14 +139,14 @@ static void desert_minibosses_spawn_once_at_each_stages_events(void)
             combat_tick(&game, (CombatInput){0});
             assert(game.live == live);
             combat_tick(&game, (CombatInput){0});
-            assert(game.live == live + 2);
+            assert(game.live == live + 1);
             const CombatEnemy boss = game.enemies[live];
             assert(boss.kind == COMBAT_ENEMY_MINIBOSS_GOLEM_SAND || boss.kind == COMBAT_ENEMY_MINIBOSS_SCORPION);
             assert(boss.hp == 250);
             assert(boss.kind != previous && !game.boss_spawned && !game.fight_active);
             previous = boss.kind;
             combat_tick(&game, (CombatInput){0});
-            assert(game.live == live + 2);
+            assert(game.live == live + 1);
         }
     }
 }
@@ -219,7 +216,7 @@ int main(void)
     desert_runs_use_the_desert_terrain_and_forest_runs_do_not();
     forest_runs_stay_on_the_forest_map();
     desert_tier_one_loads_with_a_mummy_pool_and_the_desert_clock();
-    desert_scorpions_join_the_pool_at_each_stages_scorpion_swarm();
+    desert_scorpions_are_drawn_like_any_card();
     desert_tier_one_boss_opens_no_portal();
     desert_tier_two_portal_keeps_the_run_and_the_map_and_changes_the_clock();
     desert_last_stage_boss_uses_pharaoh_stats_and_opens_no_portal();

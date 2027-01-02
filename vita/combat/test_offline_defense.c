@@ -88,16 +88,6 @@ static void contact_takes_the_enemy_damage_less_armor(void)
     assert(game.health == 0 && game.phase == COMBAT_DEFEAT);
 }
 
-static void the_forest_normals_are_goblins(void)
-{
-    Combat game = start(&COMBAT_SIR_OOFIE);
-    for (unsigned i = 0; i < 20; ++i) {
-        const bool strong = i % 4 == 3;
-        assert(game.enemies[i].kind == (strong ? COMBAT_ENEMY_GOBLIN_STRONG : COMBAT_ENEMY_NORMAL));
-        assert(game.enemies[i].hp == (strong ? CONTENT_ENEMY_GoblinStrong_HP : CONTENT_ENEMY_Goblin_HP));
-    }
-}
-
 static void final_swarm_ghosts_keep_their_base_health(void)
 {
     Combat game = start(&COMBAT_SIR_OOFIE);
@@ -238,7 +228,6 @@ int main(void)
     vitals_start_in_pc_units();
     armor_and_evasion_use_the_pc_curves();
     contact_takes_the_enemy_damage_less_armor();
-    the_forest_normals_are_goblins();
     final_swarm_ghosts_keep_their_base_health();
     a_shield_absorbs_the_whole_hit();
     the_shield_recharges_after_six_quiet_seconds();

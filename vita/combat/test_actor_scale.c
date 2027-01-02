@@ -145,6 +145,18 @@ static void test_graveyard_enemies_match_fixed_camera_heights(void)
     expect_near(height_to_player(COMBAT_ENEMY_SKELETON_ARMORED), 1.30f, 0.01f, "graveyard armored skeleton to player");
 }
 
+// 1512x982 Forest frames, one enemy 8 or 12 units to each side; see docs/vita-offline.md.
+static void test_forest_pool_matches_pc_heights(void)
+{
+    static const struct { CombatEnemyKind kind; float pc; } rows[] = {
+        {COMBAT_ENEMY_SLIME, 0.67f}, {COMBAT_ENEMY_BEE, 0.75f}, {COMBAT_ENEMY_BOOMER_SPIDER, 0.86f},
+        {COMBAT_ENEMY_GOLEM, 1.5f}, {COMBAT_ENEMY_GOBLIN_TANK, 1.84f},
+        {COMBAT_ENEMY_MINIBOSS_GOLEM, 3.3f * BOSS_FRAMING_FACTOR}, {COMBAT_ENEMY_MINIBOSS_PIG, 2.5f * BOSS_FRAMING_FACTOR},
+    };
+    for (unsigned i = 0; i < sizeof rows / sizeof rows[0]; ++i)
+        expect_near(height_to_player(rows[i].kind), rows[i].pc, 0.02f, "forest pool enemy to player");
+}
+
 static void test_ghost_family_scales_with_renderer_scale(void)
 {
     expect_near(height_to_player(COMBAT_ENEMY_GREATER_GHOST), PC_GREATER_GHOST_VERTICAL, PC_GREATER_GHOST_VERTICAL * PC_TOLERANCE,
@@ -205,6 +217,7 @@ int main(void)
     test_boss_is_between_golem_and_lil_bark_and_uncropped();
     test_mummy_and_scorpion_match_pc();
     test_graveyard_enemies_match_fixed_camera_heights();
+    test_forest_pool_matches_pc_heights();
     test_ghost_family_scales_with_renderer_scale();
     test_minibosses_match_pc_with_the_boss_framing_factor();
     test_stage_boss_keeps_at_least_the_minimum_fraction_of_every_pc_boss();

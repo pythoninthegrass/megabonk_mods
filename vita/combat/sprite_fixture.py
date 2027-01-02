@@ -61,6 +61,13 @@ DRAWN = {
         "skeleton",
         "ghoul",
         "skeleton_armored",
+        "slime",
+        "bee",
+        "boomer_spider",
+        "golem",
+        "goblin_tank",
+        "miniboss_golem",
+        "miniboss_pig",
     ),
     "shop": (),
     "world": ("drop.xp", "projectile.dagger", "portal.normal", "portal.final", "deco.tree"),
@@ -123,6 +130,13 @@ def main(root):
         "enemy.skeleton",
         "enemy.ghoul",
         "enemy.skeleton_armored",
+        "enemy.slime",
+        "enemy.bee",
+        "enemy.boomer_spider",
+        "enemy.golem",
+        "enemy.goblin_tank",
+        "enemy.miniboss_golem",
+        "enemy.miniboss_pig",
     )
     for mode in ("mapped", "fallback"):
         directory = root / mode
@@ -137,6 +151,8 @@ def main(root):
                 "enemy.skeleton_king",
                 "enemy.mummy",
                 "enemy.head",
+                "enemy.slime",
+                "enemy.miniboss_pig",
             }:
                 continue
             if mode != "fallback" or slot not in {"portal.final", "projectile.dagger"}:

@@ -51,4 +51,14 @@ void pots_collect_health(Combat *game);
 void pots_killed(Combat *game, CombatVec at);
 bool pots_take_luck_drop(Combat *game);
 
+// Puts a kind at its base health in a free slot; false when the field is full or spawning is off.
+bool combat_spawn(Combat *game, CombatEnemyKind kind, unsigned flags);
+void spawning_start(Combat *game);
+// PC units a second, or 0 for a kind no map buys.
+float spawning_speed(CombatEnemyKind kind);
+// The stage second's swarm and card draw; miniboss is whether one is due this second.
+void spawning_timeline(Combat *game, bool miniboss);
+void spawning_tick(Combat *game);
+void spawning_crypt(Combat *game);
+
 #endif

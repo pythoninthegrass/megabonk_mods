@@ -33,6 +33,7 @@ def run_fixture(tmp_path, name, *defines):
                     "triggers",
                     "shrines",
                     "pots",
+                    "spawning",
                     "character",
                     "upgrades",
                     "forest",
@@ -176,6 +177,10 @@ def test_offline_tier_stages_transition_through_portals_and_scale_bosses(tmp_pat
     run_fixture(tmp_path, "test_offline_stages")
 
 
+def test_offline_ordinary_enemies_are_bought_from_the_pinned_credit_economy(tmp_path):
+    run_fixture(tmp_path, "test_offline_spawning", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined")
+
+
 def test_offline_desert_slice_loads_its_pool_clock_and_stage_transitions(tmp_path):
     run_fixture(tmp_path, "test_offline_desert")
 
@@ -232,6 +237,7 @@ def test_harness_commands_run_the_game_rules_and_reject_bad_input_under_sanitize
                     "triggers",
                     "shrines",
                     "pots",
+                    "spawning",
                     "forest_progress",
                 )
             ),

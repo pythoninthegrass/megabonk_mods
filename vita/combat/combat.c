@@ -587,6 +587,7 @@ static CombatVec forest_spawn_position(const Combat *game, unsigned index, float
 static void set_run_enemy(Combat *game, unsigned slot, CombatVec position, float hp, CombatEnemyKind kind)
 {
 #ifdef COMBAT_OFFLINE
+    game->spawn_flags[slot] = 0;
     game->miniboss_spawn_tick[slot] = 0;
 #endif
 #ifdef COMBAT_FOREST_RUN
@@ -633,38 +634,6 @@ static bool spawn_enemy(Combat *game, float hp, CombatEnemyKind kind)
 }
 
 #ifdef COMBAT_OFFLINE
-// Desert scorpions join the mummies at each stage's scorpion swarm (7:00, 6:00 and 4:00).
-CombatEnemyKind combat_desert_pool_kind(unsigned stage, unsigned seconds, unsigned spawn_index)
-{
-    static const unsigned SCORPION_SECONDS[] = {CONTENT_STAGE_Desert_1_SWARM_Scorpion_SECONDS,
-        CONTENT_STAGE_Desert_2_SWARM_Scorpion_SECONDS, CONTENT_STAGE_Desert_3_SWARM_Scorpion_SECONDS};
-    if (seconds < SCORPION_SECONDS[stage < 3 ? stage : 2])
-        return COMBAT_ENEMY_MUMMY;
-    return spawn_index % 3 == 2 ? COMBAT_ENEMY_SCORPION : COMBAT_ENEMY_MUMMY;
-}
-#endif
-
-#ifdef COMBAT_OFFLINE
-typedef struct {
-    unsigned seconds;
-    float cost, speed;
-} GraveyardCard;
-
-#define GRAVEYARD_CARD(id) {CONTENT_ENEMY_##id##_SPAWN_AFTER, CONTENT_ENEMY_##id##_CREDIT_COST, \
-    CONTENT_ENEMY_##id##_SPEED}
-
-static const GraveyardCard GRAVEYARD_CARDS[COMBAT_ENEMY_KIND_COUNT] = {
-    [COMBAT_ENEMY_GHOST] = GRAVEYARD_CARD(Ghost),
-    [COMBAT_ENEMY_ZOMBIE] = GRAVEYARD_CARD(Zombie),
-    [COMBAT_ENEMY_HEAD] = GRAVEYARD_CARD(Head),
-    [COMBAT_ENEMY_SKELETON] = GRAVEYARD_CARD(Skeleton),
-    [COMBAT_ENEMY_GHOUL] = GRAVEYARD_CARD(Ghoul),
-    [COMBAT_ENEMY_SKELETON_ARMORED] = GRAVEYARD_CARD(ArmoredSkeleton),
-    [COMBAT_ENEMY_GREATER_GHOST] = GRAVEYARD_CARD(GreaterGhost),
-    [COMBAT_ENEMY_GHOST_PURPLE] = GRAVEYARD_CARD(GhostPurple),
-    [COMBAT_ENEMY_GHOST_RED] = GRAVEYARD_CARD(GhostRed),
-};
-
 typedef struct {
     const char *id;
     unsigned hp, damage;
@@ -692,6 +661,13 @@ static const EnemyBase ENEMY_BASE[COMBAT_ENEMY_KIND_COUNT] = {
     [COMBAT_ENEMY_OVERTIME_GHOST] = BASE(GhostInvincible),
     [COMBAT_ENEMY_MINIBOSS_GOLEM_SAND] = BASE(MinibossGolemSand),
     [COMBAT_ENEMY_MINIBOSS_SCORPION] = BASE(MinibossScorpion),
+    [COMBAT_ENEMY_SLIME] = BASE(Slime),
+    [COMBAT_ENEMY_BEE] = BASE(Bee),
+    [COMBAT_ENEMY_BOOMER_SPIDER] = BASE(BoomerSpider),
+    [COMBAT_ENEMY_GOLEM] = BASE(Golem),
+    [COMBAT_ENEMY_GOBLIN_TANK] = BASE(GoblinTank),
+    [COMBAT_ENEMY_MINIBOSS_GOLEM] = BASE(MinibossGolem),
+    [COMBAT_ENEMY_MINIBOSS_PIG] = BASE(MinibossPig),
 };
 
 typedef struct {
@@ -731,6 +707,8 @@ static const EncounterEnemy GRAVEYARD_COFFINS[] = {
 static const EncounterStats TIMELINE_MINIBOSS_STATS[] = {
     [COMBAT_ENEMY_MINIBOSS_GOLEM_SAND] = STATS(MinibossGolemSand),
     [COMBAT_ENEMY_MINIBOSS_SCORPION] = STATS(MinibossScorpion),
+    [COMBAT_ENEMY_MINIBOSS_GOLEM] = STATS(MinibossGolem),
+    [COMBAT_ENEMY_MINIBOSS_PIG] = STATS(MinibossPig),
     [COMBAT_ENEMY_SKELETON_KING] = STATS(CalciumDad),
     [COMBAT_ENEMY_GHOSTHAM] = STATS(Ghostham),
 };
@@ -783,31 +761,43 @@ static unsigned contact_damage(const Combat *game, unsigned slot)
     return ENEMY_BASE[game->enemies[slot].kind].damage;
 }
 
-static void tick_miniboss_timeline(Combat *game)
-{
-    static const unsigned desert_seconds[][2] = {{CONTENT_STAGE_Desert_1_MINIBOSS_SECONDS},
-        {CONTENT_STAGE_Desert_2_MINIBOSS_SECONDS}, {CONTENT_STAGE_Desert_3_MINIBOSS_SECONDS}};
-    static const unsigned graveyard_seconds[] = {CONTENT_STAGE_Graveyard_1_MINIBOSS_SECONDS};
-    static const CombatEnemyKind desert_pool[] = {
-        COMBAT_ENEMY_MINIBOSS_GOLEM_SAND, COMBAT_ENEMY_MINIBOSS_SCORPION,
-    };
-    static const CombatEnemyKind graveyard_pool[] = {COMBAT_ENEMY_SKELETON_KING, COMBAT_ENEMY_GHOSTHAM};
+typedef struct {
+    unsigned seconds[4];
+    CombatEnemyKind pool[2];
+} MinibossTimeline;
 
-    const bool desert = game->map == PROGRESS_MAP_DESERT;
-    if (!desert && game->map != PROGRESS_MAP_GRAVEYARD)
-        return;
-    const unsigned *seconds = desert ? desert_seconds[game->stage] : graveyard_seconds;
-    const CombatEnemyKind *pool = desert ? desert_pool : graveyard_pool;
-    const unsigned count = desert ? 2 : 4;
-    for (unsigned i = 0; i < count; ++i) {
-        if (game->ticks != seconds[i] * COMBAT_HZ || (game->miniboss_events & (1u << i)))
+static const MinibossTimeline *miniboss_timeline(const Combat *game)
+{
+    static const MinibossTimeline forest[] = {
+        {{CONTENT_STAGE_Forest_1_MINIBOSS_SECONDS}, {COMBAT_ENEMY_MINIBOSS_GOLEM, COMBAT_ENEMY_MINIBOSS_PIG}},
+        {{CONTENT_STAGE_Forest_2_MINIBOSS_SECONDS}, {COMBAT_ENEMY_MINIBOSS_GOLEM, COMBAT_ENEMY_MINIBOSS_PIG}},
+        {{CONTENT_STAGE_Forest_3_MINIBOSS_SECONDS}, {COMBAT_ENEMY_MINIBOSS_GOLEM, COMBAT_ENEMY_MINIBOSS_PIG}},
+    };
+    static const MinibossTimeline desert[] = {
+        {{CONTENT_STAGE_Desert_1_MINIBOSS_SECONDS}, {COMBAT_ENEMY_MINIBOSS_GOLEM_SAND, COMBAT_ENEMY_MINIBOSS_SCORPION}},
+        {{CONTENT_STAGE_Desert_2_MINIBOSS_SECONDS}, {COMBAT_ENEMY_MINIBOSS_GOLEM_SAND, COMBAT_ENEMY_MINIBOSS_SCORPION}},
+        {{CONTENT_STAGE_Desert_3_MINIBOSS_SECONDS}, {COMBAT_ENEMY_MINIBOSS_GOLEM_SAND, COMBAT_ENEMY_MINIBOSS_SCORPION}},
+    };
+    static const MinibossTimeline graveyard = {
+        {CONTENT_STAGE_Graveyard_1_MINIBOSS_SECONDS}, {COMBAT_ENEMY_SKELETON_KING, COMBAT_ENEMY_GHOSTHAM}};
+    if (game->map == PROGRESS_MAP_GRAVEYARD)
+        return &graveyard;
+    return &(game->map == PROGRESS_MAP_DESERT ? desert : forest)[game->stage];
+}
+
+// Whether a miniboss is due this second.
+static bool tick_miniboss_timeline(Combat *game)
+{
+    const MinibossTimeline *timeline = miniboss_timeline(game);
+    for (unsigned i = 0; i < sizeof timeline->seconds / sizeof timeline->seconds[0] && timeline->seconds[i]; ++i) {
+        if (game->ticks != timeline->seconds[i] * COMBAT_HZ || (game->miniboss_events & (1u << i)))
             continue;
         game->miniboss_events |= 1u << i;
         if (!game->miniboss_pool)
             game->miniboss_pool = 3;
         const unsigned pick = game->miniboss_pool == 3 ? upgrades_rng_below(&game->miniboss_rng, 2) :
                                                         game->miniboss_pool == 2;
-        const CombatEnemyKind kind = pool[pick];
+        const CombatEnemyKind kind = timeline->pool[pick];
         unsigned slot = 0;
         while (slot < COMBAT_CAPACITY && game->enemies[slot].hp)
             ++slot;
@@ -815,82 +805,31 @@ static void tick_miniboss_timeline(Combat *game)
             game->miniboss_spawn_tick[slot] = game->run_ticks;
             game->miniboss_pool &= ~(1u << pick);
         }
+        return true;
     }
+    return false;
 }
 
-bool combat_graveyard_card_eligible(CombatEnemyKind kind, unsigned seconds, float budget)
+bool combat_spawn(Combat *game, CombatEnemyKind kind, unsigned flags)
 {
-    if ((unsigned)kind >= COMBAT_ENEMY_KIND_COUNT)
+    unsigned slot = 0;
+    while (slot < COMBAT_CAPACITY && game->enemies[slot].hp)
+        ++slot;
+    if (!spawn_enemy(game, ENEMY_BASE[kind].hp, kind))
         return false;
-    const GraveyardCard card = GRAVEYARD_CARDS[kind];
-    return card.cost > 0 && card.cost <= budget && card.seconds <= seconds;
-}
-
-static void draw_graveyard_card(Combat *game)
-{
-    CombatEnemyKind eligible[COMBAT_ENEMY_KIND_COUNT];
-    unsigned count = 0;
-    const unsigned seconds = game->ticks / COMBAT_HZ;
-    for (unsigned kind = 0; kind < COMBAT_ENEMY_KIND_COUNT; ++kind)
-        if (combat_graveyard_card_eligible(kind, seconds, 1.5f))
-            eligible[count++] = kind;
-    game->graveyard_cards |= 1u << eligible[upgrades_rng_below(&game->graveyard_rng, count)];
-}
-
-static bool spawn_graveyard_enemy(Combat *game, CombatEnemyKind kind)
-{
-    return spawn_enemy(game, ENEMY_BASE[kind].hp, kind);
-}
-
-static void spawn_graveyard_ordinary(Combat *game)
-{
-    CombatEnemyKind active[COMBAT_ENEMY_KIND_COUNT];
-    unsigned count = 0;
-    for (unsigned kind = 0; kind < COMBAT_ENEMY_KIND_COUNT; ++kind)
-        if (game->graveyard_cards & (1u << kind))
-            active[count++] = kind;
-    if (spawn_graveyard_enemy(game, active[game->graveyard_spawn_index % count]))
-        ++game->graveyard_spawn_index;
-}
-
-static void spawn_graveyard_swarm(Combat *game)
-{
-#define SWARM(id, kind) {CONTENT_STAGE_Graveyard_1_SWARM_##id##_SECONDS, \
-    CONTENT_STAGE_Graveyard_1_SWARM_##id##_DURATION, kind}
-    static const struct {
-        unsigned start, duration;
-        CombatEnemyKind kind;
-    } swarms[] = {
-        SWARM(Ghost, COMBAT_ENEMY_GHOST),
-        SWARM(GreaterGhost, COMBAT_ENEMY_GREATER_GHOST),
-        SWARM(GhostPurple, COMBAT_ENEMY_GHOST_PURPLE),
-        SWARM(GhostRed, COMBAT_ENEMY_GHOST_RED),
-    };
-#undef SWARM
-    const unsigned seconds = game->ticks / COMBAT_HZ;
-    for (unsigned i = 0; i < sizeof swarms / sizeof swarms[0]; ++i) {
-        if (seconds >= swarms[i].start && seconds < swarms[i].start + swarms[i].duration && game->live < 60) {
-            spawn_graveyard_enemy(game, swarms[i].kind);
-            return;
-        }
-    }
+    game->spawn_flags[slot] = flags;
+    return true;
 }
 #endif
 
+// The opening crowd of the builds without a credit economy, and of the title screen.
 static void spawn(Combat *game)
 {
-    CombatEnemyKind kind = COMBAT_ENEMY_NORMAL;
+    const bool strong = game->spawn_index % 4 == 3;
 #ifdef COMBAT_OFFLINE
-    if (game->map == PROGRESS_MAP_DESERT)
-        kind = combat_desert_pool_kind(game->stage, game->ticks / COMBAT_HZ, game->spawn_index);
-    else if (game->map == PROGRESS_MAP_GRAVEYARD) {
-        spawn_graveyard_ordinary(game);
-        return;
-    } else if (game->spawn_index % 4 == 3)
-        kind = COMBAT_ENEMY_GOBLIN_STRONG;
-    spawn_enemy(game, ENEMY_BASE[kind].hp, kind);
+    combat_spawn(game, strong ? COMBAT_ENEMY_GOBLIN_STRONG : COMBAT_ENEMY_NORMAL, 0);
 #else
-    spawn_enemy(game, game->spawn_index % 4 == 3 ? 2 : 1, kind);
+    spawn_enemy(game, strong ? 2 : 1, COMBAT_ENEMY_NORMAL);
 #endif
 }
 
@@ -907,7 +846,7 @@ static CombatEnemyKind swarm_kind(const Combat *game, unsigned seconds)
 {
 #ifdef COMBAT_OFFLINE
     if (game->map == PROGRESS_MAP_DESERT)
-        return combat_desert_pool_kind(game->stage, UINT32_MAX, game->spawn_index);
+        return game->spawn_index % 3 == 2 ? COMBAT_ENEMY_SCORPION : COMBAT_ENEMY_MUMMY;
 #else
     (void)game;
 #endif
@@ -994,6 +933,9 @@ unsigned combat_timer_ticks(const Combat *game)
 void combat_start(Combat *game)
 {
     initialize(game);
+#ifdef COMBAT_OFFLINE
+    spawning_start(game);
+#endif
     for (unsigned i = 0; i < 20; ++i)
         spawn(game);
 }
@@ -1003,7 +945,7 @@ void combat_start(Combat *game)
 static void place_chests(Combat *game);
 #endif
 
-static void start_forest_map_with(Combat *game, uint32_t seed, unsigned initial_enemies)
+static void start_forest_map(Combat *game, uint32_t seed)
 {
     game->forest_seed = seed & INT32_MAX;
     game->forest_active = true;
@@ -1034,14 +976,10 @@ static void start_forest_map_with(Combat *game, uint32_t seed, unsigned initial_
     place_chests(game);
     combat_place_shrines(game);
     pots_place(game);
-#endif
-    for (unsigned i = 0; i < initial_enemies; ++i)
+#else
+    for (unsigned i = 0; i < 20; ++i)
         spawn(game);
-}
-
-static void start_forest_map(Combat *game, uint32_t seed)
-{
-    start_forest_map_with(game, seed, 20);
+#endif
 }
 
 #ifdef COMBAT_OFFLINE
@@ -1134,7 +1072,7 @@ static void enter_crypt(Combat *game, CryptArea area)
     layout_crypt(game);
     if (area == CRYPT_NORMAL)
         for (unsigned i = 0; i < 20; ++i)
-            spawn(game);
+            spawning_crypt(game);
 }
 
 CombatVec combat_crypt_lamp_position(unsigned lamp)
@@ -1267,8 +1205,8 @@ void combat_start_slice(Combat *game, uint32_t seed, const CombatCharacter *char
     combat_seed(game, seed);
     initialize(game);
     game->map = map;
-    game->graveyard_rng.state = seed * 1103515245u + 12345u;
-    game->graveyard_cards = 1u << COMBAT_ENEMY_GHOST;
+    game->spawn_rng.state = seed * 1103515245u + 12345u;
+    spawning_start(game);
     game->miniboss_rng.state = seed ^ 0x9e3779b9u;
     game->tier = map == PROGRESS_MAP_GRAVEYARD ? 0 : tier < 2 ? tier : 2;
     game->character = character;
@@ -1316,6 +1254,7 @@ static void enter_next_stage(Combat *game)
     game->phase = COMBAT_PLAY;
     game->miniboss_events = game->miniboss_pool = 0;
     ++game->stage;
+    spawning_start(game);
     game->chest_count = 0;
     game->chests_placed = false;
     game->pot_count = 0;
@@ -1364,7 +1303,7 @@ static void enter_final_arena(Combat *game)
     game->altar_count = game->boss_curses = 0;
     game->altars_placed = false;
     game->phase = COMBAT_PLAY;
-    start_forest_map_with(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX, 0);
+    start_forest_map(game, (game->forest_seed * 1103515245u + 12345u) & INT32_MAX);
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->enemies[i].hp)
             continue;
@@ -1860,9 +1799,10 @@ static void count_kill(Combat *game, CombatEnemyKind kind, DamageSource source, 
     unsigned *stats = game->run_stats;
     ++stats[RUN_STAT_KILLS];
     stats[RUN_STAT_SKELETON_KILLS] += kind == COMBAT_ENEMY_SKELETON || kind == COMBAT_ENEMY_SKELETON_ARMORED;
-    // The Forest's ordinary enemy is the Goblin.
+    // StatTrackingUtility.goblinEnemies.
     stats[RUN_STAT_GOBLIN_KILLS] += game->map == PROGRESS_MAP_FOREST &&
-                                    (kind == COMBAT_ENEMY_NORMAL || kind == COMBAT_ENEMY_GOBLIN_STRONG);
+                                    (kind == COMBAT_ENEMY_NORMAL || kind == COMBAT_ENEMY_GOBLIN_STRONG ||
+                                     kind == COMBAT_ENEMY_GOBLIN_TANK);
     stats[RUN_STAT_SIR_OOFIE_KILLS] += game->character == &COMBAT_SIR_OOFIE;
     stats[RUN_STAT_CL4NK_KILLS] += game->character == &COMBAT_CL4NK;
     stats[RUN_STAT_SCORPION_MINIBOSS_KILLS] += kind == COMBAT_ENEMY_MINIBOSS_SCORPION;
@@ -2729,8 +2669,8 @@ static float enemy_step(const Combat *game, unsigned slot)
 #ifdef COMBAT_OFFLINE
     const EncounterStats *stats = encounter_stats(game, slot);
     float pc_speed = stats ? stats->speed : 0;
-    if (!stats && game->map == PROGRESS_MAP_GRAVEYARD && !game->final_swarm)
-        pc_speed = GRAVEYARD_CARDS[game->enemies[slot].kind].speed;
+    if (!stats && game->map != PROGRESS_MAP_DESERT && !game->final_swarm)
+        pc_speed = spawning_speed(game->enemies[slot].kind);
     if (pc_speed > 0)
         return pc_speed / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
 #else
@@ -2830,9 +2770,6 @@ void combat_tick(Combat *game, CombatInput input)
         tick_vitals(game);
     if (game->run_ticks % COMBAT_HZ == 0 && (game->items[ITEM_BeefyRing] || game->items[ITEM_SpikyShield]))
         combat_refresh_items(game, true);
-    if (game->map == PROGRESS_MAP_GRAVEYARD && !game->benchmark && !game->boss_defeated &&
-        game->ticks < combat_stage_ticks(game) && game->ticks % (60 * COMBAT_HZ) == 0)
-        draw_graveyard_card(game);
 #endif
     float speed = length_squared(input.move);
     const float step = PLAYER_SPEED * upgrades_stat(&game->upgrades, game->character, STAT_MOVE_SPEED);
@@ -2907,15 +2844,19 @@ void combat_tick(Combat *game, CombatInput input)
             if (game->final_swarm) {
                 if (game->swarm_ticks % (COMBAT_HZ / 2) == 0)
                     swarm_spawn(game);
-            } else if (!game->boss_defeated && game->ticks % COMBAT_HZ == 0 && !game->final_boss) {
+            } else if (!game->boss_defeated && !game->final_boss) {
 #ifdef COMBAT_OFFLINE
-                tick_miniboss_timeline(game);
-#endif
-                if (game->live < 60)
+                const bool crypt = game->crypt.area == CRYPT_NORMAL;
+                if (game->ticks % COMBAT_HZ == 0) {
+                    spawning_timeline(game, tick_miniboss_timeline(game));
+                    if (crypt)
+                        spawning_crypt(game);
+                }
+                if (!crypt)
+                    spawning_tick(game);
+#else
+                if (game->ticks % COMBAT_HZ == 0 && game->live < 60)
                     spawn(game);
-#ifdef COMBAT_OFFLINE
-                if (game->map == PROGRESS_MAP_GRAVEYARD)
-                    spawn_graveyard_swarm(game);
 #endif
             }
         }

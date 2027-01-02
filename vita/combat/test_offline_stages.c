@@ -71,7 +71,7 @@ static void tier_two_boss_opens_a_portal_to_stage_two(void)
     assert(game.forest_seed != seed);
     assert(game.ticks == 0 && game.swarm_ticks == 0 && !game.final_swarm);
     assert(!game.boss_spawned && !game.boss_defeated && !game.portal_open);
-    assert(game.live == 20 && game.level == 4 && game.xp == 2 && game.kills == kills && game.health == health);
+    assert(game.live == 0 && game.level == 4 && game.xp == 2 && game.kills == kills && game.health == health);
     assert(game.upgrades.level[UPGRADE_REVOLVER] == 2 && game.upgrades.level[UPGRADE_TOME_DAMAGE] == 3);
     assert(game.upgrades.weapon_flat[WEAPON_REVOLVER][STAT_DAMAGE] == 2.5f);
     assert(game.character == &COMBAT_CL4NK && game.shield == 1 && game.silver == 3);

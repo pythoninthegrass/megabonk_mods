@@ -170,6 +170,13 @@ static void check_manifest(const char *directory)
         {COMBAT_ENEMY_SKELETON, 25, 0xffd0dedc, false, PROGRESS_MAP_GRAVEYARD},
         {COMBAT_ENEMY_GHOUL, 26, 0xff775ca0, false, PROGRESS_MAP_GRAVEYARD},
         {COMBAT_ENEMY_SKELETON_ARMORED, 27, 0xff9b8a70, false, PROGRESS_MAP_GRAVEYARD},
+        {COMBAT_ENEMY_SLIME, 28, 0xff62d86a, true, PROGRESS_MAP_FOREST},
+        {COMBAT_ENEMY_BEE, 29, 0xff30c8f0, false, PROGRESS_MAP_FOREST},
+        {COMBAT_ENEMY_BOOMER_SPIDER, 30, 0xff3a4a9a, false, PROGRESS_MAP_FOREST},
+        {COMBAT_ENEMY_GOLEM, 31, 0xff8a8f94, false, PROGRESS_MAP_FOREST},
+        {COMBAT_ENEMY_GOBLIN_TANK, 32, 0xff2f6b3c, false, PROGRESS_MAP_FOREST},
+        {COMBAT_ENEMY_MINIBOSS_GOLEM, 33, 0xff6f7a80, false, PROGRESS_MAP_FOREST},
+        {COMBAT_ENEMY_MINIBOSS_PIG, 34, 0xffa08cf0, true, PROGRESS_MAP_FOREST},
     };
     for (unsigned i = 0; i < SDL_arraysize(extra); ++i) {
         game->enemies[0] = (CombatEnemy){target, 2, extra[i].kind};
@@ -294,7 +301,9 @@ static void check_residency(const char *directory)
     combat_start_slice(game, 42, &COMBAT_CL4NK, PROGRESS_MAP_FOREST, 2);
     CHECK(render_frame(game, &view));
     RESIDENT("forest", "character.cl4nk", "weapon.revolver", "enemy.normal", "enemy.boss", "enemy.ghost",
-             "enemy.ghost_red", "drop.xp", "projectile.dagger", "portal.normal", "portal.final", "deco.tree");
+             "enemy.ghost_red", "enemy.slime", "enemy.bee", "enemy.boomer_spider", "enemy.golem", "enemy.goblin_tank",
+             "enemy.miniboss_golem", "enemy.miniboss_pig", "enemy.ghoul", "enemy.skeleton", "enemy.skeleton_armored",
+             "drop.xp", "projectile.dagger", "portal.normal", "portal.final", "deco.tree");
     ABSENT("forest", "character.fox", "character.sir_oofie", "character.tony", "weapon.sword", "weapon.firestaff",
            "enemy.mummy", "enemy.scorpion", "enemy.zombie", "enemy.skeleton_king", "enemy.ghostham");
 
@@ -325,7 +334,7 @@ static void check_residency(const char *directory)
     CHECK(render_frame(game, &view));
     RESIDENT("graveyard", "enemy.zombie", "enemy.head", "enemy.skeleton", "enemy.ghoul", "enemy.skeleton_armored",
              "enemy.skeleton_king", "enemy.ghostham", "enemy.ghost", "enemy.boss");
-    ABSENT("graveyard", "enemy.normal", "enemy.mummy", "enemy.scorpion", "deco.tree");
+    ABSENT("graveyard", "enemy.normal", "enemy.slime", "enemy.miniboss_pig", "enemy.mummy", "enemy.scorpion", "deco.tree");
 
     // The title draws the Forest arena behind its panel, with the starter's sprite.
     combat_start(game);
@@ -1655,8 +1664,12 @@ int main(int argc, char **argv)
     game->health = 1;
 #ifdef COMBAT_OFFLINE
     game->silver = 12;
-#endif
+    // The offline run opens without enemies.
+    open_contact(game);
+    game->enemies[0] = (CombatEnemy){game->player, 10, COMBAT_ENEMY_NORMAL};
+#else
     game->enemies[0].position = game->player;
+#endif
     step_into_hit(&view, game, 50000);
     CHECK(game->phase == COMBAT_DEFEAT && view.progress.runs == previous_runs + 2 &&
           view.progress.clears == previous_clears + 1);
