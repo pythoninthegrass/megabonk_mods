@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.44
 title: Add the PC harness setup commands to the Vita preview and vita_mcp
-status: In Progress
+status: Done
 assignee: []
 created_date: '2027-01-02T02:00:58Z'
-updated_date: '2027-01-02T03:46:37Z'
+updated_date: '2027-01-02T04:21:11Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -138,5 +138,5 @@ The KF1 tests need the local KF1 export, so a new worktree needs a copy of `.too
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-The offline preview harness has the nine setup commands (`gold`, `item`, `xp`, `set-offer`, `dismiss-offers`, `spawn-enemy`, `damage`, `timescale`, `enemies`), and `vita_mcp` has matching tools plus `load` for maps 1, 2 and 8. Forest-only builds answer them as unsupported, shipping VPKs contain no harness strings, and the save format is unchanged. Awaiting review; neither repository is merged or pushed.
+The offline preview harness has the nine setup commands (`gold`, `item`, `xp`, `set-offer`, `dismiss-offers`, `spawn-enemy`, `damage`, `timescale`, `enemies`), and `vita_mcp` has matching tools plus `load` for maps 1, 2 and 8. Forest-only builds answer them as unsupported, shipping VPKs contain no harness strings, and the save format is unchanged. Merged and pushed in both repositories: `5abb5e6` here and `fce8a3e` in `vita_mcp`.
 <!-- SECTION:FINAL_SUMMARY:END -->
