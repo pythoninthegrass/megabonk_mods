@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.42
 title: Aim Vita preview weapons with the PC target-selection rule
-status: In Progress
+status: Done
 assignee: []
 created_date: '2027-01-02T01:21:27Z'
-updated_date: '2027-01-02T07:45:53Z'
+updated_date: '2027-01-02T07:51:44Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -70,3 +70,9 @@ Unverified lead: OpenBonk's reconstructed C# (EnemyTargeting, under Assets/Scrip
 - Checks: the desktop offline, forest, combat and profile builds and the Vita offline and forest builds pass; the desktop offline build includes the tilt comparison. task check passes with 3505 tests. It needs the gitignored KF1 inputs, which were linked into the worktree.
 - Not run on a physical console.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Replace nearest-enemy aiming in the offline Vita preview with the PC target-selection rule: scored first shots, random later shots and bounces, and terrain hiding enemies. Set the facing at the start of a run. Document the rule, its native sources, which weapons use it and the differences kept.
+<!-- SECTION:FINAL_SUMMARY:END -->
