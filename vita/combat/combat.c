@@ -215,6 +215,10 @@ static void refresh_stats(Combat *game)
 #endif
 }
 
+#ifdef COMBAT_OFFLINE
+static const CombatVec START_FACING = {0, -1};
+#endif
+
 static void initialize(Combat *game)
 {
     const uint32_t seed = game->rng.state;
@@ -230,6 +234,7 @@ static void initialize(Combat *game)
     upgrades_init(&game->upgrades);
     refresh_stats(game);
 #ifdef COMBAT_OFFLINE
+    game->facing = START_FACING;
     game->health = game->max_health;
     game->defense_rng.state = seed ^ 0x5bd1e995u;
     game->offense_rng.state = seed ^ 0x27d4eb2fu;
@@ -432,7 +437,7 @@ float combat_jump_speed(const CombatCharacter *character)
     return 2 * (BASE_JUMP_HEIGHT + character->jump_height) / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
 }
 
-static float surface_at(const Combat *game, CombatVec at)
+float combat_surface(const Combat *game, CombatVec at)
 {
     if (game->desert_active)
         return desert_surface(&game->desert, at.x, at.z);
@@ -441,7 +446,7 @@ static float surface_at(const Combat *game, CombatVec at)
 
 static float ground_height(const Combat *game)
 {
-    return surface_at(game, game->player);
+    return combat_surface(game, game->player);
 }
 
 static void land_on_surface(Combat *game)
@@ -743,6 +748,12 @@ static const EncounterStats *encounter_stats(const Combat *game, unsigned slot)
         TIMELINE_MINIBOSS_STATS[kind].hp)
         return &TIMELINE_MINIBOSS_STATS[kind];
     return NULL;
+}
+
+bool combat_is_boss(const Combat *game, unsigned slot)
+{
+    const CombatEnemyKind kind = game->enemies[slot].kind;
+    return kind == COMBAT_ENEMY_BOSS || kind == COMBAT_ENEMY_OVERTIME_GHOST || encounter_stats(game, slot);
 }
 
 // The Forest boss of the first two stages, which walks at the graybox speed above Tier 1.
@@ -1529,14 +1540,14 @@ void combat_place_shrines(Combat *game)
 bool combat_within_reach(const Combat *game, CombatVec at, float radius)
 {
     const CombatVec away = subtract(at, game->player);
-    const float rise = surface_at(game, at) - game->player_height, reach = radius / COMBAT_PC_UNITS_PER_WORLD_UNIT;
+    const float rise = combat_surface(game, at) - game->player_height, reach = radius / COMBAT_PC_UNITS_PER_WORLD_UNIT;
     return length_squared(away) + rise * rise <= reach * reach;
 }
 
 bool combat_in_press_reach(const Combat *game, CombatVec at)
 {
     return length_squared(subtract(at, game->player)) <= 2.5f * 2.5f &&
-           fabsf(surface_at(game, at) - game->player_height) <= 2;
+           fabsf(combat_surface(game, at) - game->player_height) <= 2;
 }
 
 int combat_nearby_altar(const Combat *game)
@@ -2128,6 +2139,7 @@ static void swing_sword(Combat *game)
 }
 #endif
 
+#ifndef COMBAT_OFFLINE
 static unsigned nearest_enemy(const Combat *game, CombatVec position, float range, unsigned exclude)
 {
     float distance = range * range;
@@ -2143,31 +2155,28 @@ static unsigned nearest_enemy(const Combat *game, CombatVec position, float rang
     }
     return target;
 }
-
-#ifdef COMBAT_OFFLINE
-// CFGameSettings.random_enemy_targeting's default.
-static const float RANDOM_TARGETING = 0.75f;
-
-static unsigned random_enemy(Combat *game, CombatVec position, float range)
-{
-    unsigned found[COMBAT_CAPACITY], count = 0;
-    for (unsigned i = 0; i < COMBAT_CAPACITY; ++i)
-        if (game->enemies[i].hp && length_squared(subtract(game->enemies[i].position, position)) < range * range)
-            found[count++] = i;
-    return count ? found[upgrades_rng_below(&game->offense_rng, count)] : COMBAT_CAPACITY;
-}
 #endif
 
-// EnemyTargeting.GetEnemy: a volley's first shot is aimed, and most later ones pick at random.
-static unsigned pick_target(Combat *game, CombatVec from, float range, unsigned index)
+// The target of a shot leaving the player, the index-th of its volley.
+static unsigned pick_target(Combat *game, float range, unsigned index)
 {
 #ifdef COMBAT_OFFLINE
-    if (index && floorf((index + 1) * RANDOM_TARGETING) > floorf(index * RANDOM_TARGETING))
-        return random_enemy(game, from, range);
+    return targeting_pick(game, game->player, game->player_height, range, index, COMBAT_CAPACITY);
 #else
     (void)index;
+    return nearest_enemy(game, game->player, range, COMBAT_CAPACITY);
 #endif
-    return nearest_enemy(game, from, range, COMBAT_CAPACITY);
+}
+
+// A flying shot's next target. The PC asks as for a later shot, which makes it a random pick.
+static unsigned next_target(Combat *game, const CombatShot *shot, unsigned exclude)
+{
+    const float range = combat_weapon(shot->weapon)->spawn_range * SHOT_DISTANCE_SCALE;
+#ifdef COMBAT_OFFLINE
+    return targeting_pick(game, shot->position, combat_surface(game, shot->position), range, 1, exclude);
+#else
+    return nearest_enemy(game, shot->position, range, exclude);
+#endif
 }
 
 static void shot_set_target(const Combat *game, CombatShot *shot, unsigned target)
@@ -2263,8 +2272,7 @@ static void loose_arrow(Combat *game, CombatWeaponSlot *slot, unsigned count)
     const float speed = shot_speed(game, WEAPON_BOW) + 0.25f * weapon_size(game, WEAPON_BOW);
     if (!slot->fired) {
         const float stop = speed * weapon_duration(game, WEAPON_BOW) / 0.02f / 2;
-        const unsigned target = pick_target(game, game->player,
-                                            fminf(stop, weapon->spawn_range) * SHOT_DISTANCE_SCALE, 0);
+        const unsigned target = pick_target(game, fminf(stop, weapon->spawn_range) * SHOT_DISTANCE_SCALE, 0);
         slot->aim = target == COMBAT_CAPACITY ? (CombatVec){0, 0}
                     : toward(game->player, game->enemies[target].position, game->facing);
     }
@@ -2284,7 +2292,7 @@ static void shotgun_blast(Combat *game)
 {
     const CombatWeapon *weapon = combat_weapon(WEAPON_SHOTGUN);
     const float length = 20 * weapon_size(game, WEAPON_SHOTGUN), spread = tanf(35 * RADIANS);
-    const unsigned target = pick_target(game, game->player, weapon->spawn_range * SHOT_DISTANCE_SCALE, 0);
+    const unsigned target = pick_target(game, weapon->spawn_range * SHOT_DISTANCE_SCALE, 0);
     const CombatVec aim = target == COMBAT_CAPACITY
                               ? game->facing
                               : toward(game->player, game->enemies[target].position, game->facing);
@@ -2349,7 +2357,7 @@ static void emit_shot(Combat *game, CombatWeaponSlot *slot)
     }
 #endif
     // A weapon with nothing in range spends the shot.
-    const unsigned target = pick_target(game, game->player, weapon->spawn_range * SHOT_DISTANCE_SCALE, slot->fired);
+    const unsigned target = pick_target(game, weapon->spawn_range * SHOT_DISTANCE_SCALE, slot->fired);
     if (target == COMBAT_CAPACITY)
         return;
     CombatShot *shot = new_shot(game, kind);
@@ -2402,9 +2410,8 @@ static float shot_radius(const Combat *game, WeaponKind kind)
 static void advance_homing(Combat *game, CombatShot *shot)
 {
     unsigned target = shot->target;
-    const float range = combat_weapon(shot->weapon)->spawn_range * SHOT_DISTANCE_SCALE;
     if (!game->enemies[target].hp || game->forest_enemy_id[target] != shot->target_id) {
-        target = nearest_enemy(game, shot->position, range, target);
+        target = next_target(game, shot, target);
         shot_set_target(game, shot, target);
         if (!shot->ticks_left)
             return;
@@ -2421,7 +2428,7 @@ static void advance_homing(Combat *game, CombatShot *shot)
         return;
     }
     --shot->bounces_left;
-    shot_set_target(game, shot, nearest_enemy(game, shot->position, range, target));
+    shot_set_target(game, shot, next_target(game, shot, target));
 }
 
 // The first enemy this step's sweep touches, and how far along the step; the last one struck is passed through.
@@ -2533,15 +2540,12 @@ static void advance_straight(Combat *game, CombatShot *shot)
         return;
     }
     --shot->bounces_left;
-    const float range = combat_weapon(shot->weapon)->spawn_range * SHOT_DISTANCE_SCALE;
 #ifdef COMBAT_OFFLINE
-    // ProjectileBasic.FindMovementDirection 0x44A7F0 targets as a later shot and may pick the struck enemy.
-    if (shot->weapon == WEAPON_BONE) {
-        shot_point_at(game, shot, pick_target(game, shot->position, range, 1));
-        return;
-    }
+    // ProjectileBasic.FindMovementDirection 0x44A7F0 may pick the enemy just struck.
+    shot_point_at(game, shot, next_target(game, shot, COMBAT_CAPACITY));
+#else
+    shot_point_at(game, shot, next_target(game, shot, hit));
 #endif
-    shot_point_at(game, shot, nearest_enemy(game, shot->position, range, hit));
 }
 
 #ifdef COMBAT_OFFLINE
@@ -2557,7 +2561,7 @@ static void reset_weapons(Combat *game)
 {
     memset(game->shots, 0, sizeof game->shots);
     game->blast_ticks = game->cone.ticks = 0;
-    game->facing = (CombatVec){0, -1};
+    game->facing = START_FACING;
     stop_attacks(game);
 }
 #endif

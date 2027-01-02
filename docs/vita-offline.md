@@ -594,11 +594,11 @@ A volley fires `max(1, weapon projectiles + player projectiles)` shots, except t
 | Bone | A straight shot that ricochets: one bounce, plus upgrades. After a hit it picks a target as a later shot does, which can be the enemy it just struck; it then flies through, as no enemy is hit twice in a row. It lives 3 s (cap 10). A shot with no enemy in range is skipped. | `ProjectileBasic.TryInit`, `FindMovementDirection`, `ProjectileBase.HitEnemy` |
 | Bow | The first arrow picks a target within the arrow's stopping distance and the rest fan around that direction, plus or minus `min(2.5 * count, 357.5)` degrees. With no target the whole volley is lost. Speed is the weapon's plus `0.25 * size` and falls to zero over the 0.5 s duration (cap 1). Arrows pierce, hitting each enemy once and at most 100 plus bounce upgrades; they never ricochet. | `ProjectileArrow.TryInit`, `MyFixedUpdate`, `WeaponUtility.GetArrowSpeed` |
 | Axe | No target: axes fan plus or minus `min(12 * count, 348)` degrees around the facing, ease out over 0.3 s to `1.1 * radius + 3.4` PC units and stay for the 0.82 s duration (cap 8). The radius is 3.2 times size. Each checks every 0.25 s, so it hits an enemy repeatedly; the axes covering one enemy on the same step make one hit multiplied by their number. Projectile speed and bounces do nothing. | `ProjectileAxe.TryInit`, `MyUpdate`, `CheckDamage`, `TryPopDamage` |
-| Shotgun | Two instant blasts a volley, each a 35 degree cone 20 PC units long times size, aimed at the nearest enemy within 20 units or along the facing. Damage is full to a fifth of the length and falls to zero at the end, with at least 1 dealt. Each projectile past the first adds a quarter of the damage instead of a blast. Duration and projectile speed do nothing. | `ProjectileShotgun.GetAttackDir`, `CheckZone`, `PreInit`, `WeaponUtility.GetAttackQuantity` |
+| Shotgun | Two instant blasts a volley, each a 35 degree cone 20 PC units long times size, aimed at an enemy within 20 units or along the facing. Damage is full to a fifth of the length and falls to zero at the end, with at least 1 dealt. Each projectile past the first adds a quarter of the damage instead of a blast. Duration and projectile speed do nothing. | `ProjectileShotgun.GetAttackDir`, `CheckZone`, `PreInit`, `WeaponUtility.GetAttackQuantity` |
 
 All four of the Bone, Bow, Axe and Shotgun are Neutral and apply no status effect. Proc coefficients are 1, 1, 0.7 and 1.
 
-The first shot of a volley aims at the nearest enemy, and three in four of the later ones pick a random enemy in range (`EnemyTargeting.GetEnemy`).
+Every weapon except the Sword and Axe picks its enemy as described in [target selection](#target-selection).
 
 The Burn conclusion comes from static analysis of the pinned build (Steam build 21750826), not from a run: the Firestaff's projectile calls only the damage functions, no weapon path other than the Aura, laser and poison flask reaches `Enemy.AddDebuff`, and the stock description reads "Shoots fireballs that explode on impact".
 
@@ -606,9 +606,9 @@ The preview differs from the pinned build as follows:
 
 - The Wireless Dagger is offered from the start. The PC locks it behind a quest that needs the Lightning Staff, which the preview lacks.
 - The Shotgun is offered from the start. The PC's quest is a 5% chance from each tumbleweed interacted with on the second Desert stage (`AchievementTracker.OnInteracted`), and the preview has no tumbleweeds.
-- The facing that the Axe and Shotgun use is the last direction moved. It is not saved.
+- The facing is the last direction moved, without the turn the PC's character model makes. A run or stage starts facing away from the camera. It is not saved.
 - The Sword turns to the nearest enemy; the PC swings the way the character faces.
-- The first target is the nearest enemy; the PC's default targeting mode scores enemies.
+- Targeting differs in the ways listed under [target selection](#target-selection).
 - Shots pass through terrain and walls, so a fireball only explodes on an enemy. An enemy's hit allowance is 0.4 world units, which is the whole hit radius of a Bone or arrow. The Axe and Shotgun use their PC sizes against an enemy's position, as the Sword does.
 - The final arena does not lengthen weapon range.
 - At most 128 shots are in flight across all weapons. A shot that finds the array full is dropped; the shots already flying are unaffected. The PC pools 250.
@@ -618,6 +618,57 @@ On the host (Apple M4 Max, `-O2`), `test_offline_weapon_stress.c` runs two sets 
 A run in patched Vita3K (scratch profile, `COMBAT_HARNESS=ON` build, graybox) started Sir Oofie from the character screen, took the Wireless Dagger from a level-up with controller input, and showed both weapons listed, the Sword's ring and Dagger shots in flight. The harness made the player invulnerable and moved them to open ground, so the run is assisted.
 
 A second pair of runs, on a scratch profile with a written save (Axe owned, four weapon slots), took the Axe, Bone, Bow and Shotgun from level-ups with controller input and showed axes, bones, arrows and the Shotgun's blast rings. The harness loaded the runs, made the player invulnerable, killed enemies and used Magnet shrines to reach the level-ups, so they are assisted. The weapons have not been run on a physical console.
+
+#### Target selection
+
+These rules come from the native code of the pinned build (Steam build 21750826). The obstruction mask and the heights were read from the running game, except the stage boss's center.
+
+`EnemyTargeting.GetEnemy` (0x41CA60) picks the target of each shot from its index in the volley, counted from 0. Index 0 is always scored. A later shot is random when `floor((index + 1) * 0.75)` is greater than `floor(index * 0.75)`, which is three in four of them; the rest are scored. The 0.75 is the default of the game's `random_enemy_targeting` setting, and the default of `enemy_targeting_mode` is the scored rule rather than the closest enemy.
+
+The scored rule (`GetSmartEnemy`, 0x41D200) gives each living enemy in range the sum of these terms and takes the highest. Distances are three-dimensional, in PC units, from the projectile's start to the enemy's center.
+
+| Term | Value |
+| --- | --- |
+| Facing | `0.2 * max(0, dot)`, where `dot` compares the direction to the enemy with the way the player model faces |
+| Distance | `1 / (1 + distance)` |
+| Close and not ahead | 2, when `dot` is under 0.2 and the distance is under 6 |
+| Boss | 0.5 for a stage boss, miniboss, final boss or special encounter enemy (`Enemy.IsBoss`, 0x4AEA50) |
+
+- An enemy less than about 0.03 units away is skipped.
+- Only a strictly higher score replaces the current pick, so a tie goes to the enemy checked first.
+- A candidate is dropped when a ray to it hits the game's projectile obstruction layers, Ground and Object.
+
+A random pick (`GetRandomEnemy`, 0x41CEC0) starts at a random enemy in range and takes the first one that is in sight.
+
+| Weapon | Target on the PC and in the preview |
+| --- | --- |
+| Firestaff, Revolver, Wireless Dagger, Bone | By the shot's index |
+| Bow, Shotgun | Scored, once for the volley or blast |
+| Revolver and Bone after a hit | As shot index 1, which is random; the enemy just struck can be picked again |
+| Wireless Dagger after a hit | As shot index 1, leaving out the enemy just struck |
+| Axe | None; it fans around the facing |
+| Sword | None on the PC, which swings the way the character faces; the nearest enemy in the preview |
+
+With no enemy in range and in sight, the shot is skipped, except that the Shotgun fires along the facing.
+
+The preview keeps these differences:
+
+- The Sword still turns to the nearest enemy, because its facing is a separate change.
+- Range is measured to an enemy's center on the ground plane. The PC tests colliders, so it reaches slightly farther.
+- A tie goes to the lowest enemy slot. The PC's order is that of its physics query, which the preview has no equivalent of.
+- Only terrain hides an enemy, because the preview's props have no collision. The line is sampled at 47 points.
+- Heights above the ground are constants: 2.925 PC units for a shot's start, 2.7 for an enemy's center (measured on the GoblinTank; other ordinary enemies vary from about 1.4 to 4.7) and 8.7 for a stage boss's (half its measured height). The Shotgun's start is 0.4 lower on the PC.
+- The horizontal offset of a shot's start from the player is left out of the score.
+- Being in sight affects only the choice. Shots still pass through terrain.
+
+`test_offline_targeting.c` covers each rule. In patched Vita3K (`COMBAT_HARNESS=ON` build, graybox, scratch profile), Fox stood at (24.6, 15.6) on flat Forest ground facing -z, with four GoblinTanks placed by the harness and ordinary spawns off. In both trials the first fireball struck the enemy ahead, and the three nearer ones kept full health. These are the positions at placement; the scores use the preview's heights.
+
+| GoblinTank | Distance (world units) | Score | Health after the first hit |
+| --- | --- | --- | --- |
+| (30.2, 15.3) | 5.61 | 0.069 | 33 |
+| (30.4, 14.0) | 6.02 | 0.107 | 33 |
+| (31.5, 15.3) | 6.91 | 0.056 | 33 |
+| (24.6, 8.5), ahead | 7.10 | 0.246 | 23 |
 
 ### Offensive stats
 
@@ -940,7 +991,7 @@ The Vita world is smaller than the PC's, so positions scale by the player's heig
 
 The right stick is the look stick (desktop arrow keys): X turns the view and Y tilts it, with stick up looking up, at 120 and 90 degrees per second at full deflection. L and R also turn the camera at 120 degrees per second (desktop Q and R), and the stick and the shoulder buttons add together up to that rate. Pitch is clamped to -40 to 75 degrees, the PC range, and the head stays at the screen center at every pitch. The yaw and pitch live in the view, not in the simulation: the view stores pitch as an offset from the 20 degree start value, so a zeroed view starts at 20. The move stick is rotated by the yaw before the simulation tick, which is the identity at yaw 0. Yaw and pitch both reset when a run starts, and a harness teleport resets the pitch, as the game's own teleport sets it to 20.
 
-The right stick no longer aims. The weapons that fire along the aim vector, the Sword swing and Tony's hit scan, aim at the nearest live enemy within their own reach (the swing distance plus its radius, and 13 world units), the lowest enemy slot on a tie. With no enemy in reach the aim vector the simulation holds is the last nonzero move direction in world space. The projectile weapons [pick their own targets](#weapons), and the benchmark keeps the stick aim. The PC's opt-in manual aim for the sniper is not modeled. Movement, hitboxes, ranges and spawning are unchanged by the camera, and `test_forest_play.c` compares a run with and without tilt input.
+The right stick no longer aims. The Sword swing and Tony's hit scan fire along the aim vector, which turns to the nearest live enemy within their own reach (the swing distance plus its radius, and 13 world units), the lowest enemy slot on a tie. With no enemy in reach the aim vector the simulation holds is the last nonzero move direction in world space. The other weapons [pick their own targets](#target-selection), and the benchmark keeps the stick aim. The PC's opt-in manual aim for the sniper is not modeled. Movement, hitboxes, ranges and spawning are unchanged by the camera, and `test_forest_play.c` compares a run with and without tilt input.
 
 The ground and forest walls are clipped against the near plane, boxes keep their six vertices per face, and billboards sort far to near. A sprite draws as a camera-facing quad scaled by its projected depth.
 
@@ -948,7 +999,7 @@ The ground and forest walls are clipped against the near plane, boxes keep their
 
 Cross jumps during a run, the PC's south face button (A on a gamepad); desktop Enter. The PC's default gamepad map also binds jump to the right bumper and slide to B and the left bumper, but the preview keeps L and R as camera turns. A press counts only while a run is in play, so the Cross press that starts a run or confirms a level-up does not jump, and a press made in the air is refused because the base character has no extra jumps.
 
-The player has a feet height and a vertical speed in the simulation. On the ground the height follows the terrain surface, ramps included, and a jump lands exactly on the surface under the player when it comes down. Aiming, enemy contact, spawning and enemy movement do not read the height. The player's own horizontal movement does: see [Falling](#falling). The harness `state` reply reports the height beside the position.
+The player has a feet height and a vertical speed in the simulation. On the ground the height follows the terrain surface, ramps included, and a jump lands exactly on the surface under the player when it comes down. Enemy contact, spawning and enemy movement do not read the height. [Target selection](#target-selection) does, to tell which enemies the ground hides. The player's own horizontal movement does: see [Falling](#falling). The harness `state` reply reports the height beside the position.
 
 The stock values, read from the pinned build's native code and live Linux reads: a jump adds an impulse of 1.5 times plus 0.5 times the jump force (mass times the JumpHeight stat), which on flat ground is a velocity change of twice JumpHeight; gravity is 19.62 m/s^2 plus 11 m/s^2 of extra gravity per tick, 30.62 in total; the fixed step is 0.02 s. The base JumpHeight stat is 7.0 in the shipped code (`PlayerStatsNew.GetBaseValue`), so Tony's total is 10, which the twice-JumpHeight rule turns into a 20 m/s launch and an apex of about 6.5 PC units. `GetJumpForce` has no character-specific branch: it is the rigidbody mass times the JumpHeight stat, times 1.4 only while underwater. A live run once peaked at about 7.8 PC units, but items and level-ups raise the stat, so the preview follows the shipped code rather than that run. The launch speed is per character, twice (7 plus the character's JumpHeight bonus) in PC units per second: Sir Oofie 14, Fox 16, CL4NK 18 and Tony 20. Scaled at 2.9 PC units per world unit and 60 ticks per second, the preview launches Sir Oofie at 0.0805 per tick, Fox at 0.0920, CL4NK at 0.1034 and Tony at 0.1149, with 0.002933 per tick squared of gravity for all of them; the apex runs from about 1.1 world units for Sir Oofie to 2.25 for Tony.
 
@@ -1041,7 +1092,7 @@ The highest sampled count was 268 of the [7,829-sprite emulator budget](#sprite-
 ### Differences from the PC
 
 - Pitch is mouse-controlled on the PC and starts at 0; the preview starts at 20, the angle the game's own teleport uses, and the right stick adjusts it within the PC clamp. Camera distance is not adjustable and follows the PC formula.
-- The right stick does not aim in the preview. Auto aim picks the nearest enemy in each weapon's reach, which is a simplification of the PC's targeting rules; the sniper's manual aim is not modeled.
+- The right stick does not aim in the preview. Weapons aim by the PC's [target selection](#target-selection), except for the Sword, which turns to the nearest enemy; the sniper's manual aim is not modeled.
 - The terrain sphere cast is modeled only on Desert, as a ray with clearance; on Forest and Graveyard the camera can sit inside a wall that the PC would pull it in front of.
 - The 2.9 unit scale is a presentation estimate; on-screen actor size is a separate matter from camera pose.
 - Desert uses its generated heightfield and optional scenery; Graveyard is a graybox slice on the Forest tile grid. Their framing has not been matched against the PC maps.

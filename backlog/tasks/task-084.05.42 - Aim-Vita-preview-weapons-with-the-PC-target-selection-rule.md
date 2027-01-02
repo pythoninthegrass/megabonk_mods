@@ -4,7 +4,7 @@ title: Aim Vita preview weapons with the PC target-selection rule
 status: In Progress
 assignee: []
 created_date: '2027-01-02T01:21:27Z'
-updated_date: '2027-01-02T02:01:15Z'
+updated_date: '2027-01-02T07:45:53Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -33,19 +33,40 @@ Unverified lead: OpenBonk's reconstructed C# (EnemyTargeting, under Assets/Scrip
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The PC target-selection rule (scoring terms, constants, tie handling and the obstruction check) is confirmed from the pinned build's native code or a measured PC run, and its source is recorded in docs/vita-offline.md
-- [ ] #2 Which weapons use the rule on the PC, and which aim another way, is recorded in docs/vita-offline.md, and any difference the preview keeps is listed with the reason
-- [ ] #3 Host fixtures written red first cover a facing enemy beating a nearer one to the side, a close enemy behind the player, the boss bonus, an obstructed candidate being skipped, ties, and no enemy in reach keeping the existing aim
-- [ ] #4 Every weapon in the offline preview that picks an aim target uses the confirmed rule; the Forest-only, Tony and benchmark builds keep their current aiming
-- [ ] #5 Camera input still never changes aim, hitboxes, ranges or spawning, and the desktop fixture that compares runs with and without tilt input stays green
-- [ ] #6 A short patched Vita3K run shows a weapon choosing a different target than nearest-by-distance would in a crowded scene, recorded as a screenshot with the positions that explain the choice
-- [ ] #7 task check passes and docs/vita-offline.md describes the targeting model, replacing the nearest-enemy description
+- [x] #1 The PC target-selection rule (scoring terms, constants, tie handling and the obstruction check) is confirmed from the pinned build's native code or a measured PC run, and its source is recorded in docs/vita-offline.md
+- [x] #2 Which weapons use the rule on the PC, and which aim another way, is recorded in docs/vita-offline.md, and any difference the preview keeps is listed with the reason
+- [x] #3 Host fixtures written red first cover a facing enemy beating a nearer one to the side, a close enemy behind the player, the boss bonus, an obstructed candidate being skipped, ties, and no enemy in reach keeping the existing aim
+- [x] #4 Every weapon in the offline preview that picks an aim target uses the confirmed rule; the Forest-only, Tony and benchmark builds keep their current aiming
+- [x] #5 Camera input still never changes aim, hitboxes, ranges or spawning, and the desktop fixture that compares runs with and without tilt input stays green
+- [x] #6 A short patched Vita3K run shows a weapon choosing a different target than nearest-by-distance would in a crowded scene, recorded as a screenshot with the positions that explain the choice
+- [x] #7 task check passes and docs/vita-offline.md describes the targeting model, replacing the nearest-enemy description
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Read EnemyTargeting and its callers in the pinned native code; read the masks and heights from a live run.
+2. Write host fixtures for the rule and see them fail.
+3. Add targeting.c and route every offline weapon that picks a target through it; leave the other builds on nearest-enemy.
+4. Stage a crowded scene in patched Vita3K and record positions and screenshots.
+5. Update docs/vita-offline.md and run the builds and task check.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+- The rule, its native addresses, the weapons that use it and the differences kept are in docs/vita-offline.md under Target selection.
+- The Vita3K scene exposed an older bug: the facing was zero from the start of a run until the first move. It is fixed with a fixture that failed first.
+- Vita3K, scratch profile, harness-assisted: in two of two trials the first fireball struck the GoblinTank ahead at 7.10 world units and left three nearer ones, from 5.61, at full health. Positions and screenshots are local in .tools/evidence/vita-aim-084.05.42/vita3k.
+- The Sword still turns to the nearest enemy. The PC does not use the rule for it, and its facing is TASK-084.05.45.
+- Checks: the desktop offline, forest, combat and profile builds and the Vita offline and forest builds pass; the desktop offline build includes the tilt comparison. task check passes with 3505 tests. It needs the gitignored KF1 inputs, which were linked into the worktree.
+- Not run on a physical console.
+<!-- SECTION:NOTES:END -->

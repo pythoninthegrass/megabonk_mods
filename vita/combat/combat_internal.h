@@ -51,6 +51,13 @@ void pots_collect_health(Combat *game);
 void pots_killed(Combat *game, CombatVec at);
 bool pots_take_luck_drop(Combat *game);
 
+// The ground's height under a point, in world units.
+float combat_surface(const Combat *game, CombatVec at);
+// Any of the PC's boss flags: stage and final bosses, minibosses and the special fights.
+bool combat_is_boss(const Combat *game, unsigned slot);
+// The enemy a volley's index-th shot takes from a point at the given feet height, or COMBAT_CAPACITY with none in sight.
+unsigned targeting_pick(Combat *game, CombatVec from, float feet, float range, unsigned index, unsigned exclude);
+
 // Whether the run's enemies take the PC's Tier 1 scaling; every other run keeps the table's stats.
 bool scaling_active(const Combat *game);
 // A spawn's health in whole points, a hit's damage and a speed in PC units a second, from the table's value and spawn flags.
