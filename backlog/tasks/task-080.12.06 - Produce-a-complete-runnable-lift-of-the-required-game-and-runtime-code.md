@@ -1,10 +1,10 @@
 ---
 id: TASK-080.12.06
 title: Produce a complete runnable lift of the required game and runtime code
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-16T19:04:00Z'
-updated_date: '2026-11-23T04:55:00Z'
+updated_date: '2027-01-02T02:01:17Z'
 labels:
   - native-macos
   - arm64
@@ -28,7 +28,7 @@ documentation:
 parent_task_id: TASK-080.12
 priority: high
 type: enhancement
-ordinal: 273000
+ordinal: 250
 ---
 
 ## Description

@@ -1,9 +1,10 @@
 ---
 id: TASK-084.05.35
 title: Size Sir Oofie and CL4NK in the Vita preview from PC measurements
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-29T06:30:17Z'
+updated_date: '2027-01-02T02:01:16Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -15,7 +16,7 @@ documentation:
 parent_task_id: TASK-084.05
 priority: low
 type: enhancement
-ordinal: 424000
+ordinal: 12000
 ---
 
 ## Description

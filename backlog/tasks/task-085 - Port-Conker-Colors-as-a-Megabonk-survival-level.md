@@ -1,20 +1,20 @@
 ---
 id: TASK-085
 title: Port Conker Colors as a Megabonk survival level
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-22T02:18:00Z'
-updated_date: '2026-11-22T07:07:00Z'
+updated_date: '2027-01-02T02:01:18Z'
 labels: []
 dependencies: []
 references:
-  - 'https://conker.fandom.com/wiki/Colors'
+  - https://conker.fandom.com/wiki/Colors
 documentation:
   - docs/thps-warehouse.md
   - docs/asset-bundles.md
   - docs/conker-colors.md
 type: feature
-ordinal: 296000
+ordinal: 350
 ---
 
 ## Description

@@ -1,10 +1,10 @@
 ---
 id: TASK-086.04.07
 title: Make the Mountain Pass walkable edge match the ground the level draws
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-12-03T05:57:00Z'
-updated_date: '2026-12-03T18:43:00Z'
+updated_date: '2027-01-02T02:01:19Z'
 labels:
   - kf1
   - level
@@ -24,7 +24,7 @@ modified_files:
 parent_task_id: TASK-086.04
 priority: medium
 type: bug
-ordinal: 361000
+ordinal: 550
 ---
 
 ## Description

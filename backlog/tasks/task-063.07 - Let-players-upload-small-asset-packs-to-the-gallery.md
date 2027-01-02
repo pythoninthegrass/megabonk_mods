@@ -1,10 +1,10 @@
 ---
 id: TASK-063.07
 title: Let players upload small asset packs to the gallery
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-12T18:16:00Z'
-updated_date: '2026-11-12T18:46:00Z'
+updated_date: '2027-01-02T02:01:17Z'
 labels:
   - website
   - sharing
@@ -13,7 +13,7 @@ dependencies:
   - TASK-063.03
   - TASK-063.04
 references:
-  - 'https://support.google.com/youtube/answer/2807622'
+  - https://support.google.com/youtube/answer/2807622
 documentation:
   - docs/asset-bundles.md
   - docs/level-format.md
@@ -28,7 +28,7 @@ documentation:
 parent_task_id: TASK-063
 priority: medium
 type: feature
-ordinal: 224000
+ordinal: 150
 ---
 
 ## Description

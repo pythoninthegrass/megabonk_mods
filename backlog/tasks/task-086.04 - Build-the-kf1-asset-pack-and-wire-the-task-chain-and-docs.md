@@ -1,10 +1,10 @@
 ---
 id: TASK-086.04
 title: Build the kf1 asset pack and wire the task chain and docs
-status: In Progress
+status: To Do
 assignee: []
-created_date: '2026-11-27 08:20'
-updated_date: '2026-12-02T06:49:00Z'
+created_date: '2026-11-27T08:20:00Z'
+updated_date: '2027-01-02T02:01:18Z'
 labels:
   - level
   - kf1
@@ -17,7 +17,7 @@ documentation:
   - taskfiles/pack.yml
 parent_task_id: TASK-086
 priority: medium
-ordinal: 303000
+ordinal: 450
 ---
 
 ## Description

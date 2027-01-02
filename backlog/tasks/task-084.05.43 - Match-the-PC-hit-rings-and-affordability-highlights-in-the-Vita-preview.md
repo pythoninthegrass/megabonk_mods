@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.43
 title: Match the PC hit rings and affordability highlights in the Vita preview
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2027-01-02T01:46:24Z'
-updated_date: '2027-01-02T01:47:55Z'
+updated_date: '2027-01-02T02:01:15Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -13,7 +13,7 @@ documentation:
   - docs/vita-offline.md
 parent_task_id: TASK-084.05
 type: bug
-ordinal: 432000
+ordinal: 10000
 ---
 
 ## Description

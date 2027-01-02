@@ -1,10 +1,10 @@
 ---
 id: TASK-086.03
 title: Rebuild the Mountain Pass BSP world geometry
-status: In Progress
+status: To Do
 assignee: []
-created_date: '2026-11-27 08:20'
-updated_date: '2026-11-27 22:00'
+created_date: '2026-11-27T08:20:00Z'
+updated_date: '2027-01-02T02:01:18Z'
 labels:
   - level
   - kf1
@@ -22,7 +22,7 @@ documentation:
   - docs/kf1-mountain-pass.md
 parent_task_id: TASK-086
 priority: medium
-ordinal: 302000
+ordinal: 400
 ---
 
 ## Description

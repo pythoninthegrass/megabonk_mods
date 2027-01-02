@@ -3,10 +3,10 @@ id: TASK-067.02
 title: >-
   Rework simple_mouse.blend into a game-ready Squeaker model and stale cookie
   projectile
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-12T22:18:00Z'
-updated_date: '2026-11-13T04:31:00Z'
+updated_date: '2027-01-02T02:01:17Z'
 labels:
   - character
   - assets
@@ -19,7 +19,7 @@ documentation:
   - docs/asset-bundles.md
 parent_task_id: TASK-067
 type: feature
-ordinal: 228000
+ordinal: 200
 ---
 
 ## Description

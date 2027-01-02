@@ -1,9 +1,10 @@
 ---
 id: TASK-084.05.42
 title: Aim Vita preview weapons with the PC target-selection rule
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2027-01-02T01:21:27Z'
+updated_date: '2027-01-02T02:01:15Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -19,7 +20,7 @@ documentation:
 parent_task_id: TASK-084.05
 priority: medium
 type: enhancement
-ordinal: 432000
+ordinal: 4000
 ---
 
 ## Description

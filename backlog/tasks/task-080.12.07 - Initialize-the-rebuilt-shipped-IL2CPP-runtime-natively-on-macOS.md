@@ -1,10 +1,10 @@
 ---
 id: TASK-080.12.07
 title: Initialize the rebuilt shipped IL2CPP runtime natively on macOS
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-16T19:05:00Z'
-updated_date: '2026-12-17 02:54'
+updated_date: '2027-01-02T02:01:17Z'
 labels:
   - native-macos
   - arm64
@@ -21,7 +21,7 @@ documentation:
   - docs/development.md
 parent_task_id: TASK-080.12
 priority: high
-ordinal: 274000
+ordinal: 300
 ---
 
 ## Description

@@ -1,9 +1,10 @@
 ---
 id: TASK-084.05.38
 title: Push the player back on a damaging hit in the Vita preview
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2027-01-01T18:41:24Z'
+updated_date: '2027-01-02T02:01:15Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -13,7 +14,7 @@ dependencies:
 parent_task_id: TASK-084.05
 priority: low
 type: enhancement
-ordinal: 429000
+ordinal: 6000
 ---
 
 ## Description

@@ -1,10 +1,10 @@
 ---
 id: TASK-048.01
 title: Curate a self-contained starter level for public downloads
-status: In Progress
+status: To Do
 assignee: []
-created_date: '2026-11-07 01:56'
-updated_date: '2026-11-08T07:37:00Z'
+created_date: '2026-11-07T01:56:00Z'
+updated_date: '2027-01-02T02:01:16Z'
 labels:
   - onboarding
 dependencies:
@@ -19,7 +19,7 @@ documentation:
 parent_task_id: TASK-048
 priority: high
 type: enhancement
-ordinal: 177000
+ordinal: 50
 ---
 
 ## Description

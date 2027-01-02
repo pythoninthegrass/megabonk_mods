@@ -1,10 +1,10 @@
 ---
 id: TASK-084.05.33
 title: Bring Vita preview boss heights to the measured PC sizes
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-29T06:30:11Z'
-updated_date: '2026-12-29T06:32:31Z'
+updated_date: '2027-01-02T02:01:15Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -15,7 +15,7 @@ documentation:
 parent_task_id: TASK-084.05
 priority: low
 type: enhancement
-ordinal: 422000
+ordinal: 11000
 ---
 
 ## Description

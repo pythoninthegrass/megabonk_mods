@@ -1,10 +1,10 @@
 ---
 id: TASK-062.01
 title: Add log-capture and launch guidance to the Thunderstore package README
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-11-09T23:55:00Z'
-updated_date: '2026-11-14 23:34'
+updated_date: '2027-01-02T02:01:16Z'
 labels:
   - docs
   - thunderstore
@@ -15,7 +15,7 @@ documentation:
   - AGENTS.md
 parent_task_id: TASK-062
 priority: medium
-ordinal: 214000
+ordinal: 100
 ---
 
 ## Description

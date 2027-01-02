@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-26T22:04:47Z'
-updated_date: '2026-12-26T22:08:01Z'
+updated_date: '2027-01-02T01:55:36Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -54,3 +54,9 @@ At Tier 3, stage index 2, zero Difficulty and before time terms, this gives Phar
 - [ ] #3 Docs updated
 - [ ] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+The owner split the Forest Tier 1 part into TASK-094.03 and lifted the parity gate for that part only. This task keeps Forest Tiers 2 and 3, Desert and Graveyard, and its gate still applies to them.
+<!-- SECTION:NOTES:END -->

@@ -1,10 +1,10 @@
 ---
 id: TASK-086.03.18
 title: Reproduce the fog that fills the Mountain Pass valley floor
-status: In Progress
+status: To Do
 assignee: []
 created_date: '2026-12-01T06:03:00Z'
-updated_date: '2026-12-02T06:49:00Z'
+updated_date: '2027-01-02T02:01:19Z'
 labels:
   - kf1
   - lighting
@@ -23,7 +23,7 @@ modified_files:
 parent_task_id: TASK-086.03
 priority: medium
 type: feature
-ordinal: 340000
+ordinal: 500
 ---
 
 ## Description
