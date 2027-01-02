@@ -40,10 +40,11 @@ static void choose(Combat *game, UpgradeId id, UpgradeStat stat, UpgradeModify t
     assert(combat_choose(game, 0));
 }
 
+// Tier 2, whose enemies keep their table's damage.
 static Combat start(const CombatCharacter *character)
 {
     static Combat game;
-    combat_start_slice(&game, 495261, character, PROGRESS_MAP_FOREST, 0);
+    combat_start_slice(&game, 495261, character, PROGRESS_MAP_FOREST, 1);
     return game;
 }
 

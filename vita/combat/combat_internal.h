@@ -51,7 +51,14 @@ void pots_collect_health(Combat *game);
 void pots_killed(Combat *game, CombatVec at);
 bool pots_take_luck_drop(Combat *game);
 
-// Puts a kind at its base health in a free slot; false when the field is full or spawning is off.
+// Whether the run's enemies take the PC's Tier 1 scaling; every other run keeps the table's stats.
+bool scaling_active(const Combat *game);
+// A spawn's health in whole points, a hit's damage and a speed in PC units a second, from the table's value and spawn flags.
+float scaling_health(const Combat *game, float base, unsigned flags);
+float scaling_damage(const Combat *game, float base, unsigned flags);
+float scaling_speed(const Combat *game, float base, unsigned flags);
+
+// Puts a kind at its starting health in a free slot; false when the field is full or spawning is off.
 bool combat_spawn(Combat *game, CombatEnemyKind kind, unsigned flags);
 void spawning_start(Combat *game);
 // PC units a second, or 0 for a kind no map buys.

@@ -713,7 +713,7 @@ static const EncounterStats TIMELINE_MINIBOSS_STATS[] = {
     [COMBAT_ENEMY_GHOSTHAM] = STATS(Ghostham),
 };
 
-// Forest stage 1 and 2 bosses are Ent1 and Ent2, walking at the graybox speed.
+// Forest stage 1 and 2 bosses are Ent1 and Ent2, walking at the graybox speed above Tier 1.
 static const EncounterStats FOREST_BOSSES[] = {STATS(Ent1), STATS(Ent2)};
 static const EncounterStats DESERT_BOSSES[] = {STATS(Pharaoh1), STATS(Pharaoh2), STATS(Pharaoh3)};
 static const EncounterStats GHOST_KING = STATS(GhostKing);
@@ -745,20 +745,19 @@ static const EncounterStats *encounter_stats(const Combat *game, unsigned slot)
     return NULL;
 }
 
-// The Forest boss of the first two stages, which walks at the graybox speed.
+// The Forest boss of the first two stages, which walks at the graybox speed above Tier 1.
 static const EncounterStats *early_forest_boss(const Combat *game)
 {
     return &FOREST_BOSSES[game->stage < 1 ? 0 : 1];
 }
 
-static unsigned contact_damage(const Combat *game, unsigned slot)
+static float contact_damage(const Combat *game, unsigned slot)
 {
     const EncounterStats *stats = encounter_stats(game, slot);
-    if (stats)
-        return stats->damage;
-    if (game->enemies[slot].kind == COMBAT_ENEMY_BOSS)
-        return early_forest_boss(game)->damage;
-    return ENEMY_BASE[game->enemies[slot].kind].damage;
+    if (!stats && game->enemies[slot].kind == COMBAT_ENEMY_BOSS)
+        stats = early_forest_boss(game);
+    return scaling_damage(game, stats ? stats->damage : ENEMY_BASE[game->enemies[slot].kind].damage,
+                          game->spawn_flags[slot]);
 }
 
 typedef struct {
@@ -801,7 +800,7 @@ static bool tick_miniboss_timeline(Combat *game)
         unsigned slot = 0;
         while (slot < COMBAT_CAPACITY && game->enemies[slot].hp)
             ++slot;
-        if (spawn_enemy(game, TIMELINE_MINIBOSS_STATS[kind].hp, kind)) {
+        if (combat_spawn(game, kind, SPAWN_MINIBOSS)) {
             game->miniboss_spawn_tick[slot] = game->run_ticks;
             game->miniboss_pool &= ~(1u << pick);
         }
@@ -815,7 +814,7 @@ bool combat_spawn(Combat *game, CombatEnemyKind kind, unsigned flags)
     unsigned slot = 0;
     while (slot < COMBAT_CAPACITY && game->enemies[slot].hp)
         ++slot;
-    if (!spawn_enemy(game, ENEMY_BASE[kind].hp, kind))
+    if (!spawn_enemy(game, scaling_health(game, ENEMY_BASE[kind].hp, flags), kind))
         return false;
     game->spawn_flags[slot] = flags;
     return true;
@@ -875,12 +874,12 @@ static void swarm_spawn(Combat *game)
     while (game->live < target) {
         const CombatEnemyKind kind = swarm_kind(game, seconds);
 #ifdef COMBAT_OFFLINE
-        const float hp = ENEMY_BASE[kind].hp;
-#else
-        const float hp = ghost_hp(seconds);
-#endif
-        if (!spawn_enemy(game, hp, kind))
+        if (!combat_spawn(game, kind, SPAWN_SWARM))
             break;
+#else
+        if (!spawn_enemy(game, ghost_hp(seconds), kind))
+            break;
+#endif
     }
 }
 
@@ -2069,7 +2068,8 @@ void combat_knock(Combat *game, unsigned slot, CombatVec direction, float knockb
     const CombatEnemyKind kind = game->enemies[slot].kind;
     const EncounterStats *stats = encounter_stats(game, slot);
     if (!stats && kind == COMBAT_ENEMY_BOSS)
-        stats = &FOREST_BOSSES[game->stage < 1 ? 0 : 1];
+        stats = early_forest_boss(game);
+    const float speed = stats ? scaling_speed(game, stats->speed, game->spawn_flags[slot]) : 0;
     const float resistance = stats ? stats->knockback_resistance : ENEMY_BASE[kind].knockback_resistance;
     const float length = sqrtf(length_squared(direction));
     // A stunned or frozen body is kinematic.
@@ -2078,7 +2078,7 @@ void combat_knock(Combat *game, unsigned slot, CombatVec direction, float knockb
     if (knockback <= resistance || knockback <= 0 || length <= 0)
         return;
     CombatVec *velocity = &game->knockback[slot];
-    if (stats && length_squared(*velocity) > stats->speed * stats->speed + 2.25f * 2.25f)
+    if (stats && length_squared(*velocity) > speed * speed + 2.25f * 2.25f)
         return;
     advance(velocity, direction, 10 * fminf(knockback - resistance, stats ? 2.25f : 5) / length);
 }
@@ -2668,9 +2668,13 @@ static float enemy_step(const Combat *game, unsigned slot)
 {
 #ifdef COMBAT_OFFLINE
     const EncounterStats *stats = encounter_stats(game, slot);
+    const bool scaled = scaling_active(game);
+    if (!stats && scaled && game->enemies[slot].kind == COMBAT_ENEMY_BOSS)
+        stats = early_forest_boss(game);
     float pc_speed = stats ? stats->speed : 0;
-    if (!stats && game->map != PROGRESS_MAP_DESERT && !game->final_swarm)
+    if (!stats && game->map != PROGRESS_MAP_DESERT && (scaled || !game->final_swarm))
         pc_speed = spawning_speed(game->enemies[slot].kind);
+    pc_speed = scaling_speed(game, pc_speed, game->spawn_flags[slot]);
     if (pc_speed > 0)
         return pc_speed / (COMBAT_HZ * COMBAT_PC_UNITS_PER_WORLD_UNIT);
 #else
@@ -2894,7 +2898,7 @@ static float boss_hp(const Combat *game)
 {
 #ifdef COMBAT_OFFLINE
     const EncounterStats *stats = stage_boss_stats(game);
-    return stats ? stats->hp : FOREST_BOSSES[game->stage < 1 ? 0 : 1].hp;
+    return scaling_health(game, stats ? stats->hp : early_forest_boss(game)->hp, SPAWN_BOSS);
 #else
     (void)game;
     return COMBAT_BOSS_HP;
@@ -3077,7 +3081,7 @@ int combat_harness_spawn_enemy(Combat *game, CombatEnemyKind kind, CombatVec pos
     for (unsigned i = 0; i < COMBAT_CAPACITY; ++i) {
         if (game->enemies[i].hp)
             continue;
-        set_run_enemy(game, i, position, ENEMY_BASE[kind].hp, kind);
+        set_run_enemy(game, i, position, scaling_health(game, ENEMY_BASE[kind].hp, 0), kind);
         return (int)i;
     }
     return -1;

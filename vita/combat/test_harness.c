@@ -847,7 +847,7 @@ static void spawn_enemy_places_a_group_ahead_of_the_camera(void)
     assert_ok("{\"command\":\"spawn-enemy\",\"name\":\"goblin strong\",\"distance\":2,\"count\":2}",
               "\"name\":\"GoblinStrong\",\"requested\":2,\"spawned\":2,\"enemies\":[{\"id\":");
     assert(strstr(result, "\"assisted\":true") && game.live == 2);
-    assert(game.enemies[0].kind == COMBAT_ENEMY_GOBLIN_STRONG && game.enemies[0].hp == CONTENT_ENEMY_GoblinStrong_HP);
+    assert(game.enemies[0].kind == COMBAT_ENEMY_GOBLIN_STRONG && game.enemies[0].hp == 12);
     assert(fabsf(game.enemies[0].position.x - (at.x - 0.7f)) < 1e-3f && fabsf(game.enemies[1].position.x - (at.x + 0.7f)) < 1e-3f);
     assert(fabsf(game.enemies[0].position.z - (at.z - 2)) < 1e-3f);
     clear_enemies();
@@ -950,8 +950,8 @@ static void enemies_are_listed_nearest_first_with_the_tick_values(void)
     add_enemy((CombatVec){game.player.x + 1, game.player.z}, 5, COMBAT_ENEMY_NORMAL);
     char expected[256];
     snprintf(expected, sizeof expected, "\"total\":2,\"truncated\":false,\"enemies\":[{\"id\":%u,\"name\":\"Goblin\","
-             "\"position\":[%.2f,%.2f],\"distance\":1.00,\"hp\":5,\"damage\":%d,\"speed\":5.00}", game.forest_enemy_id[1],
-             game.player.x + 1, game.player.z, CONTENT_ENEMY_Goblin_DAMAGE);
+             "\"position\":[%.2f,%.2f],\"distance\":1.00,\"hp\":5,\"damage\":11.25,\"speed\":4.25}", game.forest_enemy_id[1],
+             game.player.x + 1, game.player.z);
     assert_ok("{\"command\":\"enemies\"}", expected);
     assert(!game.harness.assisted);
     assert_ok("{\"command\":\"enemies\",\"limit\":1}", "\"total\":2,\"truncated\":true");

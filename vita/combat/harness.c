@@ -1361,7 +1361,7 @@ static const char *handle_enemies(const HarnessHost *host, const Args *args, Out
     for (unsigned i = 0; i < listed; ++i) {
         const CombatEnemy *enemy = &game->enemies[nearest[i]];
         const HarnessEnemy values = combat_harness_enemy(game, nearest[i]);
-        out_format(out, "%s{\"id\":%u,\"name\":\"%s\",\"position\":[%.2f,%.2f],\"distance\":%.2f,\"hp\":%u,\"damage\":%u,\"speed\":%.2f}",
+        out_format(out, "%s{\"id\":%u,\"name\":\"%s\",\"position\":[%.2f,%.2f],\"distance\":%.2f,\"hp\":%u,\"damage\":%g,\"speed\":%.2f}",
                    i ? "," : "", game->forest_enemy_id[nearest[i]], values.id, enemy->position.x, enemy->position.z,
                    sqrtf(distance_squared(enemy->position, game->player)), enemy->hp, values.damage, values.speed);
     }
