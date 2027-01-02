@@ -4,7 +4,7 @@ title: Apply PC Tier 1 enemy scaling to the Vita preview's Forest run
 status: In Progress
 assignee: []
 created_date: '2027-01-02T01:55:35Z'
-updated_date: '2027-01-02T02:01:14Z'
+updated_date: '2027-01-02T07:21:02Z'
 labels:
   - ps-vita
   - vita-delivery
@@ -46,19 +46,45 @@ The preview uses unscaled base stats, so Forest Tier 1 enemies and the stage bos
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The Tier 1 health, damage and speed factors, the time-based terms, the speed cap and the elite and boss factors are confirmed from the pinned build's native code, with the source of each recorded in docs/vita-offline.md
-- [ ] #2 Live PC readings of at least one ordinary Forest enemy and the Forest Tier 1 boss, at two or more run times, are compared with the formulas on a disposable profile, and any value that could not be read live is listed as such
-- [ ] #3 Host fixtures written red first cover ordinary, elite and boss health, damage and speed at the start of a Forest Tier 1 run and at later run times
-- [ ] #4 Forest Tier 1 enemies and the stage boss in the offline preview use the scaled values
-- [ ] #5 Forest Tiers 2 and 3, Desert, Graveyard, and the Forest-only, combat, profile and benchmark builds keep their current enemy stats
-- [ ] #6 A patched Vita3K run on a scratch profile plays Forest Tier 1 through the stage boss with the scaled values, with any harness-assisted step labeled
-- [ ] #7 docs/vita-offline.md states the Forest Tier 1 formulas and which tiers and maps still use unscaled stats
+- [x] #1 The Tier 1 health, damage and speed factors, the time-based terms, the speed cap and the elite and boss factors are confirmed from the pinned build's native code, with the source of each recorded in docs/vita-offline.md
+- [x] #2 Live PC readings of at least one ordinary Forest enemy and the Forest Tier 1 boss, at two or more run times, are compared with the formulas on a disposable profile, and any value that could not be read live is listed as such
+- [x] #3 Host fixtures written red first cover ordinary, elite and boss health, damage and speed at the start of a Forest Tier 1 run and at later run times
+- [x] #4 Forest Tier 1 enemies and the stage boss in the offline preview use the scaled values
+- [x] #5 Forest Tiers 2 and 3, Desert, Graveyard, and the Forest-only, combat, profile and benchmark builds keep their current enemy stats
+- [x] #6 A patched Vita3K run on a scratch profile plays Forest Tier 1 through the stage boss with the scaled values, with any harness-assisted step labeled
+- [x] #7 docs/vita-offline.md states the Forest Tier 1 formulas and which tiers and maps still use unscaled stats
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 task check passes
-- [ ] #2 Tests written first for testable logic
-- [ ] #3 Docs updated
-- [ ] #4 Conventional commit with no attribution
+- [x] #1 task check passes
+- [x] #2 Tests written first for testable logic
+- [x] #3 Docs updated
+- [x] #4 Conventional commit with no attribution
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Read the six scaling functions, their constants and every caller from the pinned GameAssembly (SHA-256 4350a7ae...). Done before coding. Beyond the task's list this found: a miniboss health factor by event order (x3, x9, x20, x40), 16% more boss and miniboss health a Cursed shrine, and the swarm summoner's x1.3 health and x1.2 speed. They are PC health and speed factors, so they are included.
+2. Write test_offline_scaling.c red first: ordinary, elite, swarm, miniboss, boss and final-swarm health, damage and speed at the start and later in a Forest Tier 1 run, and unchanged stats in Forest Tiers 2 and 3, Desert and Graveyard.
+3. Add vita/combat/scaling.c with one function per stat. Spawn paths scale health once; contact damage and movement read the run clock each time, as on the PC. Health rounds up, because the preview deals whole hits.
+4. Read an ordinary enemy and the Forest Tier 1 boss live on the PC at two or more run times on a disposable profile, and compare.
+5. Update docs/vita-offline.md. Run the focused fixtures, desktop and Vita builds, a patched Vita3K run through the stage boss on a scratch profile, and task check.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Forest Tier 1 enemies, minibosses and the stage boss use the PC's Tier 1 numbers (vita/combat/scaling.c). Every other tier, map and build keeps its earlier stats. Formulas, native sources and both comparisons are in docs/vita-offline.md, section Forest Tier 1 enemy scaling.
+
+Beyond the factors listed in the task, native code also applies these, and they are included: miniboss health x3 and x9, +16% boss and miniboss health per Boss Curse, and swarm x1.3 health and x1.2 speed.
+
+PC check (throwaway prefix clone, assisted): 1,398 enemies from 0:02 to 11:02 match on health, apart from the GoldenSkeleton and XpSkeleton, whose health depends on level. GoblinTank and stage boss health, speed and contact damage were compared. Early GoblinTank health and speed come from the long run. Not read live: Goblin contact damage, elite damage, the Boss Curse factor, the speed cap.
+
+Vita3K check (scratch profile, assisted: invulnerable, teleported to collect XP, first upgrade always taken, boss summoned by the harness): the boss spawned at 5:33 with 11,202 health and died to weapon hits at 10:53, in the final swarm. Without upgrades it was not beaten. Whether an unprotected player can win is not shown. Nothing was tuned.
+
+Left out: knockback resistance still takes no time term, and the special skeletons and challenge factors are not in the preview.
+
+Checks: pytest -k vita 143 passed, 1 skipped; task check passes; desktop offline, forest, combat and profile builds and the offline, forest and harness VPKs build. Nothing was run on a physical console.
+<!-- SECTION:NOTES:END -->
